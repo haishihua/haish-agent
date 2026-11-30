@@ -210,9 +210,6 @@ function registerWebProtocol(): void {
   });
 }
 
-// Keep the Linux window class aligned with the installed .desktop launcher.
-if (process.platform === 'linux') app.commandLine.appendSwitch('class', 'haish-agent');
-
 const remoteControlUnavailable = process.platform === 'win32'
   ? 'Remote Control is not available in the Windows preview.'
   : process.platform === 'linux' ? 'Remote Control is not available on Linux.' : null;
@@ -314,7 +311,6 @@ function createWindow(): void {
     } : process.platform === 'win32' || linux ? {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { color: '#0b0f18', symbolColor: '#aeb7cb', height: 56 },
-      ...(linux ? { icon: path.join(webRoot(), 'assets', 'ui', 'penguin_logo_user.png') } : {}),
     } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),

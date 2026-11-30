@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEB_SEARCH_PROVIDER_OPTIONS, createDefaultWebSearchSettings } from '../../../src/features/settings/model/settings-records.js';
 import { normalizeWebSearchDraft, buildToolsSettingsPayload } from '../../../src/features/settings/model/settings-payload.js';
-import { activateWebSearchProvider, patchWebSearchProvider, webSearchProviderState } from '../../../src/features/settings/model/web-search-provider.js';
+import { activateWebSearchProvider, patchWebSearchProvider, webSearchProviderSaveDraft, webSearchProviderState } from '../../../src/features/settings/model/web-search-provider.js';
 
 const PROVIDER_IDS = ['tavily', 'serpapi', 'exa', 'brave', 'parallel', 'firecrawl'];
 
@@ -53,7 +53,9 @@ test('editing a key never changes which provider is active', () => {
   const after = patchWebSearchProvider(before, 'parallel', { api_key: 'typed-in-sheet' });
   assert.equal(after.provider, 'tavily', 'typing a key must not silently switch providers');
   assert.equal(after.providers.parallel.api_key, 'typed-in-sheet');
-  assert.equal(webSearchProviderState(after, 'parallel').configured, true);
+  assert.equal(webSearchProviderState(after, 'parallel').configured, false);
+  const typedForDefault = patchWebSearchProvider(before, 'tavily', { api_key: 'typed-in-sheet' });
+  assert.equal(webSearchProviderState(typedForDefault, 'tavily').active, false);
   assert.equal(webSearchProviderState(after, 'parallel').active, false);
 });
 
@@ -78,9 +80,13 @@ test('saving web search submits all six providers plus the active one', () => {
 });
 
 // 回归：拨开关那次保存必须把草稿里的 key 一起送上去，否则服务端永远 api_key_configured=false。
-test('activating a provider submits the key that was just typed', () => {
-  const typed = patchWebSearchProvider(normalizeWebSearchDraft({ provider: 'tavily' }), 'parallel', { api_key: 'par-typed' });
-  const submitted = activateWebSearchProvider(typed, 'parallel');
+test('Save submits the new key and selection together; only readback shows it active', () => {
+  const before = normalizeWebSearchDraft({ provider: 'tavily', providers: { tavily: { api_key_configured: true } } });
+  const submitted = webSearchProviderSaveDraft(before, 'parallel', ' par-typed ');
+  assert.equal(webSearchProviderState(before, 'tavily').active, true);
+  assert.equal(webSearchProviderState(submitted, 'parallel').active, false);
+  assert.equal(webSearchProviderState(patchWebSearchProvider(submitted, 'parallel', { api_key_configured: true }), 'parallel').active, true);
+  assert.equal(webSearchProviderSaveDraft(before, 'parallel', '  '), before);
   const payload = buildToolsSettingsPayload({ tools: [{ id: 'tools-web', web_search: submitted }] }, 'web_search');
 
   assert.equal(payload.web_search.provider, 'parallel');

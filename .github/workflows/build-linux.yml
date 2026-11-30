@@ -67,11 +67,6 @@ jobs:
           extracted=$(mktemp -d)
           trap 'rm -rf "$extracted"' EXIT
           dpkg-deb -x "$package" "$extracted"
-          launcher="$extracted/usr/share/applications/haish-agent.desktop"
-          grep -Fx 'Icon=haish-agent' "$launcher"
-          grep -Fx 'StartupWMClass=haish-agent' "$launcher"
-          icon=$(find "$extracted/usr/share/icons/hicolor" -type f -path '*/apps/haish-agent.png' -print -quit)
-          test -n "$icon" && test -s "$icon"
           runtime="$extracted/opt/Haish/resources/haish-agent-core/bin/haish-runtime/haish-runtime"
           test -x "$runtime"
           node scripts/smoke-runtime.mjs "$runtime" build/runtime/packaged-smoke.log

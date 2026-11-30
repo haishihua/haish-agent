@@ -15,6 +15,7 @@ export function createDraftMaterializeHandlers(ctx) {
     draftServerCreateRef,
     getRuntime,
     isConversationActivationCurrent,
+    onDraftMaterialized,
     pendingCreatedDetailRef,
     rekeyChatDraft,
     runtimesRef,
@@ -134,6 +135,12 @@ export function createDraftMaterializeHandlers(ctx) {
 
       const realId = detail.conversation_id;
       const previousDraftId = draft.id;
+      // Draft-only settings (e.g. the approval mode chosen before the first
+      // send) live on the draft id. Hand them to the real conversation before
+      // the task starts, so the first tool call already sees the chosen mode.
+      if (onDraftMaterialized && previousDraftId !== realId) {
+        await onDraftMaterialized(previousDraftId, detail);
+      }
       // The draft is real now: the next "new conversation" in this project starts
       // from a fresh id (and a fresh, empty composer).
       const stillSelected = isConversationActivationCurrent(activationSeq)

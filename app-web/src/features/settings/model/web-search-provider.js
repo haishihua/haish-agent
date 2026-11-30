@@ -1,7 +1,6 @@
 // Search provider rows (Settings → Tools → Web Search).
 //
-// core 只看 `provider`（单选）和各家的 `enabled`；所以切 active 只改 `provider`，
-// 编辑 key 只改那一家的 `api_key`，两者不互相牵连。
+// core 用 `provider` 单选；列表只认服务端确认过的 key。
 import { WEB_SEARCH_PROVIDER_OPTIONS } from './settings-records.js';
 import { normalizeWebSearchDraft } from './settings-payload.js';
 
@@ -10,7 +9,7 @@ const isProvider = (id) => WEB_SEARCH_PROVIDER_OPTIONS.some((provider) => provid
 export function webSearchProviderState(web, id) {
   const draft = web?.providers?.[id] || {};
   const enabled = draft.enabled !== false;
-  const configured = Boolean(draft.api_key_configured || String(draft.api_key || '').trim());
+  const configured = Boolean(draft.api_key_configured);
   return { enabled, configured, active: web?.provider === id && enabled && configured };
 }
 
@@ -24,6 +23,14 @@ export function activateWebSearchProvider(web, id) {
     provider: id,
     providers: { ...web?.providers, [id]: { ...(web?.providers?.[id] || {}), enabled: true } },
   });
+}
+
+// A nonblank key activates this provider in the same request that saves it.
+// A blank field keeps the saved key and leaves the active provider unchanged.
+export function webSearchProviderSaveDraft(web, id, apiKey) {
+  const key = String(apiKey || '').trim();
+  if (!key || !isProvider(id)) return web;
+  return activateWebSearchProvider(patchWebSearchProvider(web, id, { api_key: key }), id);
 }
 
 export function patchWebSearchProvider(web, id, patch) {

@@ -346,8 +346,8 @@ export function createConversationCrudHandlers(deps) {
     openDraftConversation(projectId);
   }
 
-  async function handleAddProject({ draftOnly = false, switchDraftProject, isDraftCurrent } = {}) {
-    if (draftOnly && !window.haish?.pickProjectDirectory) {
+  async function handleAddProject({ draftOnly = false, switchDraftProject, isDraftCurrent, openDraft = false } = {}) {
+    if ((draftOnly || openDraft) && !window.haish?.pickProjectDirectory) {
       showToast('error', 'Adding a project from a draft requires the desktop app.');
       return;
     }
@@ -405,6 +405,15 @@ export function createConversationCrudHandlers(deps) {
       };
       if (draftOnly) {
         if (isConversationActivationCurrent(requestSeq)) switchDraftProject?.(createdProject);
+        return;
+      }
+      if (openDraft) {
+        // Adding a project must not create a conversation. The sidebar entry for
+        // this project only appears once the user actually sends a message; until
+        // then the blank draft belongs to the new project. Pass the project
+        // object: the closure's workspaceState has not flushed the new project yet.
+        if (isConversationActivationCurrent(requestSeq)) openDraftConversation(createdProject.id, createdProject);
+        showToast('success', `local workspace set: ${pickResult.project.name}`);
         return;
       }
       const detail = await createConversationInProject(createdProject);

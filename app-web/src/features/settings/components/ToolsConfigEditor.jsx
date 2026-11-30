@@ -5,7 +5,7 @@ import { API_BASE } from '../../../shared/api/base.js';
 import { apiFetch, parseResponseMessage } from '../../../shared/api/client.js';
 import { DEFAULT_MCP_CONFIG_JSON, MCP_CONFIG_TEMPLATE_JSON, WEB_SEARCH_PROVIDER_OPTIONS } from '../model/settings-records.js';
 import { parseJsonSafe, isEmptyMcpConfigDraft, normalizeWebSearchDraft } from '../model/settings-payload.js';
-import { activateWebSearchProvider, patchWebSearchProvider, webSearchProviderState } from '../model/web-search-provider.js';
+import { activateWebSearchProvider, webSearchProviderSaveDraft, webSearchProviderState } from '../model/web-search-provider.js';
 import { setMcpServerEnabled } from '../model/mcp-server-toggle.js';
 import { mcpServerRows } from '../model/mcp-server-panel.js';
 import { skillSourceLabel } from '../model/skill-source-label.js';
@@ -27,6 +27,8 @@ export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSave
   const [query, setQuery] = useState('');
   const skillTab = skillScopeForPage(selectedId);
   const [editing, setEditing] = useState(null);
+  const [apiKey, setApiKey] = useState('');
+  const openEditor = id => { setApiKey(''); setError(''); setEditing(id); };
   const [installing, setInstalling] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState('');
@@ -130,34 +132,25 @@ export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSave
   const selectedSkill = tabSkills.find(skill => (skill.id || skill.name) === editing);
   const provider = WEB_SEARCH_PROVIDER_OPTIONS.find(item => item.id === editing);
   const providerDraft = provider ? web.providers[provider.id] || {} : {};
-  // 开关＝“用这一家”：点一下就写回后端，失败回滚。单选没“全关”，点当前那家给一句提示。
+  // 已保存 key 的 provider 可以直接切换，等待服务端确认后才更新开关。
   const activateProvider = async id => {
     const label = WEB_SEARCH_PROVIDER_OPTIONS.find(item => item.id === id)?.label || id;
     if (!webSearchProviderState(web, id).configured) {
-      setEditing(id);
-      setError('');
+      if (editing !== id) openEditor(id);
       return;
     }
     const next = activateWebSearchProvider(web, id);
     if (next === web) { onToast?.('info', `${label} is already the active search provider.`); return; }
-    update({ web_search: next });
     await run(`provider:${id}`, async () => {
       if (!onSaveTools) throw new Error('Saving search settings is not available from here.');
-      // 连同草稿里的 key 一起提交，否则刚贴的密钥会被默默丢掉。
-      try {
-        const saved = await onSaveTools(patchedRecords({ web_search: next }), `${label} is now the active search provider`, 'web_search');
-        if (saved === false) throw new Error(`${label} was not saved.`);
-      } catch (failure) {
-        // 只回滚开关：请求期间在面板里输入的其它草稿（比如另一家的 key）不能跟着丢。
-        update(record => ({ web_search: { ...record.web_search, provider: web.provider } }));
-        throw failure;
-      }
+      await onSaveTools(patchedRecords({ web_search: next }), `${label} is now the active search provider`, 'web_search');
     });
   };
-  const patchProvider = patch => update({ web_search: patchWebSearchProvider(web, provider.id, patch) });
   const saveProvider = async () => {
-    const saved = await onSaveTools?.(patchedRecords({ web_search: web }), 'Search provider saved', 'web_search');
-    if (saved !== false) setEditing(null);
+    if (!onSaveTools) throw new Error('Saving search settings is not available from here.');
+    const next = webSearchProviderSaveDraft(web, provider.id, apiKey);
+    const saved = await onSaveTools(patchedRecords({ web_search: next }), 'Search provider saved', 'web_search');
+    if (saved !== false) openEditor(null);
   };
   if (skillsPane && toolsSettingsState.status !== 'ready') {
     return <div className="settings-content-modern settings-skills-content"><div className="settings-page-heading"><h1>Skills · {skillTab === 'builtin' ? 'Built-in' : skillTab === 'global' ? 'Global' : 'Project'}</h1></div>
@@ -178,15 +171,15 @@ export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSave
       const providerState = skillsPane ? undefined : webSearchProviderState(web, id);
       const isActive = Boolean(providerState?.active);
       const skillSource = skillSourceLabel(item.source);
-      return <SettingsRow key={id} title={item.name || item.label} description={skillsPane && item.shadowed ? `${item.description || ''} · Overridden by the current project.` : skillsPane && skillTab === 'project' && groups.global.some(global => global.name === item.name) ? `${item.description || ''} · Overrides the user-level Codex version.` : item.description} icon={skillsPane ? <Sparkles size={22} /> : <WebSearchProviderIcon provider={id} label={item.label} />} selected={editing === id} onOpen={() => { setEditing(id); setError(''); }} enabled={skillsPane ? item.enabled : isActive} onToggle={skillsPane ? (item.shadowed ? undefined : enabled => onToggleSkill(item.name, enabled)) : () => activateProvider(id)} busy={Boolean(skillActionBusy || busy)} onDelete={skillsPane && item.can_uninstall ? () => setDeleting({ title: item.name }) : undefined} deleteLabel="Uninstall skill" badge={skillsPane ? skillSource : undefined} toggleLabel={skillsPane ? undefined : `${item.label} for web search`} toggleTitle={skillsPane ? undefined : (isActive ? `${item.label} is the active search provider` : `Use ${item.label} for web search`)} />;
+      return <SettingsRow key={id} title={item.name || item.label} description={skillsPane && item.shadowed ? `${item.description || ''} · Overridden by the current project.` : skillsPane && skillTab === 'project' && groups.global.some(global => global.name === item.name) ? `${item.description || ''} · Overrides the user-level Codex version.` : item.description} icon={skillsPane ? <Sparkles size={22} /> : <WebSearchProviderIcon provider={id} label={item.label} />} selected={editing === id} onOpen={() => { if (!busy && editing !== id) openEditor(id); }} enabled={skillsPane ? item.enabled : isActive} onToggle={skillsPane ? (item.shadowed ? undefined : enabled => onToggleSkill(item.name, enabled)) : () => activateProvider(id)} busy={Boolean(skillActionBusy || busy)} onDelete={skillsPane && item.can_uninstall ? () => setDeleting({ title: item.name }) : undefined} deleteLabel="Uninstall skill" badge={skillsPane ? skillSource : undefined} toggleLabel={skillsPane ? undefined : `${item.label} for web search`} toggleTitle={skillsPane ? undefined : (isActive ? `${item.label} is the active search provider` : `Use ${item.label} for web search`)} />;
     })}</AnimatePresence></MotionConfig>{!shown.length && <div className="settings-empty">{query ? 'No matching items.' : skillsPane ? 'No skills in this scope.' : 'No providers available.'}</div>}</ItemGroup>
     </div>
     </div>
-    <SettingsSheet open={Boolean(editing)} title={selectedSkill?.name || provider?.label || 'Details'} onClose={() => { if (!busy) setEditing(null); }}><div className="settings-editor-scroll">
+    <SettingsSheet open={Boolean(editing)} title={selectedSkill?.name || provider?.label || 'Details'} onClose={() => { if (!busy) openEditor(null); }}><div className="settings-editor-scroll">
       {selectedSkill && <div className="skill-details"><p>{selectedSkill.description}</p>{(selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path) && <dl><dt>Location</dt><dd>{selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path}</dd></dl>}</div>}
-      {provider && <FieldRow label="API key"><SecretKeyField value={providerDraft.api_key || ''} configured={providerDraft.api_key_configured} onChange={event => patchProvider({ api_key: event.target.value })} disabled={Boolean(busy)} /></FieldRow>}
+      {provider && <FieldRow label="API key"><SecretKeyField value={apiKey} configured={providerDraft.api_key_configured} onChange={event => setApiKey(event.target.value)} disabled={Boolean(busy)} /></FieldRow>}
       {error && <ErrorState variant="inline" detail={error} />}
-    </div><SheetFooter><div>{provider && <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('test', () => onTestWebProvider?.(provider.id, providerDraft.api_key || ''))}>{busy === 'test' ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}Test connection</Button>}</div><div><Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => setEditing(null)}>{skillsPane ? 'Close' : 'Cancel'}</Button>{provider && <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', saveProvider)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>}</div></SheetFooter></SettingsSheet>
+    </div><SheetFooter><div>{provider && <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('test', () => onTestWebProvider?.(provider.id, apiKey))}>{busy === 'test' ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}Test connection</Button>}</div><div><Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => openEditor(null)}>{skillsPane ? 'Close' : 'Cancel'}</Button>{provider && <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', saveProvider)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>}</div></SheetFooter></SettingsSheet>
     {installing && <SkillUpload onToast={onToast} installedSkills={skills} destination={skillTab === 'project' ? `Project · ${current.skill_workspace || 'Current workspace'}` : 'Global · All projects'} onClose={() => setInstalling(false)} onInstall={(_skill, file) => onInstallSkill(file, skillTab)} />}
     <SettingsDeleteDialog onToast={onToast} target={deleting} label="Uninstall skill" onClose={() => setDeleting(null)} onConfirm={async target => { const success = await onUninstallSkill(target.title, skillTab); if (success !== false && selectedSkill?.name === target.title) setEditing(null); return success; }} />
   </div>;

@@ -59,7 +59,7 @@ export function handleFinalAnswer(scope, event) {
     updateTaskById,
     readRuntimeAnswerBuffer,
     setRuntimeAnswerBuffer,
-    isChatOriginTask,
+    isChatRunTask,
     chatFinalizedTaskIdsRef,
     isTerminalTaskStatus,
     toDisplayText,
@@ -74,7 +74,12 @@ export function handleFinalAnswer(scope, event) {
     ?? readRuntimeAnswerBuffer()
   );
   setRuntimeAnswerBuffer(finalAnswerText || readRuntimeAnswerBuffer());
-  if (isChatOriginTask(taskId, ownerConvId)) {
+  // 只有「纯对话运行」才在 final_answer 封板：它的流到此就只剩 run_finished。
+  // 工作流（bot）任务的 final_answer 是「某个 agent 节点」的收尾，后面还有
+  // workflow_node_finished / edge_selected / 下一个节点，封板会把它们全部丢掉，
+  // 画布和节点详情就会停在 Running 直到刷新。判定必须看执行模式而不是发起视图：
+  // 从 Chat 用 /goal 发起的 Goal 任务 originViewMode 仍是 'chat'。
+  if (isChatRunTask(taskId, ownerConvId)) {
     chatFinalizedTaskIdsRef.current.add(taskId);
     updateTaskById(taskId, (run) => ({
       ...run,

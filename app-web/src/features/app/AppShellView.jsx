@@ -59,7 +59,7 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
     handleOpenTaskReport, handleRetryTask,
   } = sidebar;
   const {
-    ensureServerConversationForActiveDraft, draftConversationRef, pendingEarlierTaskRuntimeIds, switchDraftProject, onAddDraftProject, draftProjectSelectable,
+    draftConversationRef, pendingEarlierTaskRuntimeIds, switchDraftProject, onAddDraftProject, draftProjectSelectable,
     loadEarlierTaskRuntimes, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
     viewedWorkflowTask,
     getRuntime, conversationLoading, currentConversationRunning, currentConversationRunState, petTask, composerDisabled, submitPending,
@@ -200,7 +200,6 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                         draftProjectSelector={draftProjectSelector}
 	                    conversationId={conversationId}
                         approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
-                        ensureApprovalConversation={ensureServerConversationForActiveDraft}
 	                    earlierTaskRuntimesPending={pendingEarlierTaskRuntimeIds.length > 0}
                         earlierTaskRuntimeIds={pendingEarlierTaskRuntimeIds}
 	                    onLoadEarlierTasks={loadEarlierTaskRuntimes}
@@ -278,7 +277,6 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                       conversationId={conversationId}
                       draftScopeId={currentWorkflowTask?.taskId ? `workflow:${currentWorkflowTask.taskId}` : undefined}
                       approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
-                      ensureApprovalConversation={ensureServerConversationForActiveDraft}
                       executionMode="bot"
                       onToast={showToast}
                       scheduleNodeRuntimeConfigs={botNodeConfigs} onRestoreNodeConfigs={nodeConfigSelection.restore}

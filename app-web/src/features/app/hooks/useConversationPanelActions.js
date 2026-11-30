@@ -37,7 +37,9 @@ export function useConversationPanelActions({
     return {
       onToggleCollapsed: () => setConversationPanelCollapsed((collapsed) => !collapsed),
       onAddProject: () => {
-        handleAddProject().catch((error) => reportFailure('project add failed', error));
+        // A project alone is not a conversation: open a blank draft under the new
+        // project and let the first message create the real conversation.
+        handleAddProject({ openDraft: true }).catch((error) => reportFailure('project add failed', error));
       },
       onSelectProject: (projectId) => {
         handleSelectProject(projectId).catch((error) => reportFailure('project select failed', error));

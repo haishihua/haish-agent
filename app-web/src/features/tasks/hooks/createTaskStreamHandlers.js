@@ -131,6 +131,13 @@ export function createTaskStreamHandlers(ctx) {
   const isChatOriginTask = (taskId, targetConvId = null) => (
     getTaskById(taskId, targetConvId)?.originViewMode === 'chat'
   );
+  // 「纯对话运行」：既从 Chat 发起、又不是工作流（bot）执行。流在 final_answer
+  // 之后不再有需要投影的内容，可以封板。工作流任务从 Chat 用 /goal 发起时
+  // originViewMode 仍是 'chat'，但它的 final_answer 只是单个 agent 节点的收尾。
+  const isChatRunTask = (taskId, targetConvId = null) => {
+    const task = getTaskById(taskId, targetConvId);
+    return task?.originViewMode === 'chat' && task?.executionMode !== 'bot';
+  };
 
   const acceptRuntimeEvent = (event, ownerConvId) => {
     const runtime = getRuntime(ownerConvId, { create: true });
@@ -187,6 +194,7 @@ export function createTaskStreamHandlers(ctx) {
     isTerminalTaskStatus,
     toDisplayText,
     isChatOriginTask,
+    isChatRunTask,
     upsertToolCall,
     getToolResponseTraceStatus,
     resolveProviderMeta,

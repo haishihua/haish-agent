@@ -493,7 +493,7 @@ export function AppShell() {
   );
 
   const {
-    ensureServerConversationForActiveDraft, materializeDraftConversationForSend, fetchTaskRuntimeDetail, fetchTaskRuntimeBatch,
+    materializeDraftConversationForSend, fetchTaskRuntimeDetail, fetchTaskRuntimeBatch,
     restoreLatestTaskRuntime, getRuntime, setRuntimeBusy, flushRuntimeTasksToWorkspace,
     setRuntimeActiveTaskId, setRuntimeFetchController, updateTaskRuntimeState, showToast,
     getTaskById, ensureConversationRuntime, handleToggleSettings, handleSaveSettingsDraft,
@@ -889,7 +889,7 @@ export function AppShell() {
         handleOpenTaskReport, handleRetryTask,
       }}
       chat={{
-        ensureServerConversationForActiveDraft, draftConversationRef, pendingEarlierTaskRuntimeIds,
+        draftConversationRef, pendingEarlierTaskRuntimeIds,
         loadEarlierTaskRuntimes, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
         switchDraftProject: (projectId) => draftApiRef.current.switchDraftProject?.(projectId),
         draftProjectSelectable: !draftServerCreateRef.current && !draftFirstSendRef.current && !pendingCreatedDetailRef.current,

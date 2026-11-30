@@ -40,12 +40,10 @@ export function TopBar({
   return (
     <>
       <div className={`app-topbar${captionOverlay ? ' app-topbar--caption-overlay' : ''}`}>
-        <div className={`topbar-brand${linux ? ' topbar-brand--linux' : ''}`}>
+        <div className="topbar-brand">
           <img className="topbar-logo" src="assets/ui/penguin_logo_user.png" alt="" draggable={false} />
           <div className="topbar-title">
-            {reducedMotion ? 'Haish' : linux ? (
-              <span className="topbar-title-shimmer">Haish</span>
-            ) : (
+            {reducedMotion ? 'Haish' : (
               <MetalText font="inherit" color="#f3f4f6" theme="dark" className="topbar-title-metal">
                 Haish
               </MetalText>

@@ -1,13 +1,12 @@
 {
   "name": "haish-agent",
-  "version": "0.0.45",
+  "version": "0.0.46",
   "private": true,
   "description": "Haish desktop app with a local agent runtime.",
   "main": "dist-electron/main/main.js",
   "author": "Haish",
   "homepage": "https://github.com/haishihua/haish-agent",
   "productName": "Haish",
-  "desktopName": "haish-agent.desktop",
   "type": "module",
   "scripts": {
     "dev": "npm run build:web && tsc -p tsconfig.electron.json && concurrently -k -n web,electron -c cyan,magenta \"npm:dev:web\" \"electron .\"",
@@ -94,12 +93,10 @@
     },
     "linux": {
       "icon": "build/icon.png",
-      "executableName": "haish-agent",
-      "desktop": {
-        "entry": { "StartupWMClass": "haish-agent" }
-      },
       "category": "Utility",
-      "target": ["deb"],
+      "target": [
+        "deb"
+      ],
       "artifactName": "Haish-${version}-linux-x64.${ext}"
     },
     "deb": {

@@ -92,7 +92,6 @@ export function ChatComposer({
   history = EMPTY_HISTORY,
   conversationId,
   approvalDraft = false,
-  ensureApprovalConversation,
   providerOptions = [],
   onAddProvider,
   agentOptions,
@@ -843,7 +842,7 @@ export function ChatComposer({
       <div className="chat-composer-actions">
         <div className="chat-composer-tools">
           <ApprovalModePicker key={conversationId || 'draft'} conversationId={conversationId}
-            draft={approvalDraft} ensureConversation={ensureApprovalConversation}
+            draft={approvalDraft}
             disabled={!conversationId || submitPending || goalPending} />
           {executionMode === 'chat' ? (
             <AgentPicker

@@ -108,7 +108,8 @@ export function createSettingsHandlers(ctx) {
     const finishToolsSettingsSave = beginToolsSettingsSave?.();
     let saved = false;
     try {
-      window.localStorage?.setItem(SETTINGS_RECORDS_STORAGE_KEY, JSON.stringify(withoutStoredSkillInventory(nextRecords)));
+      // Web Search is server-owned: do not cache an unconfirmed selection or the submitted key.
+      if (resource !== 'web_search') window.localStorage?.setItem(SETTINGS_RECORDS_STORAGE_KEY, JSON.stringify(withoutStoredSkillInventory(nextRecords)));
       const toolsPayload = buildToolsSettingsPayload(nextRecords, resource);
       const response = await apiFetch(`${API_BASE}/api/settings/tools${skillContextQuery}`, {
         method: 'PUT',

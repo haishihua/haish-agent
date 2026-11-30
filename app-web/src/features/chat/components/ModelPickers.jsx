@@ -46,7 +46,7 @@ export const APPROVAL_MODE_OPTIONS = [
   { id: 'full',   label: 'Full Access',      desc: 'Allow everything without prompting' },
 ];
 
-export function ApprovalModePicker({ conversationId, draft = false, ensureConversation, disabled = false, readOnly = false }) {
+export function ApprovalModePicker({ conversationId, draft = false, disabled = false, readOnly = false }) {
   const [mode, setMode] = React.useState('smart');
   const [loaded, setLoaded] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -78,19 +78,26 @@ export function ApprovalModePicker({ conversationId, draft = false, ensureConver
 
   async function changeMode(next) {
     if (!conversationId || !loaded || readOnly || disabled || next === mode || busy) return;
+    // A draft has no server conversation yet, and creating one just to store a
+    // mode would make the unsent draft show up in the sidebar. Keep the choice
+    // on the draft id instead; the first send hands it to the real conversation
+    // (see materializeDraftConversationForSend).
+    if (draft) {
+      approvalStore.setMode(conversationId, next);
+      return;
+    }
     const prev = mode;
     setError('');
     setMode(next);
     setBusy(true);
     try {
-      const targetId = draft ? (await ensureConversation()).conversation_id : conversationId;
       const resp = await fetch(`${API}/api/approvals/mode`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: next, conversation_id: targetId }),
+        body: JSON.stringify({ mode: next, conversation_id: conversationId }),
       });
       if (!resp.ok) throw new Error(`Set approval mode failed: ${resp.status}`);
-      approvalStore.setMode(targetId, next);
+      approvalStore.setMode(conversationId, next);
     } catch (err) {
       setError(err.message);
       setMode(prev);

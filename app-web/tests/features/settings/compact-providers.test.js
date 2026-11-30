@@ -31,6 +31,16 @@ test('Compact rows, selected config and patches are isolated from Chat and Visio
   assert.deepEqual(applyLlmSettingsPayloadToDraft(draft, { compact: { providers: [] } }).compact.providers, []);
 });
 
+test('typing an API key leaves Compact, Vision and Image switches unchanged', () => {
+  for (const scope of ['compact', 'vision', 'image']) {
+    const draft = { [scope]: { providers: [row('on', true), row('off')] } };
+    let next;
+    updateSelectedLlmConfig(update => { next = update(draft); }, 'off', { api_key: 'typed-key' });
+    const items = configItemsForSection(scope === 'compact' ? scope : 'llm', next, {}, scope);
+    assert.deepEqual(items.map(item => item.enabled), [true, false], scope);
+  }
+});
+
 test('Compact retains its four generic thinking efforts for every model', () => {
   const efforts = SETTINGS_REASONING_OPTIONS.map(item => item.id);
   assert.deepEqual(efforts, ['low', 'medium', 'high', 'xhigh']);
