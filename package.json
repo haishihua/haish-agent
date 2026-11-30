@@ -94,7 +94,7 @@
       "icon": "build/icon.png",
       "category": "Utility",
       "target": ["AppImage"],
-      "artifactName": "Haish-${version}-linux-${arch}.${ext}"
+      "artifactName": "Haish-${version}-linux-x64.${ext}"
     },
     "nsis": {
       "perMachine": false
