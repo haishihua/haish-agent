@@ -2832,6 +2832,31 @@
     visibility: visible !important;
 }
 
+.chat-send-metal--css {
+    position: relative;
+    isolation: isolate;
+}
+
+.chat-send-metal--css.is-active::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(transparent 12%, #669dff 27%, transparent 42%, #f495bb 63%, #ffe5a8 72%, transparent 87%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .chat-send-metal--css.is-active::before {
+        animation: chat-send-fallback-spin 2.4s linear infinite;
+    }
+}
+
+@keyframes chat-send-fallback-spin {
+    to { transform: rotate(1turn); }
+}
+
 .chat-send-metal:focus-within {
     outline: 2px solid rgba(74, 140, 255, 0.72);
     outline-offset: 2px;

@@ -34,13 +34,18 @@ export function TopBar({
     return () => media.removeEventListener('change', update);
   }, []);
   const [remoteControlOpen, setRemoteControlOpen] = useState(false);
+  const platform = window.haish?.platform;
+  const linux = platform === 'linux';
+  const captionOverlay = platform === 'win32' || linux;
   return (
     <>
-      <div className={`app-topbar${window.haish?.platform === 'win32' ? ' app-topbar--windows' : ''}`}>
-        <div className="topbar-brand">
+      <div className={`app-topbar${captionOverlay ? ' app-topbar--caption-overlay' : ''}`}>
+        <div className={`topbar-brand${linux ? ' topbar-brand--linux' : ''}`}>
           <img className="topbar-logo" src="assets/ui/penguin_logo_user.png" alt="" draggable={false} />
           <div className="topbar-title">
-            {reducedMotion ? 'Haish' : (
+            {reducedMotion ? 'Haish' : linux ? (
+              <span className="topbar-title-shimmer">Haish</span>
+            ) : (
               <MetalText font="inherit" color="#f3f4f6" theme="dark" className="topbar-title-metal">
                 Haish
               </MetalText>
@@ -49,7 +54,7 @@ export function TopBar({
           </div>
         </div>
         <div className="topbar-actions">
-          {window.haish?.platform !== 'win32' && (
+          {!captionOverlay && (
             <PortalTooltip text="Remote Control" position="below">
               <button
                 type="button"

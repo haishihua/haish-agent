@@ -193,13 +193,19 @@ overwrite the app when a **newer semver** is published.
 
 ### Release flow (GitHub Actions default)
 
-**Use GitHub Actions for desktop releases. Each release must include both macOS ARM64 and Windows x64.**
-The macOS job in [Release desktop (macOS + Windows)](.github/workflows/release-macos.yml) uses `macos-26`
-(arm64, Xcode 26+), Node.js 24, and Python 3.13. It checks the icon toolchain,
-installs dependencies, checks out the private runtime source, downloads and verifies
-the pinned adapter, and builds the app. The Windows job uses its own pinned
-compatible core and builds an NSIS installer. Only after both jobs succeed does
-one publish job create the shared release. Windows updates remain manual.
+**Use GitHub Actions for desktop releases. Each release includes macOS ARM64, Windows x64, and Linux x64.**
+[Release desktop (macOS + Windows + Linux)](.github/workflows/release-macos.yml)
+builds all three packages in parallel from the same exact core commit: macOS DMG/ZIP
+on `macos-26`, Windows NSIS on `windows-2025`, and Linux `.deb` on `ubuntu-22.04`.
+The publish job creates one release only after all three jobs pass and all expected
+assets are present.
+
+On Ubuntu 22.04 x64, download `Haish-<version>-linux-x64.deb` and install it with
+`sudo apt install ./Haish-<version>-linux-x64.deb`, then open Haish from the app menu.
+The package includes the local Python runtime and does not need FUSE. APT handles
+any missing system dependencies. Other Debian-based distributions are not validated. Linux updates are manual; the Remote Control adapter and personal
+Chrome login-state import are not supported on Linux. To build locally on Linux
+x64, run `npm ci` then `HAISH_RUNTIME_SOURCE=/path/to/core npm run dist:linux`.
 
 #### Credentials (one-time setup)
 
@@ -251,7 +257,7 @@ gh run view RUN_ID -R haishihua/haish-agent --json headSha,status,conclusion,url
 gh run watch RUN_ID -R haishihua/haish-agent --exit-status
 ```
 
-Alternatively: repository **Actions → Release desktop (macOS + Windows) → Run workflow → master**, with
+Alternatively: repository **Actions → Release desktop (macOS + Windows + Linux) → Run workflow → master**, with
 `dry_run` disabled. A push alone does not trigger this manual workflow. Optional
 `dry_run=true` builds without creating/uploading a release. Installers and smoke
 logs are retained as downloadable Actions artifacts. Do not routinely run a dry
@@ -260,7 +266,7 @@ build and then rebuild again for publication.
 The release fails closed if the complete core `[app]` dependency graph is missing
 or incompatible, if the frozen runtime cannot start, or if health, chat/bot
 project lists, schedules, or the tool self-check fail. Startup checks run both
-before packaging and against the runtime inside the final `.app`, using
+before packaging and against the runtime inside each packaged app, using
 temporary state and no developer credentials. The tool self-check
 (`GET /api/diagnostics/tools`) builds the real `browser_use` and `image_generate`
 Tools, because health alone cannot see a frozen-only binding regression
