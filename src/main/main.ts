@@ -210,8 +210,15 @@ function registerWebProtocol(): void {
   });
 }
 
+// Keep the Linux window class aligned with the installed .desktop launcher.
+if (process.platform === 'linux') app.commandLine.appendSwitch('class', 'haish-agent');
+
+const remoteControlUnavailable = process.platform === 'win32'
+  ? 'Remote Control is not available in the Windows preview.'
+  : process.platform === 'linux' ? 'Remote Control is not available on Linux.' : null;
+
 async function remoteAdapterJson<T>(pathname: string, init?: RequestInit): Promise<T> {
-  if (process.platform === 'win32') throw new Error('Remote Control is not available in the Windows preview.');
+  if (remoteControlUnavailable) throw new Error(remoteControlUnavailable);
   await ensureRemoteAdapter(runtimePaths());
   let response: Response;
   try {
@@ -285,6 +292,7 @@ function setDockTaskBadge(count: number): number {
 }
 
 function createWindow(): void {
+  const linux = process.platform === 'linux';
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -303,9 +311,10 @@ function createWindow(): void {
     ...(process.platform === 'darwin' ? {
       titleBarStyle: 'hiddenInset' as const,
       trafficLightPosition: { x: 22, y: 22 },
-    } : process.platform === 'win32' ? {
+    } : process.platform === 'win32' || linux ? {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { color: '#0b0f18', symbolColor: '#aeb7cb', height: 56 },
+      ...(linux ? { icon: path.join(webRoot(), 'assets', 'ui', 'penguin_logo_user.png') } : {}),
     } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
@@ -315,7 +324,7 @@ function createWindow(): void {
     },
   });
 
-  if (process.platform === 'win32') window.removeMenu();
+  if (process.platform === 'win32' || linux) window.removeMenu();
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url).catch(() => undefined);
@@ -524,13 +533,16 @@ ipcMain.handle('remote-control:revoke-device', async (_event, deviceId: string):
   return true;
 });
 ipcMain.handle('remote-control:status', async (): Promise<RemoteAdapterState> => {
+  if (process.platform === 'linux' && remoteControlUnavailable) {
+    return { status: 'stopped', origin: remoteAdapterOrigin(), message: remoteControlUnavailable };
+  }
   return refreshRemoteAdapterState();
 });
 ipcMain.handle('remote-control:get-settings', (): RemoteSettings | null => {
   return readRemoteSettings(app.getPath('userData'));
 });
 ipcMain.handle('remote-control:save-settings', async (_event, settings: RemoteSettings): Promise<RemoteAdapterState> => {
-  if (process.platform === 'win32') throw new Error('Remote Control is not available in the Windows preview.');
+  if (remoteControlUnavailable) throw new Error(remoteControlUnavailable);
   const saved = writeRemoteSettings(app.getPath('userData'), settings);
   return restartRemoteAdapter(runtimePaths(), saved);
 });
@@ -643,7 +655,7 @@ app
       console.error('Failed to connect to local Haish runtime:', error);
       scheduleRealtimeReconnect();
     });
-    if (process.platform !== 'win32') {
+    if (!remoteControlUnavailable) {
       ensureRemoteAdapter(runtimePaths()).catch((error) => {
         console.error('Failed to start the remote adapter:', error);
       });

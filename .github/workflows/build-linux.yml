@@ -1,0 +1,95 @@
+name: Build Linux desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_ref:
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      runtime_ref:
+        required: true
+        type: string
+    secrets:
+      HAISH_PAT:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      HAISH_RUNTIME_SOURCE: ${{ github.workspace }}/core-runtime
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate core source pin
+        env:
+          RUNTIME_REF: ${{ inputs.runtime_ref }}
+        run: '[[ "$RUNTIME_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v5
+        with:
+          repository: haishihua/haish-agent-core
+          ref: ${{ inputs.runtime_ref }}
+          path: core-runtime
+          token: ${{ secrets.HAISH_PAT }}
+          persist-credentials: false
+      - name: Verify checked-out core commit
+        env:
+          RUNTIME_REF: ${{ inputs.runtime_ref }}
+        run: 'test "$(git -C core-runtime rev-parse HEAD)" = "$RUNTIME_REF"'
+      - run: npm ci
+      - name: Build Debian package and bundled runtime
+        run: npm run dist:linux
+      - name: Smoke-check the runtime inside the Debian package
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          package="$PWD/release/Haish-$version-linux-x64.deb"
+          test -s "$package"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          test "$(dpkg-deb -f "$package" Version)" = "$version"
+          depends=$(dpkg-deb -f "$package" Depends)
+          if grep -Eiq '(^|[[:space:],|])(lib)?fuse[[:alnum:]-]*([[:space:],|:(]|$)' <<< "$depends"; then
+            echo "Unexpected FUSE dependency: $depends" >&2
+            exit 1
+          fi
+          extracted=$(mktemp -d)
+          trap 'rm -rf "$extracted"' EXIT
+          dpkg-deb -x "$package" "$extracted"
+          launcher="$extracted/usr/share/applications/haish-agent.desktop"
+          grep -Fx 'Icon=haish-agent' "$launcher"
+          grep -Fx 'StartupWMClass=haish-agent' "$launcher"
+          icon=$(find "$extracted/usr/share/icons/hicolor" -type f -path '*/apps/haish-agent.png' -print -quit)
+          test -n "$icon" && test -s "$icon"
+          runtime="$extracted/opt/Haish/resources/haish-agent-core/bin/haish-runtime/haish-runtime"
+          test -x "$runtime"
+          node scripts/smoke-runtime.mjs "$runtime" build/runtime/packaged-smoke.log
+      - name: Verify installation on Ubuntu
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          sudo apt-get update
+          sudo apt-get install -y "./release/Haish-$version-linux-x64.deb"
+          test -x /opt/Haish/resources/haish-agent-core/bin/haish-runtime/haish-runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Haish-linux-x64
+          path: release/Haish-*-linux-x64.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Haish-linux-runtime-log
+          path: build/runtime/*-smoke.log
+          if-no-files-found: ignore
