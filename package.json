@@ -28,6 +28,7 @@
     "check:mac-release": "node scripts/check-mac-release.mjs",
     "dist:mac:release": "npm run check:mac-icon && npm run check:mac-release && npm run fetch:remote-adapter && npm run build:release && npm run build:runtime && electron-builder --mac dmg zip --config.forceCodeSigning=true",
     "dist:win": "node -e \"if (process.platform !== 'win32' || process.arch !== 'x64') { console.error('dist:win requires Windows x64'); process.exit(1) }\" && npm run build:release && npm run build:runtime && electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "node -e \"if (process.platform !== 'linux' || process.arch !== 'x64') { console.error('dist:linux requires Linux x64'); process.exit(1) }\" && npm run build:release && npm run build:runtime && electron-builder --linux AppImage --x64 --publish never",
     "release:mac": "node scripts/release-mac.mjs",
     "release:mac:unsigned": "node scripts/release-mac.mjs --unsigned",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
@@ -88,6 +89,12 @@
         "nsis"
       ],
       "artifactName": "Haish-${version}-win-${arch}-setup.${ext}"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "target": ["AppImage"],
+      "artifactName": "Haish-${version}-linux-${arch}.${ext}"
     },
     "nsis": {
       "perMachine": false

@@ -210,8 +210,12 @@ function registerWebProtocol(): void {
   });
 }
 
+const remoteControlUnavailable = process.platform === 'win32'
+  ? 'Remote Control is not available in the Windows preview.'
+  : process.platform === 'linux' ? 'Remote Control is not available on Linux.' : null;
+
 async function remoteAdapterJson<T>(pathname: string, init?: RequestInit): Promise<T> {
-  if (process.platform === 'win32') throw new Error('Remote Control is not available in the Windows preview.');
+  if (remoteControlUnavailable) throw new Error(remoteControlUnavailable);
   await ensureRemoteAdapter(runtimePaths());
   let response: Response;
   try {
@@ -524,13 +528,16 @@ ipcMain.handle('remote-control:revoke-device', async (_event, deviceId: string):
   return true;
 });
 ipcMain.handle('remote-control:status', async (): Promise<RemoteAdapterState> => {
+  if (process.platform === 'linux' && remoteControlUnavailable) {
+    return { status: 'stopped', origin: remoteAdapterOrigin(), message: remoteControlUnavailable };
+  }
   return refreshRemoteAdapterState();
 });
 ipcMain.handle('remote-control:get-settings', (): RemoteSettings | null => {
   return readRemoteSettings(app.getPath('userData'));
 });
 ipcMain.handle('remote-control:save-settings', async (_event, settings: RemoteSettings): Promise<RemoteAdapterState> => {
-  if (process.platform === 'win32') throw new Error('Remote Control is not available in the Windows preview.');
+  if (remoteControlUnavailable) throw new Error(remoteControlUnavailable);
   const saved = writeRemoteSettings(app.getPath('userData'), settings);
   return restartRemoteAdapter(runtimePaths(), saved);
 });
@@ -643,7 +650,7 @@ app
       console.error('Failed to connect to local Haish runtime:', error);
       scheduleRealtimeReconnect();
     });
-    if (process.platform !== 'win32') {
+    if (!remoteControlUnavailable) {
       ensureRemoteAdapter(runtimePaths()).catch((error) => {
         console.error('Failed to start the remote adapter:', error);
       });
