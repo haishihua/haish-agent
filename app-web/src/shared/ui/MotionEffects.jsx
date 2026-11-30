@@ -52,14 +52,13 @@ export function ComposerBorderBeam({ active }) {
 // paused and already painted stops requesting frames.
 //
 // 没有 WebGL 时 metal-fx 会 throw（它在模块级建全局 context），而它包住的是发送按钮本体：
-// 崩掉就是「发送键消失」。所以降级成同样 class 的裸容器——按钮还在，只是没有 shader。
+// Linux 和无 WebGL 的环境用 CSS 渐变，避免依赖驱动正确绘制 shader。
 export const MetalActionEffect = React.forwardRef(function MetalActionEffect({ children, className = '', active = true, ...props }, ref) {
   const shellClass = `chat-send-metal ${active ? 'is-active' : 'is-idle'}${className ? ` ${className}` : ''}`;
-  if (!hasWebgl()) {
-    return <div ref={ref} className={shellClass} {...props}>{children}</div>;
-  }
+  const fallback = <div ref={ref} className={`${shellClass} chat-send-metal--css`} {...props}>{children}</div>;
+  if (window.haish?.platform === 'linux' || !hasWebgl()) return fallback;
   return (
-    <ErrorBoundary fallback={<div ref={ref} className={shellClass} {...props}>{children}</div>}>
+    <ErrorBoundary fallback={fallback}>
       <MetalFx
         ref={ref}
         className={shellClass}
