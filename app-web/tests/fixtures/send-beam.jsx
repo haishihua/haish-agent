@@ -9,6 +9,9 @@ import '../../styles/base.css';
 import '../../styles/chat.css';
 import './send-beam.css';
 
+// Exercise the production Linux branch in a browser without Electron preload.
+if (new URLSearchParams(window.location.search).get('platform') === 'linux') window.haish = { platform: 'linux' };
+
 const DECORATIVE = '.metal-fx-canvas, .metal-fx-glow-svg, [data-metal-fx-reflection]';
 let beamActive = true;
 const root = createRoot(document.getElementById('root'));
