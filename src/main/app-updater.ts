@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AppUpdateState, AppUpdateStatus } from '../shared/haish-api.js';
+import { checkLinuxUpdate, downloadLinuxUpdate, type LinuxUpdate } from './linux-deb-update.js';
 
 const { autoUpdater } = electronUpdater;
 
@@ -13,6 +14,8 @@ let currentState: AppUpdateState = createIdleState();
 let initialized = false;
 let installInProgress = false;
 let installWatchdogTimer: NodeJS.Timeout | null = null;
+let linuxUpdate: LinuxUpdate | null = null;
+let linuxPackagePath: string | null = null;
 
 const INSTALL_WATCHDOG_MS = 20_000;
 
@@ -22,7 +25,12 @@ const INSTALL_WATCHDOG_MS = 20_000;
  * `node_modules/electron/dist` and is not a real release install.
  */
 function supportsAppUpdates(): boolean {
-  return (process.platform === 'darwin' || process.platform === 'win32') && isRealPackagedBuild();
+  const supportedLinux = process.platform === 'linux' && process.arch === 'x64'
+    && app.getPath('exe').startsWith('/opt/Haish/')
+    && fs.existsSync('/usr/bin/dpkg') && fs.existsSync('/usr/bin/apt-get')
+    && fs.existsSync('/usr/bin/pkexec') && fs.existsSync('/usr/bin/dpkg-query')
+    && spawnSync('/usr/bin/dpkg-query', ['-W', '-f=${Status}', 'haish-agent'], { encoding: 'utf8', timeout: 3000 }).stdout === 'install ok installed';
+  return (process.platform === 'darwin' || process.platform === 'win32' || supportedLinux) && isRealPackagedBuild();
 }
 
 function isRealPackagedBuild(): boolean {
@@ -113,6 +121,9 @@ export function setupAppUpdater(prepareWindowsInstall: () => Promise<void>): voi
     unsupportedState();
     return;
   }
+
+  // Debian packages are not supported by electron-updater's AppImage updater.
+  if (process.platform === 'linux') return;
 
   // Manual control from the user menu: check → download → install.
   // autoInstallOnAppQuit must stay false because the manual-install path
@@ -209,6 +220,21 @@ export async function checkForAppUpdates(): Promise<AppUpdateState> {
       progressPercent: undefined,
       canInstall: false,
     });
+    if (process.platform === 'linux') {
+      const update = await checkLinuxUpdate(app.getVersion());
+      linuxUpdate = update;
+      if (linuxPackagePath) {
+        await fs.promises.rm(path.dirname(linuxPackagePath), { recursive: true, force: true }).catch(() => undefined);
+        linuxPackagePath = null;
+      }
+      return setState(update ? {
+        status: 'available', availableVersion: update.version,
+        message: `Update v${update.version} available`, canInstall: false,
+      } : {
+        status: 'not-available', availableVersion: undefined,
+        message: `Up to date · v${app.getVersion()}`, canInstall: false,
+      });
+    }
     const result = await autoUpdater.checkForUpdates();
     if (!result) {
       return setState({
@@ -257,6 +283,13 @@ export async function downloadAppUpdate(): Promise<AppUpdateState> {
       message: 'Downloading… 0%',
       canInstall: false,
     });
+    if (process.platform === 'linux') {
+      if (!linuxUpdate) throw new Error('Check for updates first');
+      linuxPackagePath = await downloadLinuxUpdate(linuxUpdate, (percent) => {
+        setState({ status: 'downloading', progressPercent: percent, message: `Downloading… ${Math.floor(percent)}%` });
+      });
+      return setState({ status: 'downloaded', progressPercent: 100, canInstall: true, message: 'Update ready to install' });
+    }
     await autoUpdater.downloadUpdate();
     return currentState;
   } catch (error) {
@@ -535,11 +568,30 @@ export function installAppUpdate(): AppUpdateState {
     canInstall: true,
     progressPercent: 100,
   });
-  armInstallWatchdog();
+  if (process.platform !== 'linux') armInstallWatchdog();
 
   setImmediate(async () => {
     try {
-      if (process.platform === 'win32') {
+      if (process.platform === 'linux') {
+        if (!linuxPackagePath || !fs.existsSync(linuxPackagePath)) {
+          failInstall('Update file not found', false);
+          return;
+        }
+        const packagePath = linuxPackagePath;
+        const child = spawn('/usr/bin/pkexec', ['/usr/bin/apt-get', 'install', '-y', packagePath], { stdio: 'ignore' });
+        const code = await new Promise<number | null>((resolve, reject) => {
+          child.once('error', reject);
+          child.once('close', resolve);
+        });
+        if (code !== 0) {
+          failInstall('Install cancelled or failed · try again');
+          return;
+        }
+        await fs.promises.rm(path.dirname(packagePath), { recursive: true, force: true }).catch(() => undefined);
+        linuxPackagePath = null;
+        app.relaunch();
+        app.quit();
+      } else if (process.platform === 'win32') {
         await prepareWindowsUpdate();
         autoUpdater.quitAndInstall(false, true);
       } else if (isProperlyCodeSigned()) {

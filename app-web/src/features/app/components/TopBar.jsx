@@ -43,7 +43,9 @@ export function TopBar({
         <div className="topbar-brand">
           <img className="topbar-logo" src="assets/ui/penguin_logo_user.png" alt="" draggable={false} />
           <div className="topbar-title">
-            {reducedMotion ? 'Haish' : (
+            {reducedMotion ? 'Haish' : linux ? (
+              <span className="topbar-title-shimmer">Haish</span>
+            ) : (
               <MetalText font="inherit" color="#f3f4f6" theme="dark" className="topbar-title-metal">
                 Haish
               </MetalText>

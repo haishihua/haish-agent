@@ -1,6 +1,6 @@
 {
   "name": "haish-agent",
-  "version": "0.0.47",
+  "version": "0.0.48",
   "private": true,
   "description": "Haish desktop app with a local agent runtime.",
   "main": "dist-electron/main/main.js",
@@ -100,7 +100,11 @@
       "artifactName": "Haish-${version}-linux-x64.${ext}"
     },
     "deb": {
-      "maintainer": "Haish <haishihua@users.noreply.github.com>"
+      "maintainer": "Haish <haishihua@users.noreply.github.com>",
+      "depends": [
+        "libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils",
+        "libatspi2.0-0", "libuuid1", "libsecret-1-0", "policykit-1"
+      ]
     },
     "nsis": {
       "perMachine": false

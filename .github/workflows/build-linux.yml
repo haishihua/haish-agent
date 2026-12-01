@@ -58,8 +58,10 @@ jobs:
           package="$PWD/release/Haish-$version-linux-x64.deb"
           test -s "$package"
           test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          test "$(dpkg-deb -f "$package" Package)" = haish-agent
           test "$(dpkg-deb -f "$package" Version)" = "$version"
           depends=$(dpkg-deb -f "$package" Depends)
+          grep -Eq '(^|[[:space:],])policykit-1([[:space:],(]|$)' <<< "$depends"
           if grep -Eiq '(^|[[:space:],|])(lib)?fuse[[:alnum:]-]*([[:space:],|:(]|$)' <<< "$depends"; then
             echo "Unexpected FUSE dependency: $depends" >&2
             exit 1

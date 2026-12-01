@@ -55,11 +55,13 @@ export function ComposerBorderBeam({ active }) {
 // 崩掉就是「发送键消失」。所以降级成同样 class 的裸容器——按钮还在，只是没有 shader。
 export const MetalActionEffect = React.forwardRef(function MetalActionEffect({ children, className = '', active = true, ...props }, ref) {
   const shellClass = `chat-send-metal ${active ? 'is-active' : 'is-idle'}${className ? ` ${className}` : ''}`;
-  if (!hasWebgl()) {
-    return <div ref={ref} className={shellClass} {...props}>{children}</div>;
-  }
+  // Linux GPU drivers can render the shader incorrectly. Keep the same button
+  // and icon, using a CSS ring for its active decoration instead.
+  const fallback = <div ref={ref} className={`${shellClass} chat-send-metal--css`} {...props}>{children}</div>;
+  const linux = typeof window !== 'undefined' && window.haish?.platform === 'linux';
+  if (linux || !hasWebgl()) return fallback;
   return (
-    <ErrorBoundary fallback={<div ref={ref} className={shellClass} {...props}>{children}</div>}>
+    <ErrorBoundary fallback={fallback}>
       <MetalFx
         ref={ref}
         className={shellClass}
@@ -79,7 +81,7 @@ export const MetalActionEffect = React.forwardRef(function MetalActionEffect({ c
 // 只为了不让 metal-fx 的共享渲染循环在首个按钮出现时重建 canvas；它本身不可见，
 // 所以拿不到 WebGL 时直接不渲染，没有必要留空壳。
 export function MetalFxRuntimeKeeper() {
-  if (!hasWebgl()) return null;
+  if ((typeof window !== 'undefined' && window.haish?.platform === 'linux') || !hasWebgl()) return null;
   // metal-fx insets its circular SVG mask by 2px per side, even with disableGlow.
   const keeperSize = 8;
   return (

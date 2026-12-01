@@ -39,6 +39,24 @@ body.window-chrome-free .app-topbar.app-topbar--caption-overlay {
     transform: translateY(-2px);
 }
 
+.topbar-title-shimmer {
+    color: #f3f4f6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .topbar-title-shimmer {
+        background: linear-gradient(105deg, #aeb8cc 30%, #fff 50%, #aeb8cc 70%) 100% 0 / 240% 100%;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: topbar-title-shimmer 3s ease-in-out infinite;
+    }
+
+    @keyframes topbar-title-shimmer {
+        0%, 15% { background-position: 100% 0; }
+        75%, 100% { background-position: 0 0; }
+    }
+}
+
 .topbar-brand,
 .topbar-actions,
 .topbar-icon,

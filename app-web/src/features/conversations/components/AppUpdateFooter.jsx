@@ -124,7 +124,10 @@ export function AppUpdateFooter({ onToast }) {
       .catch(() => undefined);
     const unsubscribe = desktop.onAppUpdateStateChange
       ? desktop.onAppUpdateStateChange((state) => {
-          if (!cancelled) setUpdateState(state);
+          if (!cancelled) {
+            if (state?.status !== 'idle' && autoCheckTimer) clearTimeout(autoCheckTimer);
+            setUpdateState(state);
+          }
         })
       : null;
     return () => {
@@ -204,7 +207,9 @@ export function AppUpdateFooter({ onToast }) {
 
   const quiet = !entryLabel;
   const label = entryLabel || updateHintText(updateState, canCheck);
-  const tooltipText = updateTooltipText(updateState, canCheck);
+  const tooltipText = updateState?.status === 'available' && desktop?.platform === 'linux'
+    ? `${updateTooltipText(updateState, canCheck)} · system authentication required`
+    : updateTooltipText(updateState, canCheck);
   const UpdateIcon = loading ? LoaderCircle : CircleFadingArrowUp;
 
   return (

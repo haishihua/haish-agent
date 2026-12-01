@@ -190,5 +190,5 @@ jobs:
             exit 1
           fi
           gh release create "v$version" "${assets[@]}" --target "$GITHUB_SHA" --title "Haish $version" \
-            --notes 'macOS ARM64: install from the DMG. Windows x64: run the NSIS installer; installed builds support in-app updates. Ubuntu x64: install the .deb with apt install ./Haish-<version>-linux-x64.deb.' \
+            --notes 'macOS ARM64: install from the DMG. Windows x64: run the NSIS installer; installed builds support in-app updates. Ubuntu x64: install the .deb with apt install ./Haish-<version>-linux-x64.deb. The 0.0.47 Linux build requires this manual installation once; 0.0.48 and later support in-app updates with system authentication.' \
             | tee -a "$GITHUB_STEP_SUMMARY"
