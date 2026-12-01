@@ -9,6 +9,8 @@ const MAX_PACKAGE_SIZE = 1024 * 1024 * 1024;
 type ReleaseAsset = { name?: string; browser_download_url?: string; digest?: string; size?: number };
 type Release = { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: ReleaseAsset[] };
 export type LinuxUpdate = { version: string; url: string; sha256: string; size: number };
+// Inject Electron's updater session fetch; never silently fall back to Node fetch.
+export type UpdateFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 // Debian releases use stable, numeric versions. Never offer a downgrade or a prerelease.
 export function isNewerLinuxVersion(candidate: string, current: string): boolean {
@@ -37,31 +39,48 @@ export function selectLinuxUpdate(release: Release, currentVersion: string): Lin
   return { version, url, sha256: digest[1].toLowerCase(), size: asset.size };
 }
 
-export async function checkLinuxUpdate(currentVersion: string): Promise<LinuxUpdate | null> {
-  const response = await fetch(RELEASE_URL, {
+export async function checkLinuxUpdate(currentVersion: string, updateFetch: UpdateFetch): Promise<LinuxUpdate | null> {
+  const response = await updateFetch(RELEASE_URL, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Haish-Updater' },
     signal: AbortSignal.timeout(30_000),
   });
-  if (!response.ok) throw new Error(`Update feed unavailable (${response.status})`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`Update feed unavailable (${response.status})`);
+  }
   return selectLinuxUpdate(await response.json() as Release, currentVersion);
 }
 
-export async function downloadLinuxUpdate(update: LinuxUpdate, onProgress: (percent: number) => void): Promise<string> {
+export async function downloadLinuxUpdate(update: LinuxUpdate, onProgress: (percent: number) => void, updateFetch: UpdateFetch): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'haish-update-'));
   const file = path.join(dir, `Haish-${update.version}-linux-x64.deb`);
   try {
-    const response = await fetch(update.url, { signal: AbortSignal.timeout(30 * 60_000) });
-    if (!response.ok || !response.body) throw new Error(`Update download failed (${response.status})`);
-    const output = await fs.promises.open(file, 'wx', 0o600);
+    const response = await updateFetch(update.url, { signal: AbortSignal.timeout(30 * 60_000) });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`Update download failed (${response.status})`);
+    }
+    let output: fs.promises.FileHandle;
+    try {
+      output = await fs.promises.open(file, 'wx', 0o600);
+    } catch (error) {
+      await response.body.cancel().catch(() => undefined);
+      throw error;
+    }
     const hash = createHash('sha256');
     let received = 0;
+    let lastProgressTime = 0;
     try {
       for await (const chunk of response.body) {
         received += chunk.length;
         if (received > update.size) throw new Error('Update package size mismatch');
         hash.update(chunk);
         await output.writeFile(chunk);
-        onProgress(received / update.size * 100);
+        const now = Date.now();
+        if (now - lastProgressTime >= 250 && received < update.size) {
+          lastProgressTime = now;
+          onProgress(received / update.size * 100);
+        }
       }
     } finally {
       await output.close();
@@ -71,6 +90,7 @@ export async function downloadLinuxUpdate(update: LinuxUpdate, onProgress: (perc
     // owner-writable only, so another user cannot replace it before installation.
     await fs.promises.chmod(file, 0o644);
     await fs.promises.chmod(dir, 0o755);
+    onProgress(100);
     return file;
   } catch (error) {
     await fs.promises.rm(dir, { recursive: true, force: true });

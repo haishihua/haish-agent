@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AppUpdateState, AppUpdateStatus } from '../shared/haish-api.js';
 import { checkLinuxUpdate, downloadLinuxUpdate, type LinuxUpdate } from './linux-deb-update.js';
+import { linuxUpdaterFetch } from './linux-updater-network.js';
 
 const { autoUpdater } = electronUpdater;
 
@@ -221,7 +222,7 @@ export async function checkForAppUpdates(): Promise<AppUpdateState> {
       canInstall: false,
     });
     if (process.platform === 'linux') {
-      const update = await checkLinuxUpdate(app.getVersion());
+      const update = await checkLinuxUpdate(app.getVersion(), linuxUpdaterFetch);
       linuxUpdate = update;
       if (linuxPackagePath) {
         await fs.promises.rm(path.dirname(linuxPackagePath), { recursive: true, force: true }).catch(() => undefined);
@@ -287,7 +288,7 @@ export async function downloadAppUpdate(): Promise<AppUpdateState> {
       if (!linuxUpdate) throw new Error('Check for updates first');
       linuxPackagePath = await downloadLinuxUpdate(linuxUpdate, (percent) => {
         setState({ status: 'downloading', progressPercent: percent, message: `Downloading… ${Math.floor(percent)}%` });
-      });
+      }, linuxUpdaterFetch);
       return setState({ status: 'downloaded', progressPercent: 100, canInstall: true, message: 'Update ready to install' });
     }
     await autoUpdater.downloadUpdate();
