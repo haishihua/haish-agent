@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Metal fallback regression</title>
+<div id="root"></div><pre id="result">Running</pre>
+<script>
+  // Test both a fully unavailable GPU and the subtle OffscreenCanvas-only failure.
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'unavailable' || mode === 'offscreen') {
+    const nativeCanvasGetContext = HTMLCanvasElement.prototype.getContext;
+    if (mode === 'unavailable') HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return /^webgl/.test(type) || type === 'experimental-webgl' ? null : nativeCanvasGetContext.call(this, type, ...args);
+    };
+    if (window.OffscreenCanvas) {
+      const nativeOffscreenGetContext = OffscreenCanvas.prototype.getContext;
+      OffscreenCanvas.prototype.getContext = function (type, ...args) {
+        return /^webgl/.test(type) ? null : nativeOffscreenGetContext.call(this, type, ...args);
+      };
+    }
+  }
+</script>
+<script type="module" src="./metal-fallback.jsx"></script>
+</html>

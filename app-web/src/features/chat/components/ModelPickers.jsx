@@ -1,5 +1,5 @@
 import React from 'react';
-import { createSegmentedControl } from '../../../shared/ui/vendor/dissolve/segmented-control.core';
+import { createSegmentedControl } from '../../../shared/ui/vendor/dissolve/segmented-control.core.ts';
 import requestApprovalIcon from '../assets/permission-icons/request-approval.svg?raw';
 import autoApprovalIcon from '../assets/permission-icons/auto-approval.svg?raw';
 import fullAccessLockedIcon from '../assets/permission-icons/full-access-locked.svg?raw';

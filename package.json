@@ -1,6 +1,6 @@
 {
   "name": "haish-agent",
-  "version": "0.0.50",
+  "version": "0.0.51",
   "private": true,
   "description": "Haish desktop app with a local agent runtime.",
   "main": "dist-electron/main/main.js",
@@ -38,6 +38,7 @@
     "check:architecture": "node scripts/check-app-web-architecture.mjs",
     "check:composer-draft": "node scripts/check-composer-draft-fixture.mjs",
     "check:linux-update-network": "tsc -p tsconfig.electron.json && node scripts/check-linux-update-network.mjs",
+    "check:metal-fallback": "node scripts/check-metal-fallback.mjs",
     "check:web": "npm run check:architecture && npm run check:tests-health && npm test && npm run lint && npm run build:web",
     "lint": "eslint --max-warnings=0 \"app-web/src/**/*.{js,jsx}\" \"app-web/tests/**/*.{js,mjs}\"",
     "format": "prettier --write \"app-web/src/**/*.{js,jsx,css}\" \"src/**/*.{ts,tsx,css}\" \"*.md\"",

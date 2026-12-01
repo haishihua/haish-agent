@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MetalText } from 'metal-fx-text';
 
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
+import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary.jsx';
 import { REDUCED_MOTION_QUERY, prefersReducedMotion } from '../../../shared/lib/reduced-motion.js';
 import { approvalStore } from '../../../core/approval-store.js';
 import { modeNotification } from '../model/mode-notifications.js';
@@ -44,9 +45,11 @@ export function TopBar({
           <img className="topbar-logo" src="assets/ui/penguin_logo_user.png" alt="" draggable={false} />
           <div className="topbar-title">
             {reducedMotion ? 'Haish' : (
-              <MetalText font="inherit" color="#f3f4f6" theme="dark" className="topbar-title-metal">
-                Haish
-              </MetalText>
+              <ErrorBoundary fallback={<span>Haish</span>}>
+                <MetalText font="inherit" color="#f3f4f6" theme="dark" className="topbar-title-metal">
+                  Haish
+                </MetalText>
+              </ErrorBoundary>
             )}{' '}
             <span className="topbar-title-secondary">Agent</span>
           </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { BorderBeam } from 'border-beam';
 import { MetalFx } from 'metal-fx';
 import { prefersReducedMotion } from '../lib/reduced-motion.js';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
 
 export function ComposerBorderBeam({ active }) {
   const beamRef = React.useRef(null);
@@ -52,19 +53,22 @@ export function ComposerBorderBeam({ active }) {
 // Render the same original MetalFx component on all platforms.
 export const MetalActionEffect = React.forwardRef(function MetalActionEffect({ children, className = '', active = true, ...props }, ref) {
   const shellClass = `chat-send-metal ${active ? 'is-active' : 'is-idle'}${className ? ` ${className}` : ''}`;
+  const fallback = <div ref={ref} className={`${shellClass} chat-send-metal-static`} {...props}>{children}</div>;
   return (
-    <MetalFx
-      ref={ref}
-      className={shellClass}
-      variant="circle"
-      preset="chromatic"
-      theme="dark"
-      strength={1}
-      paused={prefersReducedMotion() || !active}
-      {...props}
-    >
-      {children}
-    </MetalFx>
+    <ErrorBoundary fallback={fallback}>
+      <MetalFx
+        ref={ref}
+        className={shellClass}
+        variant="circle"
+        preset="chromatic"
+        theme="dark"
+        strength={1}
+        paused={prefersReducedMotion() || !active}
+        {...props}
+      >
+        {children}
+      </MetalFx>
+    </ErrorBoundary>
   );
 });
 
@@ -73,18 +77,20 @@ export function MetalFxRuntimeKeeper() {
   // metal-fx insets its circular SVG mask by 2px per side, even with disableGlow.
   const keeperSize = 8;
   return (
-    <MetalFx
-      className="metal-fx-runtime-keeper"
-      variant="circle"
-      preset="chromatic"
-      theme="dark"
-      strength={0}
-      paused
-      disableGlow
-      aria-hidden="true"
-      style={{ position: 'fixed', left: -100, top: -100, width: keeperSize, height: keeperSize, pointerEvents: 'none' }}
-    >
-      <span style={{ width: keeperSize, height: keeperSize }} />
-    </MetalFx>
+    <ErrorBoundary fallback={null}>
+      <MetalFx
+        className="metal-fx-runtime-keeper"
+        variant="circle"
+        preset="chromatic"
+        theme="dark"
+        strength={0}
+        paused
+        disableGlow
+        aria-hidden="true"
+        style={{ position: 'fixed', left: -100, top: -100, width: keeperSize, height: keeperSize, pointerEvents: 'none' }}
+      >
+        <span style={{ width: keeperSize, height: keeperSize }} />
+      </MetalFx>
+    </ErrorBoundary>
   );
 }

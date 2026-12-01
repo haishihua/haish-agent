@@ -10,7 +10,9 @@ test('all platforms use the original metal title and send effects', () => {
   assert.match(topbar, /reducedMotion \? 'Haish' : \(/);
   assert.match(topbar, /<MetalText/);
   assert.doesNotMatch(topbar, /topbar-title-shimmer|linux\s*\?|hasWebgl/);
-  assert.doesNotMatch(effects, /platform\s*===\s*['"]linux['"]|hasWebgl|fallback=/);
+  assert.doesNotMatch(effects, /platform\s*===\s*['"]linux['"]|hasWebgl/);
+  assert.match(effects, /<ErrorBoundary fallback=\{fallback\}>/);
+  assert.match(effects, /chat-send-metal-static/);
   assert.equal((effects.match(/<MetalFx\b/g) || []).length, 2);
   assert.match(effects, /paused=\{prefersReducedMotion\(\) \|\| !active\}/);
 });
