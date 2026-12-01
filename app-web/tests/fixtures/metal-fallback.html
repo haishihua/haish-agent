@@ -6,15 +6,15 @@
 <script>
   // Test both a fully unavailable GPU and the subtle OffscreenCanvas-only failure.
   const mode = new URLSearchParams(location.search).get('mode');
-  if (mode === 'unavailable' || mode === 'offscreen') {
+  if (mode === 'unavailable' || mode === 'offscreen' || mode === 'webgl2') {
     const nativeCanvasGetContext = HTMLCanvasElement.prototype.getContext;
-    if (mode === 'unavailable') HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return /^webgl/.test(type) || type === 'experimental-webgl' ? null : nativeCanvasGetContext.call(this, type, ...args);
+    if (mode !== 'offscreen') HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return (mode === 'webgl2' ? type === 'webgl2' : /^webgl/.test(type) || type === 'experimental-webgl') ? null : nativeCanvasGetContext.call(this, type, ...args);
     };
     if (window.OffscreenCanvas) {
       const nativeOffscreenGetContext = OffscreenCanvas.prototype.getContext;
       OffscreenCanvas.prototype.getContext = function (type, ...args) {
-        return /^webgl/.test(type) ? null : nativeOffscreenGetContext.call(this, type, ...args);
+        return (mode === 'webgl2' ? type === 'webgl2' : /^webgl/.test(type)) ? null : nativeOffscreenGetContext.call(this, type, ...args);
       };
     }
   }

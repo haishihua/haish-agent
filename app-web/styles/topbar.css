@@ -92,38 +92,47 @@ select,
     content: none;
 }
 
-@font-face {
-    font-family: 'Haish Brand';
-    src: url('../assets/fonts/nunito-sans-latin-800.woff2') format('woff2');
-    font-style: normal;
-    font-weight: 800;
-    font-display: block;
-}
-
 .topbar-title {
-    font-family: 'Haish Brand', sans-serif;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: 0.01em;
-    text-transform: none;
-    color: #f3f4f6;
-    background: none;
-    -webkit-background-clip: initial;
-    background-clip: initial;
-    -webkit-text-fill-color: currentColor;
-    text-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.topbar-title-secondary {
-    color: #606674;
+.topbar-title img {
+    display: block;
+    flex: none;
 }
 
-.topbar-title-metal {
-    /* Preserve the brand tracking over MetalText's inline zero spacing. */
-    letter-spacing: inherit !important;
+.brand-haish {
+    position: relative;
+    display: inline-flex;
+    width: 60.827px;
+    height: 30px;
+    overflow: hidden;
+    contain: paint;
+}
+
+/* The library's unsupported wrapper is not positioned. Never allow absolute
+   effect canvases to anchor to the viewport, including partial GPU failures. */
+.brand-metal,
+.brand-haish > .metal-fx-fallback {
+    position: relative;
+    display: inline-flex;
+    width: 60.827px;
+    height: 30px;
+    background: transparent !important;
+}
+
+.brand-metal::before,
+.brand-metal::after {
+    box-shadow: none !important;
+}
+
+.brand-metal .metal-fx-inner {
+    display: none;
 }
 
 .topbar-actions {

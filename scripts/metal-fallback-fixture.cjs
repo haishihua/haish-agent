@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('FAIL: fixture timed out'); app.exit(1); }, 30000);
   try {
     const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
-    for (const mode of ['normal', 'unavailable', 'offscreen']) {
+    for (const mode of ['normal', 'unavailable', 'offscreen', 'webgl2']) {
       target.searchParams.set('mode', mode);
       await win.loadURL(target.href);
       for (;;) {
@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
         if (/^(PASS|FAIL):/.test(result)) {
           console.log(result);
           if (!result.startsWith('PASS:')) throw new Error(result);
+          require('node:fs').writeFileSync(`/tmp/haish-brand-${mode}.png`, (await win.webContents.capturePage()).toPNG());
           break;
         }
         await new Promise(resolve => setTimeout(resolve, 50));

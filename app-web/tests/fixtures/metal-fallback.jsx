@@ -8,6 +8,7 @@ import { MetalActionEffect, MetalFxRuntimeKeeper } from '../../src/shared/ui/Mot
 import '../../styles/base.css';
 import '../../styles/topbar.css';
 import '../../styles/chat.css';
+import logoUrl from '../../assets/ui/penguin_logo_user.png';
 
 const mode = new URLSearchParams(location.search).get('mode');
 window.haish = { platform: 'linux' };
@@ -26,18 +27,27 @@ setTimeout(async () => {
   const result = document.getElementById('result');
   try {
     await document.fonts.ready;
+    const logo = document.querySelector('.topbar-logo');
+    logo.src = logoUrl;
+    await logo.decode();
     const title = document.querySelector('.topbar-title');
     const button = document.querySelector('.chat-send');
     const shell = document.querySelector('.chat-send-metal');
-    if (!title?.textContent.includes('Haish') || !title.textContent.includes('Agent')) throw new Error('brand title missing');
-    if (!document.fonts.check('800 22px "Haish Brand"', 'Haish Agent')) throw new Error('brand font not loaded');
-    if (!getComputedStyle(title).fontFamily.includes('Haish Brand')) throw new Error('brand font not applied');
+    if (title?.getAttribute('aria-label') !== 'Haish Agent') throw new Error('brand title missing');
+    const images = [...title.querySelectorAll('img')];
+    if (images.length !== 2 || images.some(image => !image.complete || !image.naturalWidth)) throw new Error('brand artwork missing');
+    const titleBox = title.getBoundingClientRect();
+    for (const canvas of title.querySelectorAll('canvas.metal-fx-canvas')) {
+      const bounds = canvas.getBoundingClientRect();
+      if (bounds.left < titleBox.left - 1 || bounds.top < titleBox.top - 1) throw new Error('effect canvas escaped title');
+    }
+    if (document.querySelector('.metal-fx-text-rim')) throw new Error('unbounded text rim remains');
     if (!button || !shell || document.querySelector('.aui-error-screen')) throw new Error('application or button failed');
     const box = button.getBoundingClientRect();
     if (box.width !== 40 || box.height !== 40) throw new Error(`wrong button size ${box.width}x${box.height}`);
     button.click();
     if (clicked !== 1) throw new Error('button not interactive');
-    if (mode !== 'normal') {
+    if (mode === 'unavailable' || mode === 'offscreen') {
       if (!shell.classList.contains('chat-send-metal-static')) throw new Error('static fallback not used');
       if (getComputedStyle(shell).backgroundColor !== 'rgb(39, 39, 39)') throw new Error('incorrect static disc');
     } else if (!shell.classList.contains('metal-fx-root') || !shell.querySelector('.metal-fx-canvas')) {

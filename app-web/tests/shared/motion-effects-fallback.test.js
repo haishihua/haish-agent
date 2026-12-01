@@ -7,8 +7,7 @@ const read = (path) => fs.readFileSync(new URL(`../../src/${path}`, import.meta.
 test('all platforms use the original metal title and send effects', () => {
   const topbar = read('features/app/components/TopBar.jsx');
   const effects = read('shared/ui/MotionEffects.jsx');
-  assert.match(topbar, /reducedMotion \? 'Haish' : \(/);
-  assert.match(topbar, /<MetalText/);
+  assert.match(topbar, /<BrandTitle/);
   assert.doesNotMatch(topbar, /topbar-title-shimmer|linux\s*\?|hasWebgl/);
   assert.doesNotMatch(effects, /platform\s*===\s*['"]linux['"]|hasWebgl/);
   assert.match(effects, /<ErrorBoundary fallback=\{fallback\}>/);

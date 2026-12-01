@@ -21,7 +21,7 @@ try {
     child.once('error', (error) => { clearTimeout(timer); reject(error); });
     child.once('close', (status) => { clearTimeout(timer); done(status); });
   });
-  if (code !== 0 || ['normal', 'unavailable', 'offscreen'].some(mode => !output.includes(`PASS: ${mode} `))) process.exitCode = 1;
+  if (code !== 0 || ['normal', 'unavailable', 'offscreen', 'webgl2'].some(mode => !output.includes(`PASS: ${mode} `))) process.exitCode = 1;
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) child.kill();
   await server.close();
