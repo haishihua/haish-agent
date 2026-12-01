@@ -40,7 +40,7 @@ function updateHintText(state, canCheck) {
     case 'not-available':
       return withCurrent('Up to date');
     case 'unsupported':
-      return withCurrent('Dev build');
+      return withCurrent(state.isPackaged ? 'Manual updates' : 'Dev build');
     case 'error':
       return withCurrent(state.message || 'Update failed');
     default:
@@ -64,7 +64,7 @@ function updateTooltipText(state, canCheck) {
     case 'downloading':
       return 'Downloading update';
     case 'unsupported':
-      return 'Updates are only available in installed builds';
+      return state.isPackaged ? 'Install updates manually from the release page' : 'Updates are only available in installed builds';
     case 'error':
       if (!state.message) return 'Update failed · click to try again';
       return state.canInstall ? `${state.message} · click to retry install` : `${state.message} · click to try again`;
@@ -83,7 +83,7 @@ function notifyUpdateState(onToast, state) {
       onToast('info', state.availableVersion ? `Installing v${state.availableVersion}…` : 'Installing update…');
       break;
     case 'unsupported':
-      onToast('info', 'Updates are only available in installed builds');
+      onToast('info', updateTooltipText(state, false));
       break;
     case 'error':
       onToast('error', state.message || 'Update failed');
