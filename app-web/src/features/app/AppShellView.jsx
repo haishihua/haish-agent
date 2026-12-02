@@ -125,6 +125,7 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
         {settingsMode ? (
           <React.Suspense fallback={<div className="app-body-loading"><LoadingState role="status" label="Loading settings…" /></div>}>
           <SettingsPage
+            conversationId={conversationId}
             activeSection={settingsSection}
             onSectionChange={setSettingsSection}
             selectionBySection={settingsSelection}

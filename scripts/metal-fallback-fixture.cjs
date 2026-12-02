@@ -15,6 +15,14 @@ app.whenReady().then(async () => {
         if (/^(PASS|FAIL):/.test(result)) {
           console.log(result);
           if (!result.startsWith('PASS:')) throw new Error(result);
+          if (mode === 'normal') {
+            const sample = () => win.webContents.executeJavaScript("document.querySelector('.topbar-title .metal-fx-canvas')?.toDataURL() || ''");
+            const first = await sample();
+            await new Promise(resolve => setTimeout(resolve, 700));
+            const second = await sample();
+            if (!first || first === second) throw new Error('Title shader frames are frozen');
+            console.log('PASS: original MetalText canvas changes across frames');
+          }
           require('node:fs').writeFileSync(`/tmp/haish-brand-${mode}.png`, (await win.webContents.capturePage()).toPNG());
           break;
         }

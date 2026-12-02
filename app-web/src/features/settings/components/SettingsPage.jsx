@@ -58,6 +58,7 @@ function storedMemoryConnectionStatus(records, section, itemId) {
 }
 
 export function SettingsPage({
+  conversationId,
   activeSection,
   onSectionChange,
   selectionBySection,
@@ -557,6 +558,7 @@ export function SettingsPage({
         <ToolsConfigEditor
           key={id}
           selectedId={id}
+          conversationId={conversationId}
           records={records}
           toolsSettingsState={toolsSettingsState}
           onRefreshTools={onRefreshTools}

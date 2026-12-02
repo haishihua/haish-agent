@@ -20,10 +20,11 @@ import { Textarea } from '../../../shared/ui/settings-elements/ui/textarea.tsx';
 import { WebSearchProviderIcon } from './settings-ui.jsx';
 import { SheetFooter } from '../../../shared/ui/settings-elements/ui/sheet.tsx';
 import { SkillUpload } from './SkillUpload.jsx';
+import { HooksConfigEditor } from './HooksConfigEditor.jsx';
 import { BrowserConfigEditor } from './BrowserConfigEditor.jsx';
 import { McpServerPanel } from './McpServerPanel.jsx';
 
-export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSaveTools, onTestWebProvider, onInstallSkill, onToggleSkill, onUninstallSkill, skillActionBusy, onToast, toolsSettingsState = { status: 'ready', error: '' }, onRefreshTools }) {
+export function ToolsConfigEditor({ conversationId, selectedId, records, onRecordsChange, onSaveTools, onTestWebProvider, onInstallSkill, onToggleSkill, onUninstallSkill, skillActionBusy, onToast, toolsSettingsState = { status: 'ready', error: '' }, onRefreshTools }) {
   const [query, setQuery] = useState('');
   const skillTab = skillScopeForPage(selectedId);
   const [editing, setEditing] = useState(null);
@@ -49,6 +50,7 @@ export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSave
     const details = failures.map(failure => [failure.message || failure.code, failure.origin].filter(Boolean).join(' · ')).join('\n');
     onToast('warn', `${failures.length} ${failures.length === 1 ? 'skill' : 'skills'} couldn’t be loaded\n${details}`);
   }, [skillErrorKey, onToast]);
+  if (selectedId === 'tools-hooks') return <HooksConfigEditor key={conversationId || 'default'} conversationId={conversationId} onToast={onToast} />;
   if (selectedId === 'tools-browser') return <BrowserConfigEditor onToast={onToast} />;
   const current = (records.tools || []).find(item => item.id === (isSkillPage(selectedId) ? 'tools-skills' : selectedId));
   if (!current) return <div className="settings-empty">No configuration available.</div>;
@@ -165,7 +167,7 @@ export function ToolsConfigEditor({ selectedId, records, onRecordsChange, onSave
     <div id={skillsPane ? 'skill-list-panel' : undefined}>
     <div className="settings-provider-toolbar">
     <SettingsSearch value={query} onChange={setQuery} label={skillsPane ? 'Search skills' : 'Search providers'} />
-    {skillsPane && <div className="settings-toolbar-actions">{onRefreshTools && <Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(skillActionBusy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />Refresh</Button>}{skillTab !== 'builtin' && current.skill_can_install !== false && <Button size="sm" disabled={Boolean(skillActionBusy)} onClick={() => { setEditing(null); setInstalling(true); }}><Plus size={16} />Install skill</Button>}</div>}</div>
+    {skillsPane && <div className="settings-toolbar-actions">{onRefreshTools && <Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(skillActionBusy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />Refresh</Button>}{skillTab !== 'builtin' && current.skill_can_install !== false && <Button size="sm" disabled={Boolean(skillActionBusy)} onClick={() => { setEditing(null); setInstalling(true); }}><Plus size={14} />Install skill</Button>}</div>}</div>
     <ItemGroup className="settings-list-modern"><MotionConfig reducedMotion="user"><AnimatePresence key={`${skillsPane}:${skillTab}`} initial={false}>{shown.map(item => {
       const id = skillsPane ? item.id || item.name : item.id;
       const providerState = skillsPane ? undefined : webSearchProviderState(web, id);

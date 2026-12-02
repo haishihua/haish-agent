@@ -49,6 +49,7 @@ import {
   Trash2,
   UserRoundCheck,
   Workflow,
+  Webhook,
   Wrench,
   X,
 } from 'lucide-react';
@@ -77,6 +78,7 @@ const ICONS = {
   'folder-plus': FolderPlus,
   format: ScanText,
   'git-branch': GitBranch,
+  webhook: Webhook,
   globe: Globe2,
   // 图片生成（llm.image）的入口：描边相框，和 eye（看）区分开。
   image: ImageIcon,

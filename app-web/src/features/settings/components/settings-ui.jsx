@@ -17,6 +17,7 @@ export const SETTINGS_SUBTAB_ICONS = {
   embedding: 'layers',
   'tools-mcp': 'nodes',
   'tools-skills': 'wrench',
+  'tools-hooks': 'webhook',
   'tools-web': 'globe',
   'tools-browser': 'browser',
 };

@@ -51,6 +51,7 @@ export const SETTINGS_SUBTABS = {
   tools: [
     { id: 'tools-mcp', label: 'MCP' },
     { id: 'tools-skills', label: 'Skills', children: SKILL_TABS },
+    { id: 'tools-hooks', label: 'Hooks' },
     { id: 'tools-web', label: 'Web Search' },
     { id: 'tools-browser', label: 'Browser' },
   ],

@@ -11,7 +11,7 @@ import '../../styles/chat.css';
 import logoUrl from '../../assets/ui/penguin_logo_user.png';
 
 const mode = new URLSearchParams(location.search).get('mode');
-window.haish = { platform: 'linux' };
+window.haish = { platform: 'darwin' };
 let clicked = 0;
 createRoot(document.getElementById('root')).render(
   <ErrorBoundary title="HAISH UI ERROR">
@@ -34,14 +34,14 @@ setTimeout(async () => {
     const button = document.querySelector('.chat-send');
     const shell = document.querySelector('.chat-send-metal');
     if (title?.getAttribute('aria-label') !== 'Haish Agent') throw new Error('brand title missing');
-    const images = [...title.querySelectorAll('img')];
-    if (images.length !== 2 || images.some(image => !image.complete || !image.naturalWidth)) throw new Error('brand artwork missing');
+    if (getComputedStyle(title).textTransform !== 'none') throw new Error('DOM casing differs from shader text');
+    if (!title.textContent.includes('Haish') || !title.textContent.includes('Agent')) throw new Error('native title missing');
     const titleBox = title.getBoundingClientRect();
     for (const canvas of title.querySelectorAll('canvas.metal-fx-canvas')) {
       const bounds = canvas.getBoundingClientRect();
       if (bounds.left < titleBox.left - 1 || bounds.top < titleBox.top - 1) throw new Error('effect canvas escaped title');
     }
-    if (document.querySelector('.metal-fx-text-rim')) throw new Error('unbounded text rim remains');
+    if ((mode === 'unavailable' || mode === 'webgl2') && title.querySelector('canvas')) throw new Error('unsupported title mounted effect canvases');
     if (!button || !shell || document.querySelector('.aui-error-screen')) throw new Error('application or button failed');
     const box = button.getBoundingClientRect();
     if (box.width !== 40 || box.height !== 40) throw new Error(`wrong button size ${box.width}x${box.height}`);

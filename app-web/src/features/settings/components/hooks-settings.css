@@ -1,0 +1,20 @@
+.hooks-timeout-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.hooks-timeout-input::-webkit-inner-spin-button,
+.hooks-timeout-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.hooks-settings-help {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin: 0 0 12px;
+}
+
+.hooks-agent-choices { display: flex; flex-direction: column; gap: 12px; max-height: 220px; overflow-y: auto; }
+.hooks-agent-choice { display: flex; align-items: center; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
