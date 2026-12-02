@@ -200,6 +200,7 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
 	                  <ChatPanel
                         draftProjectSelector={draftProjectSelector}
 	                    conversationId={conversationId}
+                        ownerId={ownerId}
                         approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
 	                    earlierTaskRuntimesPending={pendingEarlierTaskRuntimeIds.length > 0}
                         earlierTaskRuntimeIds={pendingEarlierTaskRuntimeIds}
@@ -276,6 +277,7 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                     }}
                     composer={<>{draftProjectSelector}<ChatComposer
                       conversationId={conversationId}
+                      ownerId={ownerId}
                       draftScopeId={currentWorkflowTask?.taskId ? `workflow:${currentWorkflowTask.taskId}` : undefined}
                       approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
                       executionMode="bot"

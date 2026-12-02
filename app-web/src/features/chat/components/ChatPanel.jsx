@@ -56,6 +56,7 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
 
 export function ChatPanel({
   conversationId,
+  ownerId = '',
   approvalDraft = false,
   composerScopeId = conversationId,
   draftProjectSelector = null,
@@ -546,6 +547,7 @@ export function ChatPanel({
       {draftProjectSelector}
       <ChatComposer
         conversationId={conversationId}
+        ownerId={ownerId}
         approvalDraft={approvalDraft}
         scopeId={composerScopeId}
         inputRef={composerInputRef}

@@ -325,7 +325,7 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
             <ContentEditable
               className="chat-composer-editor"
               aria-label="Message"
-              spellCheck
+              spellCheck={false}
               onKeyDownCapture={onKeyDown}
               onPasteCapture={(event) => {
                 if (disabled) { event.preventDefault(); event.stopPropagation(); return; }

@@ -40,10 +40,18 @@ test('welcome area uses the new headline and the shared composer', () => {
   assert.match(chatPanelSource, /<ChatComposer/);
   assert.match(composerSource, /className="chat-composer-surface"/);
   assert.match(chatStyles, /\.chat-composer-surface\s*\{[^}]*border:\s*0;[^}]*background:\s*#303030;[^}]*box-shadow:\s*none/s);
-  assert.match(chatStyles, /\.chat-composer-editor\s*\{[^}]*min-height:\s*24px;[^}]*max-height:\s*var\(--composer-editor-height, 120px\)/s);
+  assert.match(chatStyles, /\.chat-composer-editor\s*\{[^}]*min-height:\s*var\(--composer-editor-height, 24px\);[^}]*height:\s*auto;[^}]*max-height:\s*max\(120px, 60vh\)/s);
+  assert.match(composerSource, /Math\.abs\(delta\) < 4/);
+  assert.match(composerSource, /onDoubleClick=\{\(\) => setEditorHeight\(null\)\}/);
   // 空态输入框保持原横向宽度，并为向上展开的审批图标预留纵向空间。
   assert.match(chatStyles, /\.chat-workspace\.is-empty \.chat-composer\s*\{[^}]*width:\s*min\(850px,/s);
   assert.match(chatStyles, /\.chat-composer-actions\s*\{[^}]*margin-top:\s*18px;/s);
+});
+
+test('chat uses one continuous background without changing workflow message lists', () => {
+  assert.match(chatStyles, /\.chat-workspace\s*\{[^}]*background:[^;]*var\(--app-workspace-background\)/s);
+  assert.match(chatStyles, /\.chat-message-list\s*\{[^}]*background:\s*linear-gradient/s);
+  assert.match(chatStyles, /\.chat-workspace > \.chat-message-region > \.chat-message-list\s*\{\s*background:\s*none;/s);
 });
 
 test('empty state project picker aligns with the centered composer', () => {
@@ -157,7 +165,7 @@ test('selected skill renders as an inline Lexical token inside the composer', ()
   const lexicalInputSource = fs.readFileSync(new URL('../../src/features/chat/components/LexicalComposerInput.jsx', import.meta.url), 'utf8');
   assert.match(lexicalInputSource, /class SkillTokenNode extends DecoratorNode/);
   assert.match(lexicalInputSource, /data-skill-token=/);
-  assert.match(lexicalInputSource, /className="chat-composer-editor"/);
+  assert.match(lexicalInputSource, /className="chat-composer-editor"[^>]*spellCheck=\{false\}/s);
   assert.match(lexicalInputSource, /onKeyDownCapture=\{onKeyDown\}/);
   assert.match(chatStyles, /\.chat-skill-token\s*\{/);
   assert.doesNotMatch(chatStyles, /--skill-chip-indent/);

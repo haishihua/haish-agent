@@ -6,6 +6,7 @@ import fullAccessLockedIcon from '../assets/permission-icons/full-access-locked.
 import fullAccessUnlockedIcon from '../assets/permission-icons/full-access-unlocked.svg?raw';
 import { resolveApiBase } from '../../../shared/api/base.js';
 import { approvalStore } from '../../../core/approval-store.js';
+import { resolveDraftApprovalMode, writeApprovalModePreference } from '../../../core/approval-mode-preference.js';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
@@ -46,12 +47,16 @@ export const APPROVAL_MODE_OPTIONS = [
   { id: 'full',   label: 'Full Access',      desc: 'Allow everything without prompting' },
 ];
 
-export function ApprovalModePicker({ conversationId, draft = false, disabled = false, readOnly = false }) {
+export function ApprovalModePicker({ conversationId, ownerId = '', draft = false, disabled = false, readOnly = false }) {
   const [mode, setMode] = React.useState('smart');
   const [loaded, setLoaded] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   const API = React.useMemo(() => resolveApiBase(), []);
+  const preferenceStorage = React.useMemo(
+    () => (typeof window === 'undefined' ? null : window.localStorage),
+    [],
+  );
 
   React.useEffect(() => {
     if (!conversationId) return undefined;
@@ -60,6 +65,14 @@ export function ApprovalModePicker({ conversationId, draft = false, disabled = f
       if (value !== null) setMode(value);
     });
     if (approvalStore.getMode(conversationId) !== null) return unsubscribe;
+    // A draft has no server conversation yet, so the mode it starts with is the
+    // user's last explicit pick. An existing conversation always asks the
+    // server: a shared default must never override a conversation's own mode.
+    const remembered = resolveDraftApprovalMode(draft, preferenceStorage, ownerId);
+    if (remembered) {
+      approvalStore.setMode(conversationId, remembered);
+      return unsubscribe;
+    }
     const controller = new AbortController();
     const query = draft ? '' : `?conversation_id=${encodeURIComponent(conversationId)}`;
     fetch(`${API}/api/approvals/state${query}`, {
@@ -74,7 +87,7 @@ export function ApprovalModePicker({ conversationId, draft = false, disabled = f
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => { controller.abort(); unsubscribe(); };
-  }, [API, conversationId, draft]);
+  }, [API, conversationId, draft, ownerId, preferenceStorage]);
 
   async function changeMode(next) {
     if (!conversationId || !loaded || readOnly || disabled || next === mode || busy) return;
@@ -84,6 +97,7 @@ export function ApprovalModePicker({ conversationId, draft = false, disabled = f
     // (see materializeDraftConversationForSend).
     if (draft) {
       approvalStore.setMode(conversationId, next);
+      writeApprovalModePreference(preferenceStorage, ownerId, next);
       return;
     }
     const prev = mode;
@@ -98,6 +112,8 @@ export function ApprovalModePicker({ conversationId, draft = false, disabled = f
       });
       if (!resp.ok) throw new Error(`Set approval mode failed: ${resp.status}`);
       approvalStore.setMode(conversationId, next);
+      // Remember the explicit pick for chats that do not exist yet.
+      writeApprovalModePreference(preferenceStorage, ownerId, next);
     } catch (err) {
       setError(err.message);
       setMode(prev);

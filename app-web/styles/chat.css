@@ -12,7 +12,10 @@
     grid-template-rows: minmax(0, 1fr) auto;
     border: 1px solid rgba(176, 206, 255, 0.16);
     border-radius: 10px;
-    background: var(--app-workspace-background);
+    /* 一整块面板共用背景，消息列表与输入区交界不再出现渐变硬边。 */
+    background: linear-gradient(180deg, rgba(15, 24, 39, 0.36), rgba(8, 13, 23, 0.22)),
+    radial-gradient(circle at 18% 6%, rgba(77, 141, 246, 0.08), transparent 30%),
+    var(--app-workspace-background);
     box-shadow: 0 14px 30px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.025);
     /* No backdrop-filter: the only thing behind this panel is .app-shell's own
        opaque gradient, so the blur refracted nothing and cost a whole-panel
@@ -228,6 +231,11 @@
     gap: 15px;
     background: linear-gradient(180deg, rgba(15, 24, 39, 0.36), rgba(8, 13, 23, 0.22)),
     radial-gradient(circle at 18% 6%, rgba(77, 141, 246, 0.08), transparent 30%);
+}
+
+/* 聊天面板背景由 workspace 统一绘制；工作流详情仍保留列表自身的背景。 */
+.chat-workspace > .chat-message-region > .chat-message-list {
+    background: none;
 }
 
 /* 会话详情（工作流详情面板也在用 .chat-message-list，但它没有 .chat-message-region）：
@@ -2001,9 +2009,9 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    min-height: 24px;
-    height: var(--composer-editor-height, auto);
-    max-height: var(--composer-editor-height, 120px);
+    min-height: var(--composer-editor-height, 24px);
+    height: auto;
+    max-height: max(120px, 60vh);
     scrollbar-width: none;
     overflow-x: hidden;
     overflow-y: auto;

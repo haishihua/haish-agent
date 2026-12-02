@@ -91,6 +91,7 @@ export function ChatComposer({
   onPreviewImage,
   history = EMPTY_HISTORY,
   conversationId,
+  ownerId = '',
   approvalDraft = false,
   providerOptions = [],
   onAddProvider,
@@ -683,6 +684,7 @@ export function ChatComposer({
           className="chat-composer-resize-handle"
           role="separator"
           aria-label="调整输入框高度"
+          title="拖动调整最小高度，双击恢复自动高度"
           aria-orientation="horizontal"
           aria-valuemin={24}
           aria-valuemax={Math.max(24, Math.round(window.innerHeight * 0.6))}
@@ -692,12 +694,16 @@ export function ChatComposer({
             if (event.button !== 0) return;
             event.preventDefault();
             const editor = event.currentTarget.parentElement.querySelector('.chat-composer-editor');
-            resizeDragRef.current = { y: event.clientY, height: editor.getBoundingClientRect().height };
+            resizeDragRef.current = { y: event.clientY, height: editor.getBoundingClientRect().height, dragging: false };
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
             const drag = resizeDragRef.current;
-            if (drag) setEditorHeight(clampEditorHeight(drag.height + drag.y - event.clientY));
+            if (!drag) return;
+            const delta = drag.y - event.clientY;
+            if (!drag.dragging && Math.abs(delta) < 4) return;
+            drag.dragging = true;
+            setEditorHeight(clampEditorHeight(drag.height + delta));
           }}
           onPointerUp={(event) => {
             resizeDragRef.current = null;
@@ -842,6 +848,7 @@ export function ChatComposer({
       <div className="chat-composer-actions">
         <div className="chat-composer-tools">
           <ApprovalModePicker key={conversationId || 'draft'} conversationId={conversationId}
+            ownerId={ownerId}
             draft={approvalDraft}
             disabled={!conversationId || submitPending || goalPending} />
           {executionMode === 'chat' ? (
