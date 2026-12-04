@@ -1,14 +1,28 @@
-.settings-modern .settings-content-modern.settings-skills-content {
-  padding: 16px 20px;
+/* Match the provider page's heading, outer padding and toolbar spacing. */
+.settings-modern .settings-skill-list .settings-row-main {
+  min-height: 72px;
 }
-.settings-modern .settings-skills-content .settings-page-heading {
-  margin-bottom: 6px;
-  gap: 12px;
+.settings-modern .settings-skill-list .settings-row-main [data-slot="item-description"] {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.settings-modern .settings-skills-content .settings-page-heading h1 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
+.settings-modern .settings-skill-list .settings-row-modern [data-slot="item-actions"] {
+  padding-right: 12px;
+}
+@media (max-width: 600px) {
+  .settings-modern .settings-skills-content .settings-provider-toolbar {
+    flex-wrap: wrap;
+  }
+  .settings-modern .settings-skills-content .settings-provider-toolbar .settings-search-modern {
+    flex: 1 1 200px;
+  }
+  .settings-modern .settings-skills-content .settings-toolbar-actions {
+    flex-wrap: wrap;
+  }
 }
 .settings-modern .settings-skill-actions {
   display: flex;

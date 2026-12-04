@@ -88,7 +88,7 @@ export function BrowserConfigEditor({ onToast }) {
         <div className="browser-connection" aria-label="One-time local login import">
           <span><Monitor size={16} /><strong>Personal Chrome</strong></span><ArrowRight size={16} aria-hidden="true" /><span><PanelsTopLeft size={16} /><strong>Haish browser</strong><Badge variant="outline">Local only</Badge></span>
         </div>
-        {runtimeIssue && !running && !state.message && <p className="browser-runtime-issue" role="status"><Info size={14} />{runtimeIssue}{dependency.action === 'check' ? ' Use Check browser in Details.' : ''}</p>}
+        {runtimeIssue && !running && !state.message && <p className="browser-runtime-issue" role="status"><Info size={14} />{runtimeIssue}{dependency.action === 'check' ? ' Run Check browser.' : ''}</p>}
       </div>
       {(running || state?.message) && <div className={`browser-setup-status ${running || !state?.error_code ? '' : 'needs-attention'}`} role="status">{running ? <LoaderCircle size={16} className="settings-spin" /> : <Info size={16} />}<div><strong>{browserSetupHeading(state)}</strong><p>{state.message || 'Preparing dependencies and browser configuration…'}</p></div></div>}
       {showConsent && <div className="browser-setup-fields">
@@ -105,6 +105,9 @@ export function BrowserConfigEditor({ onToast }) {
         <span className="browser-action-hint"><ShieldCheck size={14} />{running ? (syncing ? (state?.sync_mode === 'replace' ? 'Replacing logins' : 'Importing logins once') : maintenance ? 'Logins and browser selection stay unchanged' : state?.step === 'waiting_allow' ? 'Click Allow in Chrome' : 'Keep Haish open during setup') : state?.enabled ? 'Account sessions stay on this device' : state?.initial_import_complete ? 'Saved logins stay in Haish Browser' : 'Import only after you authorize Chrome'}</span>
         <div className={`browser-action-buttons${state?.enabled && !running && !showConsent ? ' browser-maintenance-actions' : ''}`}>
           {running ? <Button variant="outline" size="sm" disabled={busy} onClick={() => action('cancel')}>{pendingAction === 'cancel' ? 'Cancelling…' : maintenance ? 'Cancel' : syncing ? (state?.sync_mode === 'replace' ? 'Cancel replacement' : 'Cancel import') : 'Cancel setup'}</Button> : <>
+            {state && (state.enabled || dependency.action === 'check') && <PortalTooltip text="Verify browser-use and Chrome without installing or changing logins" position="above" multiline>
+              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' || state.step === 'check' ? 'Checking…' : 'Check browser'}</Button>
+            </PortalTooltip>}
             {state?.enabled && <PortalTooltip text="Use original Chrome connection for new calls" position="above" multiline>
               <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('disable')}><Power size={14} />{pendingAction === 'disable' ? 'Disabling…' : 'Disable'}</Button>
             </PortalTooltip>}
@@ -131,15 +134,12 @@ export function BrowserConfigEditor({ onToast }) {
     <Collapsible className="browser-settings-details">
       <CollapsibleTrigger asChild><Button variant="ghost" size="sm"><Info size={14} />Details<ChevronRight size={14} className="browser-details-chevron" /></Button></CollapsibleTrigger>
       <CollapsibleContent><div className="browser-details-content">
-        {state && <div><h3>Dependencies</h3><p>browser-use {state.required_version} · Google Chrome. Tools are installed during setup; stable Chrome is required separately.</p><p>Check verifies tools without installing, opening a browser or changing logins.</p><Button variant="outline" size="sm" disabled={blocked || running || !state} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' || (running && state.step === 'check') ? 'Checking…' : 'Check browser'}</Button></div>}
-        {hasBrowserImportSummary(state) && <dl className="browser-runtime-summary">
-          <div><dt>{state?.last_operation?.mode === 'replace' ? 'Last replacement' : 'Initial import'}</dt><dd>{formatBrowserSyncTime(state?.last_operation?.at || state?.last_sync)}</dd></div>
-          <div><dt>Copied Cookies</dt><dd>{formatBrowserCookieCount(state)}</dd></div>
-        </dl>}
-        <div><h3>Permissions</h3><p>Grant macOS permissions when prompted; click Allow yourself in Chrome. Haish won’t restart personal Chrome.</p></div>
-        <div><h3>Import scope</h3><p>Initial import copies Cookies only, not local storage or IndexedDB. A manual replacement clears Haish Browser Cookies and copies the current personal Chrome Cookies; local storage, IndexedDB, Cache Storage and device-bound tokens are not replaced. Logins saved directly in Haish Browser stay in its profile until a replacement clears them; some sites may still need login.</p></div>
-        <div><h3>Login maintenance</h3><p>No automatic sync after import. Replace logins asks for a second confirmation, then copies personal Chrome again; it keeps Haish Browser open and does not restart Chrome. Refresh open pages afterward. Sign in or out directly in Haish Browser. Disable before manual use; already dispatched operations may still finish. Disabling does not change Chrome’s startup attributes; some sites may still reject sign-in.</p></div>
-        <div><h3>Browser access</h3><p>Disabled by default. Enabled: a separate, visible browser with a persistent profile. Opens on a browser call or first setup, stays open between tasks, and closes with Haish. Manual exit waits for the next call to reopen. No fallback to personal Chrome. Disabled: new calls use your original Chrome connection, not Haish Browser. This does not disable the browser tool or close the window; saved logins remain.</p></div>
+        <dl className="browser-details-list">
+          {state && <div><dt>Runtime</dt><dd><span>browser-use {state.required_version} · Chrome</span></dd></div>}
+          <div><dt>Imported</dt><dd>Cookies only · site data stays in Chrome</dd></div>
+          <div><dt>Updates</dt><dd>Manual · Replace logins re-copies Chrome Cookies</dd></div>
+          {hasBrowserImportSummary(state) && <><div><dt>Last sync</dt><dd>{formatBrowserSyncTime(state?.last_operation?.at || state?.last_sync)}</dd></div><div><dt>Cookies</dt><dd>{formatBrowserCookieCount(state)}</dd></div></>}
+        </dl>
       </div></CollapsibleContent>
     </Collapsible>
   </div>;

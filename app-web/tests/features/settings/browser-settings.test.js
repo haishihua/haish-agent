@@ -28,10 +28,8 @@ test('opening Browser settings only reads state; consent and version replacement
 });
 
 test('Settings explains compatibility and no destructive cleanup semantics', () => {
-  assert.match(editor, /Disabled by default/);
-  assert.match(editor, /click Allow yourself/);
-  assert.match(editor, /No fallback to personal Chrome/);
-  assert.match(editor, /saved logins remain/);
+  assert.match(editor, /<dt>Runtime<\/dt>/);
+  assert.match(editor, /Cookies only · site data stays in Chrome/);
 });
 
 test('Browser uses shared Settings controls and contextual setup, not raw form controls or MCP action sizing', () => {
@@ -73,7 +71,7 @@ test('maintenance buttons sit on one row and replacement confirms in a second st
   const maintenance = editor.slice(editor.indexOf('<div className={`browser-action-buttons'), editor.indexOf('</section>'));
   assert.ok(maintenance.includes('<Power size={14}'));
   assert.ok(maintenance.includes('<RefreshCw size={14}'));
-  assert.ok(!maintenance.includes('Wrench'));
+  assert.ok(maintenance.includes('Wrench'));
   assert.ok(!maintenance.includes('variant="ghost"'));
   // The resting Replace button only opens the confirmation dialog; one call site dispatches it.
   assert.ok(maintenance.includes('setConfirmReplace(true)'));
@@ -95,21 +93,18 @@ test('Disable explains original-route selection without disabling the entire bro
   assert.match(editor, /import \{ PortalTooltip \} from/);
   assert.match(editor, /<PortalTooltip text="Use original Chrome connection for new calls" position="above" multiline>/);
   assert.match(editor, /\{pendingAction === 'disable' \? 'Disabling…' : 'Disable'\}/);
-  assert.match(editor, /This does not disable the browser tool or close the window/);
-  assert.match(editor, /already dispatched operations may still finish/);
   const fixture = fs.readFileSync(new URL('../../fixtures/browser-settings.jsx', import.meta.url), 'utf8');
   assert.match(fixture, /<AppTooltipProvider>/);
 });
 
 test('healthy runtime does not repeat the Enabled badge with another Ready status', () => {
-  const summary = editor.slice(editor.indexOf('<dl className="browser-runtime-summary">'), editor.indexOf('</dl>'));
-  assert.ok(!summary.includes('Browser Runtime'));
-  assert.ok(!summary.includes('Ready'));
-  assert.equal((summary.match(/<dt>/g) || []).length, 2);
+  const details = editor.slice(editor.indexOf('<Collapsible className="browser-settings-details"'));
+  assert.ok(!details.includes('Enabled'));
+  assert.ok(!details.includes('Ready'));
+  assert.match(details, /<dt>Runtime<\/dt>/);
   assert.match(editor, /const dependency = browserDependencyAction\(state\)/);
   assert.match(editor, /runtimeIssue && !running && !state.message/);
-  assert.match(editor, /<h3>Dependencies<\/h3>/);
-  assert.match(editor, /Tools are installed during setup/);
+  assert.ok(!editor.includes('opening a browser or changing logins'));
 });
 
 test('Browser action feedback is wired to the existing app toast, not panel notices', () => {
@@ -151,7 +146,7 @@ test('initial import shows progress and cancellation without repeat sync', () =>
   assert.match(editor, /const running = state\?\.setup_running \|\| syncing/);
   assert.match(editor, /Cancel import/);
   assert.ok(!editor.includes("action('sync')"));
-  assert.match(editor, /No automatic sync after import/);
+  assert.match(editor, /Manual · Replace logins re-copies Chrome Cookies/);
   assert.equal(browserSetupHeading({ initial_import_error: true }), 'Import stopped');
 });
 
@@ -198,7 +193,7 @@ test('existing runtime without a completion record uses Check browser, not a mis
   assert.equal(browserDependencyAction({ ...state, initial_import_complete: false }).action, 'check');
   assert.equal(browserDependencyAction({ ...state, managed_dependency_status: 'missing' }).label, 'Repair dependencies');
   assert.equal(browserDependencyAction({ ...state, dependency_status: 'missing' }).label, 'Repair dependencies');
-  assert.match(editor, /Check verifies tools without installing/);
+  assert.ok(!editor.includes('local storage, IndexedDB, Cache Storage'));
 });
 
 test('status icons and labels have explicit centered geometry scoped to Browser', () => {
@@ -222,17 +217,18 @@ test('import summary is hidden until dependencies and successful import statisti
     { last_sync: null }, { last_sync: 'invalid' }, { cookie_count: undefined },
     { cookie_count: -1 }, { cookie_count: '752' }, { cookie_count: 1.5 },
   ]) assert.equal(hasBrowserImportSummary({ ...complete, ...patch }), false, JSON.stringify(patch));
-  assert.match(editor, /hasBrowserImportSummary\(state\) && <dl className="browser-runtime-summary">/);
+  assert.match(editor, /hasBrowserImportSummary\(state\) && <><div><dt>Last sync<\/dt>/);
 });
 
-test('Check lives only in Details; selection never re-enters setup consent', () => {
+test('Check lives only in the maintenance actions; selection never re-enters setup consent', () => {
   const detailsStart = editor.indexOf('<Collapsible className="browser-settings-details"');
   const primary = editor.slice(editor.indexOf('return <div'), detailsStart);
   const details = editor.slice(detailsStart);
-  assert.ok(!primary.includes("action('check')"));
-  assert.equal((details.match(/action\('check'\)/g) || []).length, 1);
-  assert.ok(!primary.includes('browser-runtime-summary'));
-  assert.ok(details.includes('browser-runtime-summary'));
+  assert.equal((primary.match(/action\('check'\)/g) || []).length, 1);
+  assert.ok(!details.includes("action('check')"));
+  assert.ok(!details.includes('browser-details-actions'));
+  assert.ok(!primary.includes('<dt>Last sync</dt>'));
+  assert.ok(details.includes('<dt>Last sync</dt>'));
   assert.ok(!editor.includes('Verify and enable'));
   assert.deepEqual(browserDependencyAction({ enabled: true, initial_import_complete: true, dependency_status: 'compatible', managed_dependency_status: 'compatible' }), { label: '', action: null });
 });
@@ -321,5 +317,5 @@ test('unknown sync statistics are not displayed as an empty persisted browser', 
   assert.equal(formatBrowserCookieCount({ ...synced, last_sync: 'bad-date' }), '—');
   assert.match(editor, /formatBrowserCookieCount\(state\)/);
   assert.ok(!editor.includes('Number(state.cookie_count || 0)'));
-  assert.match(editor, /Opens on a browser call or first setup/);
+  assert.match(editor, /<dt>Cookies<\/dt>/);
 });

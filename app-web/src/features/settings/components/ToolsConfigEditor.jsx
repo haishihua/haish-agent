@@ -168,7 +168,7 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
     <div className="settings-provider-toolbar">
     <SettingsSearch value={query} onChange={setQuery} label={skillsPane ? 'Search skills' : 'Search providers'} />
     {skillsPane && <div className="settings-toolbar-actions">{onRefreshTools && <Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(skillActionBusy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />Refresh</Button>}{skillTab !== 'builtin' && current.skill_can_install !== false && <Button size="sm" disabled={Boolean(skillActionBusy)} onClick={() => { setEditing(null); setInstalling(true); }}><Plus size={14} />Install skill</Button>}</div>}</div>
-    <ItemGroup className="settings-list-modern"><MotionConfig reducedMotion="user"><AnimatePresence key={`${skillsPane}:${skillTab}`} initial={false}>{shown.map(item => {
+    <ItemGroup className={`settings-list-modern${skillsPane ? ' settings-skill-list' : ''}`}><MotionConfig reducedMotion="user"><AnimatePresence key={`${skillsPane}:${skillTab}`} initial={false}>{shown.map(item => {
       const id = skillsPane ? item.id || item.name : item.id;
       const providerState = skillsPane ? undefined : webSearchProviderState(web, id);
       const isActive = Boolean(providerState?.active);
