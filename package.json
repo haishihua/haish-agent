@@ -12,6 +12,7 @@
     "dev": "npm run build:web && tsc -p tsconfig.electron.json && concurrently -k -n web,electron -c cyan,magenta \"npm:dev:web\" \"electron .\"",
     "predev": "npm run prepare:dev-bundle",
     "dev:web": "vite build --config vite.app-web.config.ts --mode desktop-watch --watch",
+    "dev:paths": "node scripts/dev-data.mjs",
     "dev:electron": "npm run build:web && tsc -p tsconfig.electron.json && electron .",
     "predev:electron": "npm run prepare:dev-bundle",
     "build:web": "vite build --config vite.app-web.config.ts",

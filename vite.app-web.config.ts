@@ -22,7 +22,7 @@ const runtimeAssetPaths = [
 ] as const;
 
 /** Copy runtime static assets that are referenced by plain string URLs (not Vite imports). */
-function copyPublicAssetsPlugin(outDir: string): Plugin {
+function copyPublicAssetsPlugin(outDir: string, onCopied?: () => void): Plugin {
   return {
     name: 'haish-copy-public-assets',
     apply: 'build',
@@ -34,6 +34,9 @@ function copyPublicAssetsPlugin(outDir: string): Plugin {
         fs.mkdirSync(path.dirname(to), { recursive: true });
         fs.cpSync(from, to, { recursive: true, force: true });
       }
+      // Publish from the same hook after every asset copy succeeded: Rollup may
+      // otherwise run separate closeBundle hooks concurrently.
+      onCopied?.();
     },
   };
 }
@@ -94,12 +97,41 @@ function guessContentType(filePath: string): string {
 
 export default defineConfig(({ mode }) => {
   const releaseBuild = mode === 'release';
-  const outDir = path.resolve(appWebRoot, releaseBuild ? 'dist-release' : 'dist');
+  // The Windows click-to-run watcher builds away from the live directory. It
+  // publishes complete builds only, so the currently open window never reads a
+  // partially written index or missing chunks.
+  const stagedWindowsWatch = process.platform === 'win32' && mode === 'desktop-watch'
+    && process.env.HAISH_WINDOWS_STAGED_WEB === '1';
+  const liveOutDir = path.resolve(appWebRoot, 'dist');
+  const outDir = stagedWindowsWatch
+    ? path.resolve(__dirname, '.dev-data', 'web-build')
+    : path.resolve(appWebRoot, releaseBuild ? 'dist-release' : 'dist');
+  let windowsBuildSucceeded = false;
+  const publishWindowsWatch = () => {
+      if (!stagedWindowsWatch || !windowsBuildSucceeded || !fs.existsSync(path.join(outDir, 'index.html'))) return;
+      fs.mkdirSync(liveOutDir, { recursive: true });
+      for (const name of fs.readdirSync(outDir)) {
+        if (name !== 'index.html') fs.cpSync(path.join(outDir, name), path.join(liveOutDir, name), { recursive: true, force: true });
+      }
+      // Only switch index after all referenced files are in place. Old hashed
+      // chunks are deliberately retained for windows still using them.
+      const tempIndex = path.join(liveOutDir, `index.${process.pid}.tmp`);
+      fs.copyFileSync(path.join(outDir, 'index.html'), tempIndex);
+      fs.renameSync(tempIndex, path.join(liveOutDir, 'index.html'));
+      console.log('[dev] published complete Windows web build');
+  };
+  const markWindowsBuild: Plugin = {
+    name: 'haish-mark-windows-build',
+    apply: 'build',
+    buildStart() { windowsBuildSucceeded = false; },
+    writeBundle() { windowsBuildSucceeded = true; },
+  };
+  const runtimeAssets = copyPublicAssetsPlugin(outDir, publishWindowsWatch);
   return {
   root: appWebRoot,
   base: './',
   publicDir: false,
-  plugins: [react(), tailwindcss(), serveStaticAssetsPlugin(), copyPublicAssetsPlugin(outDir)],
+  plugins: [react(), tailwindcss(), serveStaticAssetsPlugin(), markWindowsBuild, runtimeAssets],
   resolve: {
     alias: {
       '@': path.join(appWebRoot, 'src'),

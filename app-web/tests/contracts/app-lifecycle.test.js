@@ -42,6 +42,16 @@ test('runtime shutdown allows managed process-group cleanup before escalation', 
   assert.match(runtimeSource, /execFileSync\('ps', \['-axo', 'pid=,ppid='\]/);
 });
 
+test('owned runtime requests graceful shutdown before platform-specific escalation', () => {
+  assert.match(runtimeSource, /'--parent-stdin'/);
+  const shutdown = runtimeSource.slice(runtimeSource.indexOf('export async function stopLocalRuntime'));
+  const request = shutdown.indexOf("ownedChild.stdin.end('shutdown\\n')");
+  const windowsFallback = shutdown.indexOf('stopWindowsRuntimeTree(ownedChild)');
+  const unixFallback = shutdown.indexOf("signalProcesses(trackedPids, 'SIGTERM')");
+  assert.ok(request >= 0 && windowsFallback > request && unixFallback > request);
+  assert.match(shutdown, /waitForProcessTreeExit\(\[ownedChild\.pid\], RUNTIME_SHUTDOWN_GRACE_MS\)/);
+});
+
 test('updates use normal shutdown and wait for app exit before replacement', () => {
   const updaterSource = fs.readFileSync(
     new URL('../../../src/main/app-updater.ts', import.meta.url), 'utf8',

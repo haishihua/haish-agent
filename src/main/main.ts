@@ -10,7 +10,7 @@ import {
   protocol,
   shell,
 } from 'electron';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { proxyResponse } from './proxy-response.js';
 import { trackSubscriberOwner } from './subscriber-owner.js';
 import fs from 'node:fs/promises';
@@ -36,6 +36,7 @@ import {
   installAppUpdate,
   setupAppUpdater,
 } from './app-updater.js';
+import { resolveDevDataRoot, resolveDevUserDataPath } from './dev-data.js';
 import { ensureLocalRuntime, getLocalRuntimeState, runtimeWorkdir, stopLocalRuntime } from './local-runtime.js';
 import {
   ensureRemoteAdapter,
@@ -125,11 +126,18 @@ const appSleepGuard = createAppSleepGuard({
 app.commandLine.appendSwitch('password-store', 'basic');
 app.commandLine.appendSwitch('use-mock-keychain');
 
-// dev (`npm run dev`) 与已安装的 `/Applications/Haish.app` 都用 productName "Haish"，
-// 默认共享同一个 ~/Library/Application Support/Haish 目录，导致 projects.json、
-// runtime workdir 互相串数据。在未打包时把 userData 隔离到独立目录。
+// Keep the established macOS/Linux dev profile; Windows uses a checkout-local profile.
 if (devMode) {
-  app.setPath('userData', path.join(app.getPath('appData'), 'Haish (Dev)'));
+  if (process.platform === 'win32') {
+    app.setName('Haish Dev');
+    app.setPath('userData', resolveDevUserDataPath(projectRoot()));
+    app.setAppUserModelId('com.haish.agent.dev');
+    console.log(`[dev] isolated data root: ${resolveDevDataRoot(projectRoot())}`);
+    console.log(`[dev] userData: ${app.getPath('userData')}`);
+    console.log(`[dev] runtime workdir: ${runtimeWorkdir(app.getPath('userData'), false)}`);
+  } else {
+    app.setPath('userData', path.join(app.getPath('appData'), 'Haish (Dev)'));
+  }
 }
 
 // 单实例锁：第二次启动直接退出。两个实例会各自拉起一个后端，
@@ -291,6 +299,32 @@ function setDockTaskBadge(count: number): number {
   return normalizedCount;
 }
 
+// `npm run dev:web` 每次重建都会重写 app-web/dist/index.html。盯住它的 mtime 自动刷新，
+// 免得改完前端还要手动 Cmd/Ctrl+R；设 HAISH_DEV_AUTO_RELOAD=0 可以关掉。
+function watchDevWebBundle(): void {
+  if (process.platform !== 'win32' || !devMode || process.env.HAISH_DEV_AUTO_RELOAD === '0') return;
+  const indexPath = path.join(webRoot(), 'index.html');
+  const readMtime = () => {
+    try {
+      return statSync(indexPath).mtimeMs;
+    } catch {
+      return null;
+    }
+  };
+  let lastMtime = readMtime();
+  if (lastMtime === null) return;
+  const timer = setInterval(() => {
+    const mtime = readMtime();
+    if (mtime === null || mtime === lastMtime) return;
+    lastMtime = mtime;
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.reloadIgnoringCache();
+    }
+    console.log('[dev] app-web rebuilt; window reloaded');
+  }, 1000);
+  app.once('will-quit', () => clearInterval(timer));
+}
+
 function createWindow(): void {
   const linux = process.platform === 'linux';
   const window = new BrowserWindow({
@@ -315,6 +349,7 @@ function createWindow(): void {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { color: '#0b0f18', symbolColor: '#aeb7cb', height: 56 },
       ...(linux ? { icon: path.join(webRoot(), 'assets', 'ui', 'penguin_logo_user.png') } : {}),
+      ...(process.platform === 'win32' && devMode ? { icon: path.join(projectRoot(), 'build', 'icon-win.ico') } : {}),
     } : {}),
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
@@ -346,6 +381,9 @@ function createWindow(): void {
   window.webContents.once('did-finish-load', () => publishWindowVisualState(window));
 
   window.loadURL('haish://app/index.html').catch((error) => console.error('Failed to load Haish UI:', error));
+  if (process.platform === 'win32' && devMode && process.env.HAISH_DEVTOOLS === '1') {
+    window.webContents.openDevTools({ mode: 'detach' });
+  }
 }
 
 async function readProjects(): Promise<LocalProject[]> {
@@ -515,7 +553,7 @@ ipcMain.on('runtime:schedule-unsubscribe', (event) => {
 ipcMain.handle('tool:read-screenshot', async (event, imagePath: string, taskId: string): Promise<string> => {
   const sender = new URL(event.senderFrame?.url || 'about:blank');
   if (sender.protocol !== 'haish:' || sender.hostname !== 'app') throw new Error('Untrusted screenshot request');
-  return readToolScreenshot(runtimeWorkdir(app.getPath('userData')), imagePath, taskId);
+  return readToolScreenshot(runtimeWorkdir(app.getPath('userData'), !devMode), imagePath, taskId);
 });
 ipcMain.handle('remote-control:start-pairing', async (): Promise<RemotePairingState> => {
   if (!readRemoteSettings(app.getPath('userData'))) {
@@ -645,7 +683,7 @@ app
   .then(() => {
     if (!gotTheLock || runtimeStopInFlight) return;
     appSleepGuard.start();
-    app.setName('Haish');
+    if (!(process.platform === 'win32' && devMode)) app.setName('Haish');
     applyDockIcon();
     setupAppUpdater(async () => {
       stopRealtimeClient();
@@ -662,6 +700,7 @@ app
     }
     registerWebProtocol();
     createWindow();
+    watchDevWebBundle();
     app.on('activate', () => {
       stopDockAttention();
       if (BrowserWindow.getAllWindows().length === 0) {

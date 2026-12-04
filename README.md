@@ -40,9 +40,14 @@ The haish-agent workspace has two repos:
 - `haish-agent-core` — the Python backend the Electron main process spawns
   on every launch. **It is required even in dev mode.**
 
+Requirements: Node.js 22+ (CI builds with Node 24) with `npm` on `PATH`, plus
+Python 3.11+ for the backend.
+
 ### 1. Set up the Python backend
 
-Clone `haish-agent-core` and prepare its virtualenv:
+Clone `haish-agent-core` and prepare its virtualenv.
+
+macOS:
 
 ```bash
 # Recommended layout (sibling of this repo — auto-detected):
@@ -51,12 +56,31 @@ Clone `haish-agent-core` and prepare its virtualenv:
 git clone <haish-agent-core repo url> ../haish-agent-core
 cd ../haish-agent-core
 python3 -m venv .venv
-.venv/bin/pip install -e .   # or follow that repo's own install steps
+.venv/bin/pip install -e ".[app]"   # desktop runtime dependencies
 # create .env / mcp.json as required by haish-agent-core
 ```
 
-If you cannot put the backend next to this repo, point `HAISH_LOCAL_RUNTIME_CWD`
-at it instead (see env vars below).
+Windows (PowerShell):
+
+```powershell
+git clone <haish-agent-core repo url> ..\haish-agent-core
+cd ..\haish-agent-core
+python -m venv .venv
+.venv\Scripts\pip install -e ".[app]"
+```
+
+`rgapi==0.1.22` is a Rust extension and publishes no Windows wheel, so the
+backend install compiles it from source: Windows needs a Rust toolchain plus a
+C linker (`rustup` + MSVC Build Tools, or a MinGW-w64 toolchain with the
+`x86_64-pc-windows-gnu` target). The GitHub `windows-latest` runners already
+ship both, which is why CI needs no extra step. Without them the venv install
+stops at `rgapi` and the runtime exits with `ModuleNotFoundError`.
+
+Dev runs resolve the interpreter in this order: `HAISH_LOCAL_RUNTIME_PYTHON`,
+then the repo's `.venv` (`bin/python3`, `bin/python` on macOS;
+`Scripts\python.exe` on Windows), then `python3` / `python`. If you cannot put
+the backend next to this repo, point `HAISH_LOCAL_RUNTIME_CWD` at it instead
+(see env vars below).
 
 ### 2. Start the desktop app
 
@@ -75,28 +99,88 @@ npm run dev
 The main process then `spawn`s the Python backend on a random `127.0.0.1` port and
 proxies all `haish://app/api/*` requests to it.
 
-On macOS the dev window carries the「Haish Dev」identity instead of Electron's:
-`predev` clones `node_modules/electron/dist/Electron.app` into `Haish Dev.app`
-(bundle name, executable name, icon, ad-hoc re-sign), points
-`node_modules/electron/path.txt` at it, and keeps its own `Haish (Dev)` userData
-so it never fights the installed `/Applications/Haish.app` for the single-instance
-lock. The `Haish Dev.app` under `node_modules` is generated state: any
-`npm install` drops it, and the next `npm run dev` rebuilds it. Its
-`Contents/Resources/app` is a symlink back to this checkout, so double-clicking
-the bundle (or its Dock pin) starts the app instead of Electron's welcome page.
+Windows PowerShell note: with the default `Restricted` execution policy, `npm`
+resolves to `npm.ps1` and PowerShell refuses to run it. Use `npm.cmd run dev`
+(or a `cmd.exe` / Git Bash terminal) instead of loosening the policy. Some tests
+assume LF line endings; configure new checkouts with `core.autocrlf=false`.
+Do not force-checkout over a working tree with uncommitted changes.
 
-Useful scripts:
+### Windows dev data and isolation
+
+On Windows, dev uses a separate Electron profile and backend runtime directory.
+The dev state defaults to `<repo>/.dev-data` (gitignored):
+
+| State | Installed app | `npm run dev` |
+| --- | --- | --- |
+| Electron `userData` (`projects.json`, Chromium profile, caches) | Windows `%APPDATA%\Haish` | `<repo>/.dev-data/userData` |
+| Backend workdir (conversations, projects, `owner-id`, secrets) | `<installed userData>/runtime` | `<repo>/.dev-data/userData/runtime` |
+| Backend env file | `<installed userData>/runtime.env` | `<repo>/.dev-data/userData/runtime.env` |
+| Web bundle | `app-web/dist-release`, packaged as `app-web/dist` | `app-web/dist` (Vite watch output) |
+| Backend process | frozen runtime bundled in the app | sibling `haish-agent-core` checkout and its `.venv` |
+| Single-instance lock | installed profile | separate dev profile (side-by-side operation verified on Windows) |
+| In-app auto-update | enabled | disabled (“packaged app only”) |
+
+`app-web/dist` (dev) and `app-web/dist-release` (release) are separate build
+directories, so a dev build never overwrites the bundle inside an installed app.
+
+- `npm run dev:paths` prints the resolved dev paths without creating anything.
+- On Windows, dev ignores inherited runtime workdir, env-file and port overrides; its backend
+  receives a separate home directory and an empty MCP configuration by default.
+  Put dev-only settings in `.dev-data/userData/runtime.env` or configure them in
+  the dev UI. Don't point that file or MCP configuration at production data.
+- This is **application-state isolation, not an OS sandbox**. Explicitly opening
+  the same project, connecting external services, using browser profiles, or
+  running tools against shared paths can still read or modify shared resources.
+  Use separate test projects and accounts for acceptance testing. Background
+  schedules and remote integrations should be configured only for dev.
+- To reset, quit dev first and back up anything needed; deleting `.dev-data`
+  permanently removes its local conversations, settings and credentials. Do not
+  delete the old `Haish (Dev)` directory unless you have checked its contents.
+
+On macOS, the existing dev userData remains `~/Library/Application Support/Haish (Dev)`;
+the existing backend environment, remote adapter and manual reload behavior are unchanged.
+The macOS remote adapter can be shared with the installed app and is not fully isolated.
+This change has not been verified on macOS.
+
+### Dev window identity
+
+- **macOS:** `predev` clones `node_modules/electron/dist/Electron.app` into
+  `Haish Dev.app` (bundle name, executable name, icon, ad-hoc re-sign) and points
+  `node_modules/electron/path.txt` at it, so the Dock shows「Haish Dev」instead of
+  Electron. That bundle is generated state: any `npm install` drops it and the
+  next `npm run dev` rebuilds it. Its `Contents/Resources/app` is a symlink back
+  to this checkout, so double-clicking the bundle (or its Dock pin) starts the
+  app instead of Electron's welcome page.
+- **Windows:** the dev process still runs
+  `node_modules\electron\dist\electron.exe`, but its window uses the Haish
+  penguin icon and the separate AppUserModelID `com.haish.agent.dev`. A desktop
+  shortcut can target `scripts\launch-dev-windows.vbs` with `build\icon-win.ico`
+  as its icon. It starts without a console, logs to `.dev-data/launcher.log`,
+  and shows an error dialog for failures. When a complete build exists, it opens
+  immediately and rebuilds the web UI in the background; the window reloads once
+  the build is published. The first launch without a build must compile first.
+  Electron main/preload changes are compiled in the background for the next
+  launch; restart the dev app to use them.
+
+### Useful scripts:
 
 | Script | Purpose |
 | --- | --- |
 | `npm run build:web` | One-shot Vite production build for `app-web` |
 | `npm run dev:web` | Vite watch rebuild into `app-web/dist` |
-| `npm run prepare:dev-bundle` | Rebuild the「Haish Dev」dev bundle (also runs from `predev`) |
-| `npm run install:dev-launcher` | Create `~/Applications/Haish Dev.app`, a click-to-run dev shortcut for this checkout |
+| `npm run dev:paths` | Print the isolated dev data paths (root, userData, runtime workdir, env file) |
+| `npm run prepare:dev-bundle` | Rebuild the「Haish Dev」dev bundle (also runs from `predev`; macOS only) |
+| `npm run install:dev-launcher` | Create `~/Applications/Haish Dev.app`, a click-to-run dev shortcut for this checkout (macOS only) |
 | `npm run typecheck` | TypeScript check (Electron + shared) |
 | `npm run lint` | ESLint for app-web + Electron sources |
 
-After a web rebuild while Electron is open, reload the window (Cmd+R) to pick up changes.
+On Windows, a web rebuild reloads the open dev window automatically: the main process
+watches `app-web/dist/index.html` and refreshes when it changes. Set
+`HAISH_DEV_AUTO_RELOAD=0` to reload manually (Cmd+R / Ctrl+R) instead, and
+`HAISH_DEVTOOLS=1` to open detached DevTools at startup. Electron main/preload
+TypeScript is compiled at startup only; restart `npm run dev` after changing it.
+On macOS, reload the window manually after a web rebuild (Cmd+R). On Windows the
+remote-control adapter is not available in the preview.
 
 ### UI dependency packaging
 
@@ -126,9 +210,12 @@ If none exist the runtime fails fast with a clear error.
 | --- | --- |
 | `HAISH_LOCAL_RUNTIME_CWD` | Absolute path to the `haish-agent-core` repo. |
 | `HAISH_LOCAL_RUNTIME_PYTHON` | Python interpreter to use (defaults to the repo's `.venv/bin/python`, then `python3`). |
-| `HAISH_LOCAL_RUNTIME_PORT` | Pin the backend port instead of picking a free one. |
-| `HAISH_LOCAL_RUNTIME_WORKDIR` | Override the backend workdir (defaults to Electron `userData/runtime`). |
-| `HAISH_LOCAL_RUNTIME_ENV_FILE` | Extra env file for the backend (defaults to Electron `userData/runtime.env`). Release builds do **not** ship a real `.env`. |
+| `HAISH_LOCAL_RUNTIME_PORT` | Pin the backend port; ignored in Windows dev. |
+| `HAISH_LOCAL_RUNTIME_WORKDIR` | Override the backend workdir; ignored in Windows dev. |
+| `HAISH_LOCAL_RUNTIME_ENV_FILE` | Override the backend env file; ignored in Windows dev. Release builds do **not** ship a real `.env`. |
+| `HAISH_DEVTOOLS` | `1` opens detached DevTools in a Windows dev run. |
+| `HAISH_DEV_AUTO_RELOAD` | `0` disables automatic reload in Windows dev. |
+| `HAISH_DEV_MODE` | `1` forces dev behaviour (isolated data, no auto-update) even when the binary looks packaged. |
 
 `Add Project` uses the macOS folder picker in the desktop app. The selected
 folder is stored locally and shown as a project in the full web UI.

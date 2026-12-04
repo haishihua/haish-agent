@@ -46,11 +46,13 @@ function lifecycleFixture({ gotTheLock = true, platform = 'darwin' } = {}) {
   };
   let realtimeStopped = false;
   const context = runMainSection(source.slice(source.indexOf('app\n  .whenReady()')), {
-    app, appSleepGuard: guard, gotTheLock, process: { platform }, console,
+    app, appSleepGuard: guard, gotTheLock, process: { platform }, console, devMode: true,
     applyDockIcon: () => {}, setupAppUpdater: () => {},
     ensureRealtimeSocket: async () => {}, scheduleRealtimeReconnect: () => {},
     ensureRemoteAdapter: async () => {}, runtimePaths: () => ({}),
     registerWebProtocol: () => {}, createWindow: () => calls.push('window'), stopDockAttention: () => {},
+    watchDevWebBundle: () => {},
+    remoteControlUnavailable: null,
     BrowserWindow: { getAllWindows: () => [] },
     // 实时通道的收尾在 realtime-client.ts，这里只验证 before-quit 真的调到了它。
     stopRealtimeClient: () => { realtimeStopped = true; },

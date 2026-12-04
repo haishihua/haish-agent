@@ -38,6 +38,8 @@ const START_TIMEOUT_MS = 120_000;
 // Allow the backend to clean conversation-owned groups, including orphaned children.
 const SHUTDOWN_GRACE_MS = 5_000;
 const SHUTDOWN_FORCE_REAP_MS = 250;
+// Browser shutdown may need CDP close and worker cleanup before escalation.
+const RUNTIME_SHUTDOWN_GRACE_MS = 45_000;
 
 // Dev-mode lookup order for the Python backend repo (haish-agent-core):
 //   1. HAISH_LOCAL_RUNTIME_CWD env var (explicit override)
@@ -114,8 +116,8 @@ function runtimeRepoPath(paths: RuntimePaths): string {
   );
 }
 
-export function runtimeWorkdir(userDataPath: string): string {
-  return process.env.HAISH_LOCAL_RUNTIME_WORKDIR || path.join(userDataPath, 'runtime');
+export function runtimeWorkdir(userDataPath: string, isPackaged = true): string {
+  return (isPackaged && process.env.HAISH_LOCAL_RUNTIME_WORKDIR) || path.join(userDataPath, 'runtime');
 }
 
 function parseEnvFile(filePath: string): Record<string, string> {
@@ -141,14 +143,14 @@ function parseEnvFile(filePath: string): Record<string, string> {
   return result;
 }
 
-function ensureRuntimeMcpConfig(runtimeRepo: string, workdir: string): string {
+function ensureRuntimeMcpConfig(runtimeRepo: string, workdir: string, isPackaged: boolean): string {
   const runtimeMcpConfig = path.join(workdir, 'mcp.json');
   if (fs.existsSync(runtimeMcpConfig)) {
     return runtimeMcpConfig;
   }
 
   const bundledMcpConfig = path.join(runtimeRepo, 'mcp.json');
-  if (fs.existsSync(bundledMcpConfig)) {
+  if ((!WINDOWS || isPackaged) && fs.existsSync(bundledMcpConfig)) {
     fs.copyFileSync(bundledMcpConfig, runtimeMcpConfig);
   } else {
     fs.writeFileSync(runtimeMcpConfig, `${JSON.stringify({ servers: {} }, null, 2)}\n`, 'utf8');
@@ -157,19 +159,37 @@ function ensureRuntimeMcpConfig(runtimeRepo: string, workdir: string): string {
 }
 
 function runtimeEnv(paths: RuntimePaths, runtimeRepo: string, workdir: string): NodeJS.ProcessEnv {
-  const envFile = process.env.HAISH_LOCAL_RUNTIME_ENV_FILE
+  const isolatedWindowsDev = WINDOWS && !paths.isPackaged;
+  const envFile = (!isolatedWindowsDev && process.env.HAISH_LOCAL_RUNTIME_ENV_FILE)
     || path.join(paths.userDataPath, 'runtime.env');
   const pythonPath = path.join(runtimeRepo, 'src');
   const userEnv = parseEnvFile(envFile);
-  const explicitMcpConfig = process.env.HAISH_MCP_CONFIG
-    || userEnv.HAISH_MCP_CONFIG;
+  const inheritedEnv = { ...process.env };
+  if (isolatedWindowsDev) {
+    for (const key of Object.keys(inheritedEnv)) {
+      if (/^(HAISH_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD)$)/i.test(key)) delete inheritedEnv[key];
+    }
+  }
+  const explicitMcpConfig = !isolatedWindowsDev
+    ? (process.env.HAISH_MCP_CONFIG || userEnv.HAISH_MCP_CONFIG)
+    : userEnv.HAISH_MCP_CONFIG;
+  const devHome = path.join(paths.userDataPath, 'home');
+  const devTools = path.join(paths.userDataPath, 'browser-tools');
+  if (isolatedWindowsDev) fs.mkdirSync(devHome, { recursive: true });
+  if (!paths.isPackaged) fs.mkdirSync(path.join(devTools, 'bin'), { recursive: true });
   return {
-    ...process.env,
-    ...(!explicitMcpConfig ? { HAISH_MCP_CONFIG: ensureRuntimeMcpConfig(runtimeRepo, workdir) } : {}),
+    ...inheritedEnv,
+    ...(!explicitMcpConfig ? { HAISH_MCP_CONFIG: ensureRuntimeMcpConfig(runtimeRepo, workdir, paths.isPackaged) } : {}),
     ...userEnv,
+    ...(isolatedWindowsDev ? { HOME: devHome, USERPROFILE: devHome } : {}),
+    ...(!paths.isPackaged ? {
+      HAISH_ISOLATED_BROWSER_RUNTIME: '1',
+      UV_TOOL_DIR: path.join(devTools, 'tools'),
+      UV_TOOL_BIN_DIR: path.join(devTools, 'bin'),
+    } : {}),
     HAISH_APP_HOME: workdir,
     HAISH_APP_WORKDIR: workdir,
-    PYTHONPATH: process.env.PYTHONPATH ? `${pythonPath}${path.delimiter}${process.env.PYTHONPATH}` : pythonPath,
+    PYTHONPATH: !isolatedWindowsDev && process.env.PYTHONPATH ? `${pythonPath}${path.delimiter}${process.env.PYTHONPATH}` : pythonPath,
     PYTHONUNBUFFERED: '1',
   };
 }
@@ -324,8 +344,15 @@ function reapStaleBackends(workdir: string): void {
 // 复用健康的旧后端：pid 文件指向的进程还活着且 /api/health 正常，
 // 就接管它的运行和退出生命周期（密钥不变、会话不丢、不会出现双后端）。
 async function tryReuseExistingRuntime(paths: RuntimePaths): Promise<LocalRuntimeState | null> {
-  const workdir = runtimeWorkdir(paths.userDataPath);
+  const workdir = runtimeWorkdir(paths.userDataPath, paths.isPackaged);
   const record = readPidRecord(workdir);
+  // The marker is bound to the process that actually received the isolated env.
+  try {
+    const marker = JSON.parse(fs.readFileSync(path.join(workdir, 'browser-runtime-isolated-v1'), 'utf8'));
+    if (!record || marker.pid !== record.pid || marker.port !== record.port) return null;
+  } catch {
+    return null;
+  }
   if (!record) {
     return null;
   }
@@ -370,8 +397,8 @@ export async function startLocalRuntime(paths: RuntimePaths): Promise<LocalRunti
   startPromise = (async () => {
     const runtimeRepo = runtimeRepoPath(paths);
     const runtimeCommand = chooseRuntimeCommand(runtimeRepo, paths.isPackaged);
-    const port = Number(process.env.HAISH_LOCAL_RUNTIME_PORT || await findFreePort());
-    const workdir = runtimeWorkdir(paths.userDataPath);
+    const port = Number(((!WINDOWS || paths.isPackaged) && process.env.HAISH_LOCAL_RUNTIME_PORT) || await findFreePort());
+    const workdir = runtimeWorkdir(paths.userDataPath, paths.isPackaged);
     const baseUrl = `http://127.0.0.1:${port}`;
 
     fs.mkdirSync(workdir, { recursive: true });
@@ -385,6 +412,7 @@ export async function startLocalRuntime(paths: RuntimePaths): Promise<LocalRunti
       [
         ...runtimeCommand.argsPrefix,
         ...(!paths.isPackaged ? ['--training-trace'] : []),
+        '--parent-stdin',
         '--host',
         '127.0.0.1',
         '--port',
@@ -434,6 +462,9 @@ export async function startLocalRuntime(paths: RuntimePaths): Promise<LocalRunti
     const spawnedPid = child.pid;
     if (spawnedPid !== undefined) {
       writePidRecord(workdir, spawnedPid, port);
+      if (!paths.isPackaged) {
+        fs.writeFileSync(path.join(workdir, 'browser-runtime-isolated-v1'), JSON.stringify({ pid: spawnedPid, port }));
+      }
     }
 
     try {
@@ -465,13 +496,10 @@ export async function ensureLocalRuntime(paths: RuntimePaths): Promise<LocalRunt
   if (state.status === 'starting' && startPromise) {
     return startPromise;
   }
-  // Packaged apps must start the backend bundled with their own version.
-  // Reusing a healthy orphan from an older .app makes the new UI run against old code.
+  // Reuse only dev backends launched with the browser-runtime isolation marker.
   if (!paths.isPackaged && !WINDOWS) {
     const reused = await tryReuseExistingRuntime(paths);
-    if (reused) {
-      return reused;
-    }
+    if (reused) return reused;
   }
   return startLocalRuntime(paths);
 }
@@ -503,8 +531,13 @@ export async function stopLocalRuntime(): Promise<void> {
   state = { ...state, status: 'stopped' };
   child = null;
   startPromise = null;
+  if (ownedChild?.pid && processAlive(ownedChild.pid)) {
+    ownedChild.stdin.on('error', () => {});
+    ownedChild.stdin.end('shutdown\n');
+    await waitForProcessTreeExit([ownedChild.pid], RUNTIME_SHUTDOWN_GRACE_MS);
+  }
   if (WINDOWS) {
-    if (ownedChild) await stopWindowsRuntimeTree(ownedChild);
+    if (ownedChild?.pid && processAlive(ownedChild.pid)) await stopWindowsRuntimeTree(ownedChild);
   } else if (runtimePid && processAlive(runtimePid)) {
     const trackedPids = runtimeProcessTree(runtimePid);
     signalProcesses(trackedPids, 'SIGTERM');
