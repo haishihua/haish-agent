@@ -10,6 +10,7 @@ import {
   protocol,
   shell,
 } from 'electron';
+import type { WebContents } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { proxyResponse } from './proxy-response.js';
 import { trackSubscriberOwner } from './subscriber-owner.js';
@@ -325,6 +326,31 @@ function watchDevWebBundle(): void {
   app.once('will-quit', () => clearInterval(timer));
 }
 
+// Haish 始终播放动效。Windows 的「动画效果」开关（以及"调整为最佳性能"预设）会让
+// Chromium 报告 prefers-reduced-motion: reduce，打包版因此把 orb、dots、spinner 全部
+// 停掉，看起来像卡死；macOS 默认不开「减少动态效果」，同一份代码在那边就是正常的。
+// 主进程把这个 media feature 固定成 no-preference，让三端观感一致。
+// 想恢复跟随系统时设 HAISH_FORCE_MOTION=0。
+function pinMotionPreference(contents: WebContents): void {
+  if (process.env.HAISH_FORCE_MOTION === '0' || contents.isDevToolsOpened()) return;
+  try {
+    if (!contents.debugger.isAttached()) contents.debugger.attach('1.3');
+    void contents.debugger
+      .sendCommand('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+      })
+      .catch(() => undefined);
+    if (process.env.HAISH_MOTION_DEBUG === '1') {
+      void contents
+        .executeJavaScript("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        .then((value) => console.log('[motion] prefers-reduced-motion =', value))
+        .catch(() => undefined);
+    }
+  } catch {
+    // DevTools 或外部 CDP 已经占用这个 target，保持系统值。
+  }
+}
+
 function createWindow(): void {
   const linux = process.platform === 'linux';
   const window = new BrowserWindow({
@@ -379,6 +405,18 @@ function createWindow(): void {
     }
   });
   window.webContents.once('did-finish-load', () => publishWindowVisualState(window));
+
+  // 每次加载后重新钉一次：renderer 进程重建会丢掉 emulation。
+  pinMotionPreference(window.webContents);
+  window.webContents.on('did-finish-load', () => pinMotionPreference(window.webContents));
+  window.webContents.on('devtools-opened', () => {
+    try {
+      window.webContents.debugger.detach();
+    } catch {
+      // 本来就没挂上。
+    }
+  });
+  window.webContents.on('devtools-closed', () => pinMotionPreference(window.webContents));
 
   window.loadURL('haish://app/index.html').catch((error) => console.error('Failed to load Haish UI:', error));
   if (process.platform === 'win32' && devMode && process.env.HAISH_DEVTOOLS === '1') {
