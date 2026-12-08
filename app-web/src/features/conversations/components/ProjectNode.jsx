@@ -169,8 +169,8 @@ export function ProjectNode({
         >
           <span className="project-name">
             {project.name}
-            {/^[\\/]{2}(?:wsl\$|wsl\.localhost)[\\/]/i.test(project.workspacePath || '') ? (
-              <small className="project-wsl-badge" title={project.workspacePath}>WSL</small>
+            {project.environment?.target?.kind === 'wsl' ? (
+              <small className="project-wsl-badge" title={[project.environment.target.instance, project.environment.path].filter(Boolean).join(' · ')}>WSL</small>
             ) : null}
           </span>
         </PortalTooltip>
