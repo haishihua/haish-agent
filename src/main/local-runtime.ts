@@ -183,6 +183,7 @@ function runtimeEnv(paths: RuntimePaths, runtimeRepo: string, workdir: string): 
     ...userEnv,
     ...(isolatedWindowsDev ? { HOME: devHome, USERPROFILE: devHome } : {}),
     ...(!paths.isPackaged ? {
+      HAISH_ENVIRONMENT_BUNDLE: path.join(PROJECT_ROOT, 'build', 'runtime', 'haish-agent-core', 'wsl-worker'),
       HAISH_ISOLATED_BROWSER_RUNTIME: '1',
       UV_TOOL_DIR: path.join(devTools, 'tools'),
       UV_TOOL_BIN_DIR: path.join(devTools, 'bin'),

@@ -18,6 +18,7 @@ import { petActivityFromWorkflow } from '../../core/pet-state.js';
 import { WorkflowRuntimeEntry as WorkflowRuntimePage } from '../workflow/components/WorkflowRuntimeEntry.jsx';
 import { createNodeConfigActions } from '../workflow/model/node-config-actions.js';
 import { conversationNoticesFromTasks, taskNoticesByTaskId } from '../../core/task-completion-notices.js';
+import { EnvironmentProvider, useEnvironment } from '../../shared/ui/EnvironmentProvider.jsx';
 import { TopBar } from './components/TopBar.jsx';
 import { BottomNav, TabPlaceholder } from './components/Shell.jsx';
 import { AppToastStack } from './components/AppToast.jsx';
@@ -33,7 +34,17 @@ const SettingsPage = React.lazy(() => import('../settings/components/SettingsPag
  * chat / workflow），组件内把每组摊平成局部变量，让下面子组件的 props 绑定与拆分前
  * 逐字一致——源码契约测试按原文断言这些绑定。
  */
-export function AppShellView({ schedules, chrome, settings, sidebar, chat, workflow }) {
+export function AppShellView(props) {
+  const workspace = props.sidebar.panelWorkspaceState;
+  const draft = props.chat.draftConversationRef.current;
+  const projectId = draft?.id === props.schedules.conversationId ? draft.projectId : workspace.activeProjectId;
+  const activeProject = workspace.projects.find(project => project.id === projectId);
+  return <EnvironmentProvider activeProject={activeProject} onToast={props.chrome.showToast}>
+    <AppShellEnvironmentView {...props} />
+  </EnvironmentProvider>;
+}
+
+function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, workflow }) {
   useRemainingUiLocale();
   const {
     configSync, conversationId, materializeDraftConversationForSend, conversationIdRef, scheduleRuntime,
@@ -75,6 +86,16 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
     setViewedWorkflowTask, executeWorkflowNodeRerun, workflowLoading, workflowOptions, defaultWorkflowId,
     setSelectedWorkflowId, botRunConfigStorageKey,
   } = workflow;
+
+  const environmentProjectId = draftConversationRef.current?.id === conversationId
+    ? draftConversationRef.current?.projectId : panelWorkspaceState.activeProjectId;
+  const environmentProject = panelWorkspaceState.projects.find(project => project.id === environmentProjectId);
+  const { key: environmentKey, status: environmentStatus } = useEnvironment(environmentProject);
+  const environmentBlocked = Boolean(environmentKey && environmentStatus.status !== 'ready');
+  const environmentPlaceholder = environmentStatus.status === 'installing' ? 'Preparing WSL environment. Please wait...'
+    : environmentStatus.status === 'checking' ? 'Checking WSL environment...'
+      : environmentStatus.status === 'error' ? 'WSL environment failed. Click the project icon to retry.'
+        : 'Prepare the WSL environment before sending.';
 
   const workflowAnnotationScope = currentWorkflowTask?.taskId ? `workflow:${currentWorkflowTask.taskId}` : '';
   const acknowledgedWorkflowAnnotations = React.useMemo(() => Object.values(taskRuntimeState?.tasksById || {})
@@ -216,7 +237,8 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
 	                    running={currentConversationRunning}
                         petRunState={currentConversationRunState.state}
                         petTask={petTask}
-	                    disabled={composerDisabled}
+	                    disabled={composerDisabled || environmentBlocked}
+                        disabledPlaceholder={environmentBlocked ? environmentPlaceholder : undefined}
 	                    submitPending={submitPending}
 	                    onSend={handleDeploy}
                     onGoalCommand={handleGoalCommand}
@@ -313,10 +335,10 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                       petActivityState={petActivityFromWorkflow(petTask, currentConversationRunState.state)}
                       petTask={petTask}
                       running={currentConversationRunning}
-                      disabled={composerDisabled}
+                      disabled={composerDisabled || environmentBlocked}
                       submitPending={submitPending} stopError={conversationStopState.error}
                       idlePlaceholder={remainingUiText('Describe the task you want to delegate...')}
-                      disabledPlaceholder={remainingUiText('Agents are currently busy executing...')}
+                      disabledPlaceholder={environmentBlocked ? remainingUiText(environmentPlaceholder) : remainingUiText('Agents are currently busy executing...')}
                       imageStore={composerImageDraftsRef.current}
                       allowRuntimeInput
                       attachment={composerAttachment}

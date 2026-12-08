@@ -5,7 +5,7 @@
 // 与 restore 的往返：删会话之后要接管到下一个会话，切换动作属于 restore，
 // 由主文件注入 selectConversation（调用时 restore 已经装配好）。
 
-import { checkProjectEnvironment } from '../../model/execution-environment.js';
+import { environmentKey } from '../../../../shared/lib/environment-key.js';
 
 export function createConversationCrudHandlers(deps) {
   const {
@@ -313,8 +313,6 @@ export function createConversationCrudHandlers(deps) {
   }
 
   async function createConversationInProject(project, title, executionMode = viewModeRef.current === 'chat' ? 'chat' : 'bot', context = {}) {
-    const environment = await checkProjectEnvironment(project, { apiFetch, API_BASE, buildApiHeaders, showToast });
-    if (environment.status !== 'ready') throw new Error(environment.message || 'Execution environment unavailable');
     if (!project?.id || project.executionMode !== executionMode) {
       throw new Error('Conversation execution mode must match project execution mode.');
     }
@@ -378,7 +376,7 @@ export function createConversationCrudHandlers(deps) {
         throw new Error(`project create failed: ${projectResponse.status}`);
       }
       const project = await projectResponse.json();
-      await checkProjectEnvironment(project, { apiFetch, API_BASE, buildApiHeaders, showToast });
+      const isSubsystemProject = Boolean(environmentKey(project));
       setWorkspaceState((state) => normalizeWorkspaceOrdering({
         ...state,
         projects: state.projects.some((item) => item.id === project.project_id)
@@ -420,6 +418,10 @@ export function createConversationCrudHandlers(deps) {
         // object: the closure's workspaceState has not flushed the new project yet.
         if (isConversationActivationCurrent(requestSeq)) openDraftConversation(createdProject.id, createdProject);
         showToast('success', `local workspace set: ${pickResult.project.name}`);
+        return;
+      }
+      if (isSubsystemProject) {
+        if (isConversationActivationCurrent(requestSeq)) openDraftConversation(createdProject.id, createdProject);
         return;
       }
       const detail = await createConversationInProject(createdProject);

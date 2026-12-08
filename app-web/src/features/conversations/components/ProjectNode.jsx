@@ -4,6 +4,7 @@ import { useReorderDropPosition } from '../hooks/useReorderDropPosition.js';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { ConversationAction } from './ConversationIcons.jsx';
 import { ConversationNode } from './ConversationNode.jsx';
+import { EnvironmentIcon } from '../../../shared/ui/EnvironmentProvider.jsx';
 import { TaskRecordCompact } from './ConversationTaskCards.jsx';
 import { useConversationOrderAnimation } from '../hooks/useConversationOrderAnimation.js';
 import { projectCreatedTimestamp, projectWorkflowTasks } from '../model/workspace-state.js';
@@ -174,6 +175,7 @@ export function ProjectNode({
             ) : null}
           </span>
         </PortalTooltip>
+        <EnvironmentIcon project={project} />
         <span className="conversation-actions">
           <PortalTooltip text={isPinned ? uiText("Unpin project") : uiText("Pin project")} position="below">
             <button

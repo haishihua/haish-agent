@@ -7,6 +7,7 @@ import { ConversationDialog } from './ConversationTaskCards.jsx';
 import { ProjectNode, ProjectDropEnd } from './ProjectNode.jsx';
 import { PREVIEW_PAGE_SIZE } from '../model/list-preview.js';
 import { AppUpdateFooter } from './AppUpdateFooter.jsx';
+import { EnvironmentProgress } from '../../../shared/ui/EnvironmentProvider.jsx';
 import { ThreadSearch } from './ThreadSearch.jsx';
 import { ActivityView } from './ActivityView.jsx';
 import { useActivityProjects } from '../hooks/useActivityProjects.js';
@@ -383,7 +384,7 @@ export function ConversationsPanel({
         <ProjectDropEnd onDropProject={dropProject} />
         </>)}
       </div>
-      {!collapsed ? <AppUpdateFooter onToast={onToast} /> : null}
+      {!collapsed ? <><EnvironmentProgress /><AppUpdateFooter onToast={onToast} /></> : null}
       <ConversationDialog dialog={dialog} onCancel={() => setDialog(null)} />
     </div>
   );

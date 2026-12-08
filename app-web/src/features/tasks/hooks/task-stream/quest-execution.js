@@ -73,7 +73,6 @@ export function createQuestExecutor({
       }
       pendingTask = state?.tasksById?.[sourceId] || pendingTask;
     }
-    await ctx.checkExecutionEnvironment?.(runConversationId);
     const providers = ctx.providerOptions || [];
     const defaultEffort = (provider) => providers.find((item) => item.id === provider)?.defaultReasoningEffort;
     if (streamRequest?.runConfig) {

@@ -69,6 +69,7 @@ export function ChatPanel({
   petTask = null,
   running = false,
   disabled = false,
+  disabledPlaceholder,
   latestTaskId = null,
   taskActionsPending = false,
   retryPendingTaskId = null,
@@ -567,6 +568,7 @@ export function ChatPanel({
         petProjectObstacle={Boolean(draftProjectSelector)}
         running={running}
         disabled={disabled}
+        disabledPlaceholder={disabledPlaceholder}
         submitPending={submitPending}
         stopError={stopError}
         prepareSubmit={prepareSubmit}

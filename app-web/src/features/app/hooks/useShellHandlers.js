@@ -36,7 +36,6 @@ import {
 } from '../../settings/model/settings-payload.js';
 import { SETTINGS_RECORDS_STORAGE_KEY, WEB_SEARCH_PROVIDER_OPTIONS } from '../../settings/model/settings-records.js';
 import { createDeployHandlers } from '../../tasks/hooks/createDeployHandlers.js';
-import { checkProjectEnvironment } from '../../conversations/model/execution-environment.js';
 import { createTaskStreamHandlers } from '../../tasks/hooks/createTaskStreamHandlers.js';
 import {
   CHAT_FINAL_FOLLOWUP_EVENT_TYPES,
@@ -410,12 +409,6 @@ export function useShellHandlers({
     executeWorkflowNodeRerun,
     applyScheduledEvent,
   } = createTaskStreamHandlers({
-    checkExecutionEnvironment: async (conversationId) => {
-      const project = findProjectByConversationId(workspaceState, conversationId);
-      if (!project) return;
-      const status = await checkProjectEnvironment(project, { API_BASE, apiFetch, buildApiHeaders, showToast });
-      if (status.status !== 'ready') throw new Error(status.message || 'Execution environment unavailable');
-    },
     API_BASE, providerOptions: llmProviderOptions,
     CHAT_FINAL_FOLLOWUP_EVENT_TYPES,
     STREAM_EVENT_BATCH_MS,

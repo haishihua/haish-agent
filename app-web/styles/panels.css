@@ -666,6 +666,16 @@
     color: var(--gold);
 }
 
+.environment-install-icon {
+    flex: none;
+    position: relative;
+    z-index: 2;
+}
+
+.environment-install-icon:hover {
+    color: #aeb9d4;
+}
+
 /* Pin toggle: subtle gold tint when pinned */
 .conversation-pin-toggle {
     transition: color .16s;

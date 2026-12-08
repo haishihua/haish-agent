@@ -2,6 +2,7 @@ import { translate as uiText, useLocale as useUiLocale } from '../../../shared/l
 import React from 'react';
 import { Check, ChevronUp, Folder, Plus, Search } from 'lucide-react';
 import { PortalTooltip, closeAllPortalTooltips } from '../../../shared/ui/PortalTooltip.jsx';
+import { EnvironmentIcon } from '../../../shared/ui/EnvironmentProvider.jsx';
 
 export function DraftProjectPicker({ projects = [], selectedId, onSelect, onAddProject, disabled = false }) {
   useUiLocale();
@@ -63,10 +64,12 @@ export function DraftProjectPicker({ projects = [], selectedId, onSelect, onAddP
         <input ref={searchRef} aria-label={uiText("Search projects")} placeholder={uiText("Search projects")} value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
       <div className="draft-project-options">
-        {matching.map((project) => <button type="button" key={project.id} className="draft-project-option"
-          onClick={() => { onSelect(project.id); setOpen(false); }}>
-          <Folder size={15} aria-hidden="true" /><span>{project.name}</span>{project.id === selectedId ? <Check size={15} aria-label={uiText("Selected")} /> : null}
-        </button>)}
+        {matching.map((project) => <div key={project.id} className="draft-project-option-row" style={{ display: 'flex', alignItems: 'center' }}>
+          <button type="button" className="draft-project-option" style={{ flex: 1, minWidth: 0 }}
+            onClick={() => { onSelect(project.id); setOpen(false); }}>
+            <Folder size={15} aria-hidden="true" /><span>{project.name}</span>{project.id === selectedId ? <Check size={15} aria-label={uiText("Selected")} /> : null}
+          </button><EnvironmentIcon project={project} />
+        </div>)}
         {!matching.length ? <div className="draft-project-empty">{uiText("No matching projects.")}</div> : null}
       </div>
       <button type="button" className="draft-project-add" onClick={() => { setOpen(false); onAddProject(); }}>

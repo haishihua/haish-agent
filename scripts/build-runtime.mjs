@@ -293,6 +293,10 @@ function main() {
     path.join(runtimeRoot, 'bin', 'haish-runtime', windows ? 'haish-runtime.exe' : 'haish-runtime'),
     path.join(buildRoot, 'frozen-smoke.log'),
   ]);
+  if (windows) {
+    run(python, [path.join(__dirname, 'build-wsl-worker.py'), coreCheckout,
+      path.join(runtimeRoot, 'wsl-worker'), path.join(__dirname, 'wsl-requirements.lock')]);
+  }
   console.log(`Built and smoke-tested runtime at ${runtimeRoot}`);
 }
 

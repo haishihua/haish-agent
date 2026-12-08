@@ -26,6 +26,8 @@
 }
 .haish-dialog-title { margin: 0; font: inherit; font-size: 18px; font-weight: 600; }
 .haish-dialog-description { margin: 10px 0 0; color: #aeb8cb; overflow-wrap: anywhere; }
+.environment-install-list { margin: 10px 0 0; padding-left: 20px; color: #aeb8cb; list-style: disc; }
+.environment-install-list li + li { margin-top: 4px; }
 .haish-dialog-input {
     box-sizing: border-box; width: 100%; height: 40px; margin-top: 16px;
     padding: 8px 12px; border: 1px solid #3a4355; border-radius: 8px;
