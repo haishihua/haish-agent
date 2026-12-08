@@ -1,6 +1,5 @@
 export async function checkProjectEnvironment(project, { apiFetch, API_BASE, buildApiHeaders, showToast }) {
-  const path = (project.workspacePath || project.workspace_path || '').replace(/^\\\\\?\\UNC\\/i, '\\\\');
-  const subsystem = project.environment?.target?.kind === 'wsl' || /^[\\/]{2}(?:wsl\$|wsl\.localhost)[\\/]/i.test(path);
+  const subsystem = project.environment?.target?.kind === 'wsl';
   if (!subsystem) return { status: 'ready', target: { kind: 'local' } };
   try {
     const response = await apiFetch(`${API_BASE}/api/projects/${encodeURIComponent(project.project_id || project.id)}/environment`, { headers: buildApiHeaders() });

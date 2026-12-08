@@ -387,6 +387,7 @@ export function createConversationCrudHandlers(deps) {
               executionMode: project.execution_mode,
               name: project.name,
               workspacePath: project.workspace_path,
+              environment: project.environment || null,
               workspaceLabel: project.name,
               removable: true,
               createdAt: project.created_at || null,
@@ -406,6 +407,7 @@ export function createConversationCrudHandlers(deps) {
       const createdProject = {
         id: project.project_id, type: 'custom', executionMode: project.execution_mode,
         name: project.name, workspacePath: project.workspace_path, workspaceLabel: project.name,
+        environment: project.environment || null,
       };
       if (draftOnly) {
         if (isConversationActivationCurrent(requestSeq)) switchDraftProject?.(createdProject);

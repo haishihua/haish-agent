@@ -6,7 +6,7 @@ for (const status of ['ready', 'unavailable']) {
   test(`existing subsystem project reports ${status}`, async () => {
     const toasts = [];
     let requested;
-    const result = await checkProjectEnvironment({ id: 'existing', workspacePath: '\\\\wsl$\\Ubuntu\\home\\project' }, {
+    const result = await checkProjectEnvironment({ id: 'existing', environment: { target: { kind: 'wsl', instance: 'Ubuntu' }, path: '/home/project' } }, {
       API_BASE: '', buildApiHeaders: () => ({}), showToast: (...args) => toasts.push(args),
       apiFetch: async (url) => { requested = url; return { ok: true, json: async () => ({ status, target: { kind: 'wsl', instance: 'Ubuntu' }, message: 'worker missing' }) }; },
     });

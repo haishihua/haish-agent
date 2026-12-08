@@ -501,6 +501,7 @@ export function buildWorkspaceStateFromProjects(
       executionMode,
       name: detail.name || (isDefault ? DEFAULT_PROJECT_NAME : projectNameFromPath(detail.workspace_path)),
       workspacePath: detail.workspace_path || null,
+      environment: detail.environment || null,
       workspaceLabel: detail.workspace_path ? (detail.name || projectNameFromPath(detail.workspace_path)) : null,
       removable: !isDefault,
       createdAt: detail.created_at || null,
