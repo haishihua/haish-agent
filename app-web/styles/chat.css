@@ -2389,6 +2389,13 @@
     z-index: 2;
 }
 
+/* Native caption buttons sit above web content on Windows/Linux. Keep preview
+   actions below their whole row; z-index cannot cover native window controls. */
+.image-preview-backdrop:is([data-platform='win32'], [data-platform='linux']) .image-preview-toolbar {
+    top: calc(16px + max(56px, env(titlebar-area-height, 56px)));
+    -webkit-app-region: no-drag;
+}
+
 .image-preview-action {
     width: 44px;
     height: 44px;

@@ -240,6 +240,7 @@ export function ImagePreviewOverlay({ image, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-label="Image preview"
+      data-platform={window.haish?.platform}
       onWheel={handleWheel}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
