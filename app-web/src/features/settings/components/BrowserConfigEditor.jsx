@@ -109,7 +109,7 @@ export function BrowserConfigEditor({ onToast }) {
         <div className={`browser-action-buttons${state?.enabled && !running && !showConsent ? ' browser-maintenance-actions' : ''}`}>
           {running ? <Button variant="outline" size="sm" disabled={busy} onClick={() => action('cancel')}>{pendingAction === 'cancel' ? uiText("Cancelling…") : maintenance ? uiText("Cancel") : syncing ? (state?.sync_mode === 'replace' ? uiText("Cancel replacement") : uiText("Cancel import")) : uiText("Cancel setup")}</Button> : <>
             {state && (state.enabled || dependency.action === 'check') && <PortalTooltip text={uiText("Verify browser-use and Chrome without installing or changing logins")} position="above" multiline>
-              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' || state.step === 'check' ? uiText("Checking…") : uiText("Check browser")}</Button>
+              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' ? uiText("Checking…") : uiText("Check browser")}</Button>
             </PortalTooltip>}
             {state?.enabled && <PortalTooltip text={uiText("Use original Chrome connection for new calls")} position="above" multiline>
               <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('disable')}><Power size={14} />{pendingAction === 'disable' ? uiText("Disabling…") : uiText("Disable")}</Button>

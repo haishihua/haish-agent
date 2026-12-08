@@ -15,6 +15,7 @@ const cases = {
   stopped: { ...installed, initial_import_complete: false, initial_import_error: true },
   mismatch: { ...installed, dependency_status: 'version_mismatch' },
   checkFailed: { ...installed, error_code: 'managed_browser_check_failed', step: 'check', message: 'Browser dependency check failed. No tools were installed.' },
+  checkMissing: { ...installed, managed_dependency_status: 'unverified' },
   setup: { ...installed, setup_running: true, step: 'verify', message: 'Verifying browser connection…' },
   install: { ...installed, setup_running: true, step: 'dependencies', message: 'Installing browser dependencies…' },
   ready: { ...installed, replace_available: true },
@@ -38,7 +39,14 @@ window.fetch = async (url, init = {}) => {
     const request = JSON.parse(init.body);
     window.__browserFixture.writes.push(request);
     const action = request.action;
-    if (action === 'check') current = { ...current, managed_dependency_status: 'compatible', error_code: null, step: '', message: 'Browser dependencies verified.' };
+    if (action === 'check') {
+      if (key === 'checkMissing') {
+        current = { ...current, setup_running: true, step: 'check', message: 'Checking browser dependencies…' };
+        setTimeout(() => { current = { ...current, setup_running: false, managed_dependency_status: 'missing', error_code: null, message: 'Browser dependencies need repair.' }; }, 300);
+      } else {
+        current = { ...current, setup_running: false, managed_dependency_status: 'compatible', error_code: null, step: 'check', message: 'Browser dependencies verified.' };
+      }
+    }
     if (action === 'enable' || action === 'disable') current = { ...current, enabled: action === 'enable', status: action === 'enable' ? 'standby' : 'disabled' };
     if (action === 'repair') current = { ...current, setup_running: true, step: 'repair', message: 'Repairing browser dependencies…' };
     if (action === 'install') current = { ...current, setup_running: true, step: 'dependencies', message: 'Preparing browser setup…' };
