@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../shared/lib/locale.js';
 import { apiFetch } from '../../shared/api/client.js';
 import { API_BASE } from '../../shared/api/base.js';
 import React from 'react';
@@ -33,6 +34,7 @@ const SettingsPage = React.lazy(() => import('../settings/components/SettingsPag
  * 逐字一致——源码契约测试按原文断言这些绑定。
  */
 export function AppShellView({ schedules, chrome, settings, sidebar, chat, workflow }) {
+  useRemainingUiLocale();
   const {
     configSync, conversationId, materializeDraftConversationForSend, conversationIdRef, scheduleRuntime,
   } = schedules;
@@ -123,8 +125,9 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
       <div className={`app-body ${settingsMode ? 'settings-mode' : viewMode === 'chat' ? 'chat-mode' : 'workflow-mode'} ${!settingsMode && conversationPanelCollapsed ? 'conversations-collapsed' : ''}`}>
         {goalPreparing ? <GoalPreparingPage /> : null}
         {settingsMode ? (
-          <React.Suspense fallback={<div className="app-body-loading"><LoadingState role="status" label="Loading settings…" /></div>}>
+          <React.Suspense fallback={<div className="app-body-loading"><LoadingState role="status" label={remainingUiText("Loading settings…")} /></div>}>
           <SettingsPage
+            onBack={handleToggleSettings}
             conversationId={conversationId}
             activeSection={settingsSection}
             onSectionChange={setSettingsSection}
@@ -297,7 +300,7 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                       }}
                       beforeInput={<>
                         {workflowAnnotationStorageError && <p className="haish-annotation-notice" role="status">{workflowAnnotationStorageError}</p>}
-                        {workflowAnnotations.length ? <div className="haish-annotation-drafts" aria-label="Comment drafts">
+                        {workflowAnnotations.length ? <div className="haish-annotation-drafts" aria-label={remainingUiText("Comment drafts")}>
                         {workflowAnnotations.map((item, index) => <QuoteBlock key={item.id} item={item} index={index + 1} preview
                           onEdit={(item) => workflowAnnotationController.current?.edit(item)}
                           onJump={(item) => workflowAnnotationController.current?.jump(item)}
@@ -312,8 +315,8 @@ export function AppShellView({ schedules, chrome, settings, sidebar, chat, workf
                       running={currentConversationRunning}
                       disabled={composerDisabled}
                       submitPending={submitPending} stopError={conversationStopState.error}
-                      idlePlaceholder="Describe the task you want to delegate..."
-                      disabledPlaceholder="Agents are currently busy executing..."
+                      idlePlaceholder={remainingUiText('Describe the task you want to delegate...')}
+                      disabledPlaceholder={remainingUiText('Agents are currently busy executing...')}
                       imageStore={composerImageDraftsRef.current}
                       allowRuntimeInput
                       attachment={composerAttachment}

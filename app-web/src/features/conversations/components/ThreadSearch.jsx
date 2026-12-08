@@ -1,4 +1,6 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
+import { useLocale } from '../../../shared/lib/locale.js';
 import { Search, X } from 'lucide-react';
 import { projectWorkflowTasks } from '../model/workspace-state.js';
 
@@ -8,6 +10,8 @@ import { projectWorkflowTasks } from '../model/workspace-state.js';
 const taskIdOf = (task) => task?.taskId || task?.task_id || task?.id;
 
 export function ThreadSearch({ projects, mode = 'conversations', onSelect, onSelectTask }) {
+  useUiLocale();
+  const { t } = useLocale();
   const [query, setQuery] = React.useState('');
   const [index, setIndex] = React.useState(0);
   const taskMode = mode === 'tasks';
@@ -28,8 +32,8 @@ export function ThreadSearch({ projects, mode = 'conversations', onSelect, onSel
     ? result.task?.title || 'Untitled task'
     : result.conversation.name || 'New conversation');
   const copy = taskMode
-    ? { field: 'Search tasks', clear: 'Clear task search', empty: 'No matching tasks' }
-    : { field: 'Search conversations', clear: 'Clear conversation search', empty: 'No matching conversations' };
+    ? { field: uiText("Search tasks"), clear: uiText("Clear task search"), empty: uiText("No matching tasks") }
+    : { field: uiText("Search conversations"), clear: uiText("Clear conversation search"), empty: uiText("No matching conversations") };
   const choose = (result) => {
     if (!result) return;
     if (taskMode) onSelectTask?.(result.project.id, result.conversationId, result.task);
@@ -39,7 +43,7 @@ export function ThreadSearch({ projects, mode = 'conversations', onSelect, onSel
   return <div className="haish-thread-search">
     <div className="haish-search-field">
       <Search size={15} aria-hidden="true" />
-      <input aria-label={copy.field} placeholder={copy.field} value={query}
+      <input aria-label={t(copy.field)} placeholder={t(copy.field)} value={query}
         onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
@@ -50,10 +54,10 @@ export function ThreadSearch({ projects, mode = 'conversations', onSelect, onSel
             setIndex((value) => (value + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
           }
         }} />
-      {query && <button type="button" aria-label={copy.clear} onClick={() => setQuery('')}><X size={14} /></button>}
+      {query && <button type="button" aria-label={t(copy.clear)} onClick={() => setQuery('')}><X size={14} /></button>}
     </div>
     {needle && <div className="haish-thread-search-results">
-      {!results.length && <p>{copy.empty}</p>}
+      {!results.length && <p>{t(copy.empty)}</p>}
       {results.map((result, i) => <React.Fragment key={keyOf(result)}>
         {results[i - 1]?.project.id !== result.project.id && <small>{result.project.name}</small>}
         <button type="button" className={i === index ? 'is-active' : ''} onClick={() => choose(result)}

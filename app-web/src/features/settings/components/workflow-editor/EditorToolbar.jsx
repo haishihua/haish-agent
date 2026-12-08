@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
 import { AppIcon } from '../../../../shared/ui/AppIcon.jsx';
 import { PortalTooltip } from '../../../../shared/ui/PortalTooltip.jsx';
@@ -17,6 +18,7 @@ export function EditorToolbar({
   onAddNode,
   onSave,
 }) {
+  useUiLocale();
   const typeOptions = nodeTypes
     .filter((item) => item.id !== 'output')
     .map((item) => ({ id: item.id, label: item.label }));
@@ -24,11 +26,11 @@ export function EditorToolbar({
     <div className="workflow-toolbar">
       <div className="workflow-toolbar-actions">
         {isEditable ? (
-          <div className="workflow-toolbar-add-group" role="group" aria-label="Add node">
+          <div className="workflow-toolbar-add-group" role="group" aria-label={uiText("Add node")}>
             {typeOptions.map((type) => {
               const icon = workflowNodeIcon(type.id);
               return (
-                <PortalTooltip key={type.id} text={`Add ${type.label}`} position="below">
+                <PortalTooltip key={type.id} text={uiFormat('Add {name}', { name: uiText(type.label) })} position="below">
                   <button
                     type="button"
                     className={`workflow-toolbar-button workflow-toolbar-add is-${type.id}${draggedNodeType === type.id ? ' is-dragging' : ''}`}
@@ -47,7 +49,7 @@ export function EditorToolbar({
                     <span className="workflow-toolbar-add-icon" aria-hidden="true">
                       <AppIcon name={icon} size={16} />
                     </span>
-                    <span>{type.label}</span>
+                    <span>{uiText(type.label)}</span>
                   </button>
                 </PortalTooltip>
               );
@@ -57,7 +59,7 @@ export function EditorToolbar({
       </div>
       {canSave ? (
         <div className="workflow-toolbar-end">
-          <SettingsTooltipIconButton label="Save" icon="save" iconSize={20} onClick={onSave} />
+          <SettingsTooltipIconButton label={uiText("Save")} icon="save" iconSize={20} onClick={onSave} />
         </div>
       ) : null}
     </div>

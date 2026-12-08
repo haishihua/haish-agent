@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { ApprovalSurface } from '../../../shared/ui/agent-elements/ApprovalSurface.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { Markdown } from '../../../shared/ui/Markdown.jsx';
@@ -53,6 +54,7 @@ export function AskUserInlineForm({
   taskId = '',
   active = false,
 }) {
+  useRemainingUiLocale();
   const pending = usePendingInputs(active);
   const request = React.useMemo(() => selectPendingUserInput(pending, {
     active,
@@ -108,7 +110,7 @@ export function AskUserInlineForm({
 
   return (
     <ApprovalSurface className="haish-approval-card haish-user-input-card" data-busy={submitting ? '1' : '0'}>
-      <div className="haish-approval-header"><span className="haish-approval-title">Questions</span></div>
+      <div className="haish-approval-header"><span className="haish-approval-title">{remainingUiText("Questions")}</span></div>
       <div className="haish-approval-body">
         {/* 上下文和题目都是模型写的长文本，里面常带反引号、表格、列表：
             跟最终回答用同一个 Markdown 渲染，别把 markdown 源码直接摊在卡片里。 */}
@@ -163,8 +165,8 @@ export function AskUserInlineForm({
                   value={draft.text}
                   onChange={(event) => setFreeform(question.id, event.target.value)}
                   placeholder={options.length
-                    ? 'Add a note, or type your own answer (optional)…'
-                    : 'Type your answer…'}
+                    ? remainingUiText("Add a note, or type your own answer (optional)…")
+                    : remainingUiText("Type your answer…")}
                   aria-label={options.length
                     ? `Note or your own answer: ${promptText}`
                     : `Your answer: ${promptText}`}
@@ -177,14 +179,14 @@ export function AskUserInlineForm({
         <div className="haish-approval-actions">
           {questions.length > 1 ? (
             <div className="aicss-step-nav">
-              <PortalTooltip text="Previous question" position="above">
-                <button type="button" className="aicss-step-arrow" aria-label="Previous question" disabled={submitting || activeStep === 0} onClick={() => setStep(activeStep - 1)}>
+              <PortalTooltip text={remainingUiText("Previous question")} position="above">
+                <button type="button" className="aicss-step-arrow" aria-label={remainingUiText("Previous question")} disabled={submitting || activeStep === 0} onClick={() => setStep(activeStep - 1)}>
                   <StepChevron direction="previous" />
                 </button>
               </PortalTooltip>
-              <span className="aicss-step-count" role="status">Question {activeStep + 1} of {questions.length}</span>
-              <PortalTooltip text="Next question" position="above">
-                <button type="button" className="aicss-step-arrow" aria-label="Next question" disabled={submitting || activeStep === questions.length - 1} onClick={() => setStep(activeStep + 1)}>
+              <span className="aicss-step-count" role="status">{remainingUiText("Question")} {activeStep + 1} {remainingUiText("of")} {questions.length}</span>
+              <PortalTooltip text={remainingUiText("Next question")} position="above">
+                <button type="button" className="aicss-step-arrow" aria-label={remainingUiText("Next question")} disabled={submitting || activeStep === questions.length - 1} onClick={() => setStep(activeStep + 1)}>
                   <StepChevron direction="next" />
                 </button>
               </PortalTooltip>
@@ -193,7 +195,7 @@ export function AskUserInlineForm({
           {submitting ? (
             <div className="haish-approval-progress" role="status" aria-live="polite">
               <span className="haish-approval-spinner" aria-hidden="true" />
-              <span>Submitting answers...</span>
+              <span>{remainingUiText("Submitting answers...")}</span>
             </div>
           ) : (
             <button
@@ -202,7 +204,7 @@ export function AskUserInlineForm({
               disabled={!canSubmit}
               onClick={handleSubmit}
             >
-              Submit answers
+              {remainingUiText("Submit answers")}
             </button>
           )}
         </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import { UserRound, Split, Pencil, LoaderCircle } from 'lucide-react';
 import { ProviderIcon } from '../../../shared/ui/ProviderIcon.jsx';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
@@ -38,6 +39,7 @@ function FinalAnswerMarkdown({ source, streaming, sourceMessageId }) {
 }
 
 function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
+  useLocale();
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState('');
   const [actionBusy, setActionBusy] = React.useState(false);
@@ -51,7 +53,7 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
     setActionError('');
     try {
       const accepted = await action();
-      if (accepted === false) { setActionError('Your changes were not sent. Please try again.'); return; }
+      if (accepted === false) { setActionError(uiText('Your changes were not sent. Please try again.')); return; }
       setEditing(false);
     }
     catch (error) { setActionError(String(error?.message || error)); }
@@ -153,7 +155,7 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
   }, [isAgent, message.answerImages, message.conversationId]);
 
   const imageAttachments = messageImages.length > 0 ? (
-        <div className="chat-message-images" aria-label="Attached images">
+        <div className="chat-message-images" aria-label={uiText('Attached images')}>
           {messageImages.map((img, idx) => (
             <div key={img.image_id || `${idx}`} className="chat-message-image">
               <ChatImageThumb image={img} onPreview={onPreviewImage} />
@@ -185,18 +187,18 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
           {traceForcedOpen && firstTokenMs ? <ChatTimelineElapsedPill label={elapsed} /> : null}
             </div>
           ) : <div className="chat-bubble-meta user-speaker-meta">
-            {userContent.references.length > 0 && <div className="chat-message-files" aria-label="Referenced files and folders">
+            {userContent.references.length > 0 && <div className="chat-message-files" aria-label={uiText('Referenced files and folders')}>
               {userContent.references.map((text, index) => <AttachmentFileChip key={`${index}:${text}`}
                 attachment={localPathReference(text)} pathReference />)}
             </div>}
             {imageAttachments}
             <span className="chat-bubble-meta-main">
-              <span>You</span>
+              <span>{uiText('You')}</span>
               <span className="chat-speaker-avatar" aria-hidden="true"><UserRound size={18} strokeWidth={1.75} /></span>
             </span>
           </div>}
           <div className={`message-speech-body${editing ? ' is-editing' : ''}`} hidden={isUser && !bodyText && !message.annotations?.length && !editing}>
-          {isUser && message.annotations?.length > 0 && <div className="haish-sent-annotations" aria-label="Quoted comments">
+          {isUser && message.annotations?.length > 0 && <div className="haish-sent-annotations" aria-label={uiText('Quoted comments')}>
             {message.annotations.map((item, index) => <QuoteBlock key={item.id} item={item} index={annotationNumbers?.get(item.id) ?? index + 1} onJump={onAnnotationJump} />)}
           </div>}
           {!isUser ? imageAttachments : null}
@@ -215,7 +217,7 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
             <EditMessage value={draft} onValueChange={setDraft} busy={actionBusy} disabled={actionsDisabled}
               onCancel={() => { setEditing(false); setActionError(''); }} onSave={() => perform(() => onEdit(draft, message))} />
           ) : isAgent && message.status === 'failed' ? (
-            <ErrorState title="Task failed" detail={[message.text, actionError].filter(Boolean).join('\n')} retrying={actionBusy || retryPending}
+            <ErrorState title={uiText('Task failed')} detail={[message.text, actionError].filter(Boolean).join('\n')} retrying={actionBusy || retryPending}
               disabled={actionsDisabled} onRetry={onRetry ? () => perform(() => onRetry(message)) : undefined} />
           ) : isAgent ? (
             <FinalAnswerMarkdown source={answerText} streaming={message.streaming} sourceMessageId={message.status === 'done' ? message.messageId : undefined} />
@@ -227,7 +229,7 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
             </div>
           ) : null}
           {isAgent && message.status === 'done' && !message.streaming && answerImages.length > 0 ? (
-            <div className="chat-message-images chat-answer-images" aria-label="Generated images">
+            <div className="chat-message-images chat-answer-images" aria-label={uiText('Generated images')}>
               {answerImages.map((img, idx) => (
                 <div key={img.image_id || img.path || idx} className="chat-message-image">
                   <ChatImageThumb image={img} onPreview={onPreviewImage} />
@@ -250,8 +252,8 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
         <div className="chat-message-actions">
           {isUser && messageClock ? <span className="chat-bubble-clock">{messageClock}</span> : null}
           {copyText ? <CopyMessageButton copied={copied} onCopy={handleCopy} /> : null}
-          {onFork ? <PortalTooltip text="Branch into new chat" position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label="Branch into new chat" disabled={actionBusy} onClick={() => perform(() => onFork(message))}>{actionBusy ? <LoaderCircle size={14} /> : <Split size={16} strokeWidth={1.75} style={{ transform: 'rotate(90deg)' }} />}</button></PortalTooltip> : null}
-          {onEdit ? <PortalTooltip text="Edit message" position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label="Edit message" disabled={actionsDisabled || actionBusy} onClick={() => {
+          {onFork ? <PortalTooltip text={uiText('Branch into new chat')} position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label={uiText('Branch into new chat')} disabled={actionBusy} onClick={() => perform(() => onFork(message))}>{actionBusy ? <LoaderCircle size={14} /> : <Split size={16} strokeWidth={1.75} style={{ transform: 'rotate(90deg)' }} />}</button></PortalTooltip> : null}
+          {onEdit ? <PortalTooltip text={uiText('Edit message')} position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label={uiText('Edit message')} disabled={actionsDisabled || actionBusy} onClick={() => {
             // The editor is a fixed width (edit-message.css, same width as the
             // composer), so there is no bubble width to measure here.
             setActionError('');
@@ -259,12 +261,12 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
             setEditing(true);
           }}><Pencil size={15} /></button></PortalTooltip> : null}
           {onRetry && message.status !== 'failed' ? (
-            <PortalTooltip text="ReRun" position="above">
+            <PortalTooltip text={uiText('ReRun')} position="above">
               <button
                 type="button"
                 className="chat-bubble-copy"
                 onClick={onRetry}
-                aria-label="ReRun this node"
+                aria-label={uiText('ReRun this node')}
               >
                 <AppIcon name="retry" size={15} />
               </button>

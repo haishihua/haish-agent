@@ -17,9 +17,11 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 import React from 'react';
+import { translate as uiText, uiFormat, useLocale } from '../../lib/locale.js';
 import { Check, Loader2, X } from 'lucide-react';
 
 export function JobProgress({ title, stages, stageIndex, stageProgress, eta, onCancel, indeterminate = false }) {
+  useLocale();
   const stage = Math.max(0, Math.min(stages.length, Math.floor(stageIndex)));
   const progress = Math.max(0, Math.min(1, stageProgress || 0));
   const totalWeight = stages.reduce((sum, item) => sum + item.weight, 0) || 1;
@@ -31,10 +33,10 @@ export function JobProgress({ title, stages, stageIndex, stageProgress, eta, onC
     <div className="haish-job-progress-header">
       {finished ? <Check size={14} /> : <Loader2 size={14} className="haish-job-progress-spinner" />}
       <span className="haish-job-progress-title">{title}</span>
-      <span className="haish-job-progress-value" aria-live="polite">{finished ? 'Done' : eta}</span>
-      {!finished && onCancel && <button type="button" aria-label="Cancel the job" onClick={onCancel}><X size={14} /></button>}
+      <span className="haish-job-progress-value" aria-live="polite">{finished ? uiText('Done') : eta}</span>
+      {!finished && onCancel && <button type="button" aria-label={uiText('Cancel the job')} onClick={onCancel}><X size={14} /></button>}
     </div>
-    <span role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={100}
+    <span role="progressbar" aria-label={uiFormat('{title} progress', { title })} aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={indeterminate ? undefined : Math.round(overall)} aria-valuetext={eta}
       className={`haish-job-progress-track${indeterminate ? ' is-indeterminate' : ''}`}>
       <span style={indeterminate ? undefined : { width: `${overall}%` }} />

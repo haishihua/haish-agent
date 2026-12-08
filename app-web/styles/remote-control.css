@@ -211,7 +211,16 @@
 }
 
 .remote-section-heading {
-  margin-bottom: 14px;
+  margin: auto 0 16px;
+  text-align: center;
+}
+
+.remote-pairing-panel .remote-section-heading h3 {
+  margin: 0;
+  color: var(--rc-text-mute);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .remote-section-heading h3,
@@ -291,7 +300,8 @@
   width: min(196px, 100%);
   aspect-ratio: 1;
   height: auto;
-  margin: auto auto 14px;
+  margin: 0 auto 14px;
+  flex-shrink: 0;
   padding: 10px;
   overflow: hidden;
   place-items: center;

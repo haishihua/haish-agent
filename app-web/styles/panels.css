@@ -225,11 +225,12 @@
 }
 
 .conversations-panel .side-panel-head .conversation-brand {
+    font-family: var(--content-font);
     display: flex;
     align-items: center;
     gap: 4px;
     color: #dce3f4;
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
     letter-spacing: normal;
 }
@@ -448,6 +449,22 @@
 .project-name {
     font-size: 14px;
     font-weight: 400;
+}
+
+/* 项目名后缀的 WSL 标记（工作区在 \\wsl$ / \\wsl.localhost 下）。跟项目名同一个 PortalTooltip
+   触发器（只能有一个子节点），所以嵌在 .project-name 里，而不是做成它的兄弟。 */
+.project-wsl-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 14px;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.6);
+    vertical-align: 1px;
 }
 
 .conversation-name {

@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { ImageOff } from 'lucide-react';
 
@@ -11,6 +12,7 @@ import { ImageOff } from 'lucide-react';
  * 换成明确的 "Image unavailable"，并且不再提供预览入口。
  */
 export function ChatImageThumb({ image, onPreview }) {
+  useRemainingUiLocale();
   const src = String(image?.previewUrl || '');
   const key = `${image?.image_id || image?.path || ''}::${src}`;
   const [failedKey, setFailedKey] = React.useState('');
@@ -31,14 +33,14 @@ export function ChatImageThumb({ image, onPreview }) {
         if (failed) return;
         onPreview?.({ src, title });
       }}
-      aria-label={failed ? 'Image unavailable' : 'Preview attached image'}
-      title={failed ? 'Image unavailable — the file is no longer on this device' : undefined}
+      aria-label={failed ? remainingUiText("Image unavailable") : remainingUiText("Preview attached image")}
+      title={failed ? remainingUiText("Image unavailable — the file is no longer on this device") : undefined}
       disabled={failed}
     >
       {failed ? (
         <span className="chat-message-image-unavailable">
           <ImageOff size={15} strokeWidth={1.6} aria-hidden="true" />
-          <span>Image unavailable</span>
+          <span>{remainingUiText("Image unavailable")}</span>
         </span>
       ) : (
         <img src={src} alt="" draggable={false} onError={() => setFailedKey(key)} />

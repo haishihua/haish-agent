@@ -52,6 +52,8 @@ for (const executionMode of ['chat', 'bot']) {
     assert.equal(toasts.length, 1);
     assert.match(toasts[0][1], /Failed to create task/);
     assert.equal(rt.taskRuntimeState.submission, null);
+    assert.equal(rt.taskRuntimeState.pendingTask.status, 'failed');
+    assert.equal(rt.taskRuntimeState.pendingTask.requestText, 'Keep input');
     assert.equal(rt.busy, false);
     assert.equal(rt.activeRunId, null);
     assert.deepEqual(rt.taskRuntimeState.taskOrder, ['old']);

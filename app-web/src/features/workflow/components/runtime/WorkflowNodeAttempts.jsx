@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../../shared/lib/locale.js';
 // 节点执行列表：等待输入的提示条、历史尝试折叠区、最新一次尝试与空态。
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
@@ -49,6 +50,7 @@ export function WorkflowNodeAttempts({
   retryLatest,
 
 }) {
+  useRemainingUiLocale();
   const visibleAttempts = visibleNodeAttempts(attempts, latestResult, node.id);
   const latestAttempt = visibleAttempts.at(-1) || null;
   const [chosenAttempt, setChosenAttempt] = React.useState(null);
@@ -68,8 +70,8 @@ export function WorkflowNodeAttempts({
       const explanation = judgment?.reason || failure.message;
       return (
         <div className="workflow-final-output chat-bubble-text" role="status">
-          <h3>{judgment?.blocked === true ? 'User Action Required' : 'Goal Not Completed'}</h3>
-          {explanation ? <Markdown source={explanation} pathImages={false} /> : <p>The goal did not pass verification.</p>}
+          <h3>{judgment?.blocked === true ? remainingUiText("User Action Required") : remainingUiText("Goal Not Completed")}</h3>
+          {explanation ? <Markdown source={explanation} pathImages={false} /> : <p>{remainingUiText("The goal did not pass verification.")}</p>}
         </div>
       );
     }
@@ -78,8 +80,8 @@ export function WorkflowNodeAttempts({
         <div className={`workflow-result-state-icon${failed ? ' is-failed' : ''}`}>
           {processing ? <LoadingState label="" /> : failed ? <TriangleAlert size={48} strokeWidth={1.5} aria-hidden="true" /> : <Square size={48} strokeWidth={1.5} aria-hidden="true" />}
         </div>
-        <h3>{processing ? 'Task in progress' : failed ? 'Task failed' : 'Task cancelled'}</h3>
-        <p>{processing ? 'The final result will appear here when ready.' : failed ? 'Execution failed. No final result was generated.' : 'Execution was cancelled. No final result was generated.'}</p>
+        <h3>{processing ? remainingUiText("Task in progress") : failed ? remainingUiText("Task failed") : remainingUiText("Task cancelled")}</h3>
+        <p>{processing ? remainingUiText("The final result will appear here when ready.") : failed ? remainingUiText("Execution failed. No final result was generated.") : remainingUiText("Execution was cancelled. No final result was generated.")}</p>
         {failed && (failure?.message || task?.error) ? (
           <Markdown source={failure?.message || task.error} pathImages={false} />
         ) : null}
@@ -89,7 +91,7 @@ export function WorkflowNodeAttempts({
     return text ? <div className="workflow-final-output chat-bubble-text">
       <Markdown source={text} pathImages={false} />
     </div>
-      : <div className="workflow-detail-empty" role="status">No final result yet.</div>;
+      : <div className="workflow-detail-empty" role="status">{remainingUiText("No final result yet.")}</div>;
   }
   const renderAttempt = (attempt, index, isLatestAttempt) => {
     const attemptNumber = attempt?.result?.attempt || index + 1;
@@ -123,12 +125,12 @@ export function WorkflowNodeAttempts({
       {status === 'waiting_input' ? (
         <div className="workflow-detail-waiting" role="status">
           <AppIcon name="message" size={18} />
-          <span><strong>Waiting for your input</strong><small>Answer the question below to continue this node.</small></span>
+          <span><strong>{remainingUiText("Waiting for your input")}</strong><small>{remainingUiText("Answer the question below to continue this node.")}</small></span>
         </div>
       ) : null}
       {visibleAttempts.length > 1 ? (
         <div className="workflow-attempt-picker">
-          <div className="workflow-attempt-picker-heading">Attempts <i aria-hidden="true">·</i><span>{visibleAttempts.length}</span></div>
+          <div className="workflow-attempt-picker-heading">{remainingUiText("Attempts")} <i aria-hidden="true">·</i><span>{visibleAttempts.length}</span></div>
           {visibleAttempts.map((attempt, index) => {
             const result = attempt.result || {};
             const last = index === visibleAttempts.length - 1;
@@ -148,8 +150,8 @@ export function WorkflowNodeAttempts({
               aria-expanded={selected}
               onClick={() => setChosenAttempt(last ? null : attempt.id || `attempt-${index}`)}>
               <WorkflowStatusIcon status={attemptStatus} inline />
-              <span className="workflow-attempt-choice-text"><strong>Attempt {result.attempt || index + 1}</strong>
-                <small>{summary || (last ? 'Latest attempt' : 'Previous attempt')}</small></span>
+              <span className="workflow-attempt-choice-text"><strong>{remainingUiText("Attempt")} {result.attempt || index + 1}</strong>
+                <small>{summary || (last ? remainingUiText("Latest attempt") : remainingUiText("Previous attempt"))}</small></span>
               {duration ? <span className="workflow-attempt-duration">{duration}</span> : null}
               <span className="workflow-attempt-choice-arrow" aria-hidden="true">{selected ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
             </button>;
@@ -159,7 +161,7 @@ export function WorkflowNodeAttempts({
       {latestAttempt ? renderAttempt(visibleAttempts[displayIndex], displayIndex, displayIndex === visibleAttempts.length - 1) : attention ? (
         <NodeConversation node={node} runtimeConfig={runtimeConfig} task={task} status={status} running showApproval agentName={agentName} pendingInput={attention.status === 'waiting_input' ? attention.request : null} />
       ) : (
-        <div className="workflow-detail-empty" role="status">{status === 'running' ? 'Waiting for this node’s first event…' : 'No execution content recorded for this node.'}</div>
+        <div className="workflow-detail-empty" role="status">{status === 'running' ? remainingUiText("Waiting for this node’s first event…") : remainingUiText("No execution content recorded for this node.")}</div>
       )}
     </>
   );

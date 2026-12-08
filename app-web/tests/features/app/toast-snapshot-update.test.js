@@ -21,6 +21,8 @@ export const useRef = () => ({current: element});
 export function useLayoutEffect(fn, values) { effect = fn; next = values; }
 export const useEffect = () => {};
 export const useState = () => [];
+// locale.js subscribes through useSyncExternalStore; the harness stays on one locale.
+export const useSyncExternalStore = (_subscribe, getSnapshot) => getSnapshot();
 export const jsx = (...args) => args;
 export const jsxs = jsx;
 export const Fragment = 'fragment';

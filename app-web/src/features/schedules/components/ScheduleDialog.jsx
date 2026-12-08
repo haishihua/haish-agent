@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { History, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { ScheduleCard } from './ScheduleCard.jsx';
@@ -8,6 +9,7 @@ import { ScheduleDateTimePicker } from './ScheduleDateTimePicker.jsx';
 import { buildScheduleSpec, scheduleFields } from '../../../core/schedule.js';
 
 function ScheduleForm({ job, initialMessage = '', busy, onSave, onCancel }) {
+  useRemainingUiLocale();
   const [message, setMessage] = React.useState(job?.message || initialMessage);
   const [fields, setFields] = React.useState(() => scheduleFields(job?.schedule));
   const [error, setError] = React.useState('');
@@ -25,29 +27,30 @@ function ScheduleForm({ job, initialMessage = '', busy, onSave, onCancel }) {
       onSave({ message: message.trim(), ...(unchanged ? {} : { schedule: buildScheduleSpec(fields) }) });
     } catch (failure) { setError(failure.message); }
   }}>
-    <label>What to do<textarea autoFocus required maxLength={20000} value={message} onChange={(event) => setMessage(event.target.value)} disabled={busy} /></label>
-    <div className="schedule-field"><label htmlFor={kindId}>When</label>
+    <label>{remainingUiText("What to do")}<textarea autoFocus required maxLength={20000} value={message} onChange={(event) => setMessage(event.target.value)} disabled={busy} /></label>
+    <div className="schedule-field"><label htmlFor={kindId}>{remainingUiText("When")}</label>
       <Select value={fields.kind} onValueChange={(kind) => setFields((previous) => ({ ...previous, kind }))} disabled={busy}>
         <SelectTrigger id={kindId} className="schedule-select-trigger"><SelectValue /></SelectTrigger>
         <SelectContent container={container} className="schedule-select-menu">
-          <SelectItem value="once">Once</SelectItem><SelectItem value="interval">Every N minutes</SelectItem><SelectItem value="cron">Cron</SelectItem>
+          <SelectItem value="once">{remainingUiText("Once")}</SelectItem><SelectItem value="interval">{remainingUiText("Every N minutes")}</SelectItem><SelectItem value="cron">{remainingUiText("Cron")}</SelectItem>
         </SelectContent>
       </Select>
     </div>
-    {fields.kind === 'once' && <div className="schedule-field"><label htmlFor={timeId}>Date and time (local)</label>
+    {fields.kind === 'once' && <div className="schedule-field"><label htmlFor={timeId}>{remainingUiText("Date and time (local)")}</label>
       <ScheduleDateTimePicker id={timeId} value={fields.at} onChange={(at) => setFields((previous) => ({ ...previous, at }))} disabled={busy} container={container} />
     </div>}
-    {fields.kind === 'interval' && <label>Minutes<input type="number" min="1" max="525600" step="1" required value={fields.minutes} onChange={change('minutes')} disabled={busy} /></label>}
+    {fields.kind === 'interval' && <label>{remainingUiText("Minutes")}<input type="number" min="1" max="525600" step="1" required value={fields.minutes} onChange={change('minutes')} disabled={busy} /></label>}
     {fields.kind === 'cron' && <>
-      <label>Five-field cron<input required value={fields.expr} onChange={change('expr')} disabled={busy} placeholder="0 9 * * *" /></label>
-      <label>IANA timezone<input required value={fields.timezone} onChange={change('timezone')} disabled={busy} placeholder="Asia/Shanghai" /></label>
+      <label>{remainingUiText("Five-field cron")}<input required value={fields.expr} onChange={change('expr')} disabled={busy} placeholder="0 9 * * *" /></label>
+      <label>{remainingUiText("IANA timezone")}<input required value={fields.timezone} onChange={change('timezone')} disabled={busy} placeholder="Asia/Shanghai" /></label>
     </>}
-    {error && <ErrorState variant="inline" detail={error} />}
-    <div className="schedule-actions"><button type="button" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="schedule-save" disabled={busy}>{busy ? 'Saving…' : 'Save task'}</button></div>
+    {error && <ErrorState variant="inline" detail={remainingUiText(error)} />}
+    <div className="schedule-actions"><button type="button" onClick={onCancel} disabled={busy}>{remainingUiText("Cancel")}</button><button type="submit" className="schedule-save" disabled={busy}>{busy ? remainingUiText("Saving…") : remainingUiText("Save task")}</button></div>
   </form>;
 }
 
 function RunHistory({ id, api, revision }) {
+  useRemainingUiLocale();
   const [runs, setRuns] = React.useState([]);
   const [more, setMore] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -72,15 +75,16 @@ function RunHistory({ id, api, revision }) {
     } catch (failure) { if (current === generation.current) setError(failure.message); }
     finally { if (current === generation.current) setBusy(false); }
   }
-  return <div className="schedule-history" aria-label="Run history">
-    {error && <ErrorState variant="inline" detail={error} />}
-    {!runs.length && <p>{busy ? 'Loading…' : 'No runs yet.'}</p>}
+  return <div className="schedule-history" aria-label={remainingUiText("Run history")}>
+    {error && <ErrorState variant="inline" detail={remainingUiText(error)} />}
+    {!runs.length && <p>{busy ? remainingUiText("Loading…") : remainingUiText("No runs yet.")}</p>}
     {runs.map((run) => <div key={run.id}><time>{new Date(run.scheduled_at).toLocaleString()}</time> · {run.status}{run.reason && <p>{run.reason}</p>}</div>)}
-    {more && <button type="button" disabled={busy} onClick={loadMore}>Load more</button>}
+    {more && <button type="button" disabled={busy} onClick={loadMore}>{remainingUiText("Load more")}</button>}
   </div>;
 }
 
 export function ScheduleDialog({ state, api, ensureConversation }) {
+  useRemainingUiLocale();
   const request = state.dialog;
   const [editing, setEditing] = React.useState(null);
   const [historyId, setHistoryId] = React.useState('');
@@ -119,29 +123,29 @@ export function ScheduleDialog({ state, api, ensureConversation }) {
       }
     });
   }
-  return <AnimateDialog open className={`schedule-dialog${request.mode === 'manage' && !editing ? ' schedule-manage-dialog' : ''}`} title={request.mode === 'create' ? 'Schedule task' : 'Scheduled tasks'} busy={busy} onClose={close}
-    description="Runs in this conversation. Keep Haish open.">
+  return <AnimateDialog open className={`schedule-dialog${request.mode === 'manage' && !editing ? ' schedule-manage-dialog' : ''}`} title={request.mode === 'create' ? remainingUiText("Schedule task") : remainingUiText("Scheduled tasks")} busy={busy} onClose={close}
+    description={remainingUiText("Runs in this conversation. Keep Haish open.")}>
     <div className="schedule-dialog-body">
-      {(error || state.error) && <ErrorState variant="inline" detail={error || state.error} />}
-      {savedAt > 0 && !error && !state.error && <p className="schedule-saved" role="status">Task saved.</p>}
+      {(error || state.error) && <ErrorState variant="inline" detail={remainingUiText(error || state.error)} />}
+      {savedAt > 0 && !error && !state.error && <p className="schedule-saved" role="status">{remainingUiText("Task saved.")}</p>}
       {request.mode === 'create' || editing ? <ScheduleForm key={editing?.id || 'new'} job={editing} initialMessage={request.message} busy={busy} onSave={save} onCancel={editing ? () => setEditing(null) : close} /> : <>
-        {state.loading && <p role="status">Loading…</p>}
-        {!state.loading && !jobs.length && <p>No scheduled tasks in this conversation.</p>}
+        {state.loading && <p role="status">{remainingUiText("Loading…")}</p>}
+        {!state.loading && !jobs.length && <p>{remainingUiText("No scheduled tasks in this conversation.")}</p>}
         {jobs.map((job) => <ScheduleCard job={job} key={job.id}>
           <div className="schedule-actions schedule-card-actions">
-            <button type="button" className="schedule-edit" disabled={busy} onClick={() => setEditing(job)}><Pencil size={18} aria-hidden="true" />Edit</button>
-            <button type="button" disabled={busy || job.state === 'completed'} onClick={() => action(async () => state.upsert(await (job.state === 'paused' ? api.resume(job.id) : api.pause(job.id))))}>{job.state === 'paused' ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}{job.state === 'paused' ? 'Resume' : 'Pause'}</button>
-            <button type="button" disabled={busy} aria-expanded={historyId === job.id} onClick={() => setHistoryId(historyId === job.id ? '' : job.id)}><History size={18} aria-hidden="true" />History</button>
-            <button type="button" className="schedule-danger" disabled={busy} aria-expanded={deleteId === job.id} onClick={() => setDeleteId(job.id)}><Trash2 size={18} aria-hidden="true" />Delete</button>
+            <button type="button" className="schedule-edit" disabled={busy} onClick={() => setEditing(job)}><Pencil size={18} aria-hidden="true" />{remainingUiText("Edit")}</button>
+            <button type="button" disabled={busy || job.state === 'completed'} onClick={() => action(async () => state.upsert(await (job.state === 'paused' ? api.resume(job.id) : api.pause(job.id))))}>{job.state === 'paused' ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}{job.state === 'paused' ? remainingUiText("Resume") : remainingUiText("Pause")}</button>
+            <button type="button" disabled={busy} aria-expanded={historyId === job.id} onClick={() => setHistoryId(historyId === job.id ? '' : job.id)}><History size={18} aria-hidden="true" />{remainingUiText("History")}</button>
+            <button type="button" className="schedule-danger" disabled={busy} aria-expanded={deleteId === job.id} onClick={() => setDeleteId(job.id)}><Trash2 size={18} aria-hidden="true" />{remainingUiText("Delete")}</button>
           </div>
           {deleteId === job.id && <div className="schedule-delete" role="status">
-            <p>Delete this task and its run history? An already running task will not be stopped.</p>
-            <button type="button" disabled={busy} onClick={() => setDeleteId('')}>Cancel</button>
-            <button type="button" className="schedule-danger" disabled={busy} onClick={() => action(async () => { await api.remove(job.id); state.remove(job.id); setDeleteId(''); })}>Confirm delete</button>
+            <p>{remainingUiText("Delete this task and its run history? An already running task will not be stopped.")}</p>
+            <button type="button" disabled={busy} onClick={() => setDeleteId('')}>{remainingUiText("Cancel")}</button>
+            <button type="button" className="schedule-danger" disabled={busy} onClick={() => action(async () => { await api.remove(job.id); state.remove(job.id); setDeleteId(''); })}>{remainingUiText("Confirm delete")}</button>
           </div>}
           {historyId === job.id && <RunHistory id={job.id} api={api} revision={`${job.last_run?.id}:${job.last_run?.status}`} />}
         </ScheduleCard>)}
-        <div className="schedule-actions schedule-dialog-footer"><button type="button" disabled={busy} onClick={close}>Close</button></div>
+        <div className="schedule-actions schedule-dialog-footer"><button type="button" disabled={busy} onClick={close}>{remainingUiText("Close")}</button></div>
       </>}
     </div>
   </AnimateDialog>;

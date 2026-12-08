@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { WorkflowStatusIcon } from './WorkflowStatusIcon.jsx';
 import React from 'react';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, useConnection } from '@xyflow/react';
@@ -114,6 +115,7 @@ export function WorkflowCanvasEdge({
   style,
   interactionWidth,
 }) {
+  useRemainingUiLocale();
   const [paintUid] = React.useState(() => {
     workflowEdgePaintSeq += 1;
     return `workflow-edge-paint-${workflowEdgePaintSeq}`;
@@ -213,7 +215,7 @@ export function WorkflowCanvasEdge({
       {data?.label || data?.onDelete ? (
         <EdgeLabelRenderer>
           {data?.onDelete ? <button type="button" className="workflow-edge-delete nodrag nopan"
-            aria-label="Delete connection"
+            aria-label={remainingUiText(data.deleteLabel || 'Delete connection')}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             onPointerDown={event => event.stopPropagation()}
             onClick={event => { event.stopPropagation(); data.onDelete(); }}>
@@ -222,7 +224,7 @@ export function WorkflowCanvasEdge({
             className="workflow-edge-label"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
-            {data.label}
+            {remainingUiText(data.label)}
           </div>}
         </EdgeLabelRenderer>
       ) : null}
@@ -231,6 +233,7 @@ export function WorkflowCanvasEdge({
 }
 
 export function WorkflowFlowNode({ data, selected, sourcePosition, targetPosition }) {
+  useRemainingUiLocale();
   const connection = useConnection();
   const {
     nodeType, runtimeStatus, nodeTitle, nodeLabel,
@@ -266,7 +269,7 @@ export function WorkflowFlowNode({ data, selected, sourcePosition, targetPositio
       </span>
       <span className="workflow-flow-node-copy">
         <strong>{nodeTitle}</strong>
-        {typeLabelForWorkflowNode(nodeType) ? <small className={data?.runtimeModelId ? 'workflow-node-model' : undefined}>{data?.runtimeModelId ? <><ProviderIcon provider={data.runtimeProvider} modelId={data.runtimeModelId} /><span>{data.runtimeModelId}</span></> : typeLabelForWorkflowNode(nodeType)}</small> : null}
+        {typeLabelForWorkflowNode(nodeType) ? <small className={data?.runtimeModelId ? 'workflow-node-model' : undefined}>{data?.runtimeModelId ? <><ProviderIcon provider={data.runtimeProvider} modelId={data.runtimeModelId} /><span>{data.runtimeModelId}</span></> : remainingUiText(typeLabelForWorkflowNode(nodeType))}</small> : null}
       </span>
       {runtimeStatus ? <WorkflowStatusIcon status={runtimeStatus} /> : null}
       {WORKFLOW_BRANCHES[nodeType]

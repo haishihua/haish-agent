@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Bot, LoaderCircle, Sparkles, Timer } from 'lucide-react';
 import { TerminalDetail, DiffDetail } from '../../../shared/ui/agent-elements/ToolDetails.jsx';
@@ -113,7 +114,7 @@ function ChatTimelineMetaNode({ item }) {
   if (isRetry) {
     return <div className={`chat-timeline-meta chat-tool-node is-retry status-${item.status || 'done'}`}
       role="status" aria-live="polite" aria-atomic="true">
-      <ToolCall label={item.summary || 'Retrying model response…'} status={item.status || 'done'} expandable={false}
+      <ToolCall label={item.summary || remainingUiText('Retrying model response…')} status={item.status || 'done'} expandable={false}
         statusIcon={metaActivityIcon(item.status || 'done')}
         icon={<AppIcon name="retry" size={13} className="chat-timeline-retry-icon" />} />
     </div>;
@@ -307,6 +308,7 @@ function ChatTimelineToolGroup({
 // icons (Check / CircleAlert / Minus), exactly like every other tool call.
 
 function ChatTimelineToolBody({ item, view: summary, conversationId, taskId, onPreviewImage }) {
+  useRemainingUiLocale();
   // This component only mounts inside the open disclosure (including its exit
   // animation); a collapsed sub-agent never builds its prompt/progress details.
   const view = React.useMemo(() => summary.detailsDeferred ? buildToolView(item) : summary, [item, summary]);
@@ -326,7 +328,7 @@ function ChatTimelineToolBody({ item, view: summary, conversationId, taskId, onP
   if (view.mode === 'checkpoints') {
     if (view.failed) return <div className="chat-timeline-tool-line">{view.failureText}</div>;
     if (!view.checkpoints.length) {
-      return <div className="chat-timeline-tool-line">No checkpoints yet.</div>;
+      return <div className="chat-timeline-tool-line">{remainingUiText("No checkpoints yet.")}</div>;
     }
     // 行标题已经写了 “Listed checkpoints”，列表自己不再重复一层 caption。
     return <CheckpointHistory
@@ -343,6 +345,7 @@ function ChatTimelineToolBody({ item, view: summary, conversationId, taskId, onP
 }
 
 function ChatSubAgentCollapsible({ children, maxHeight = 360 }) {
+  useRemainingUiLocale();
   const bodyId = React.useId();
   const bodyRef = React.useRef(null);
   const [expanded, setExpanded] = React.useState(false);
@@ -377,7 +380,7 @@ function ChatSubAgentCollapsible({ children, maxHeight = 360 }) {
       {showToggle ? (
         <button type="button" className="chat-subagent-show-toggle" aria-expanded={expanded}
           aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
-          {expanded ? 'Collapse' : 'View All'}
+          {expanded ? remainingUiText("Collapse") : remainingUiText("View All")}
         </button>
       ) : null}
     </div>
@@ -385,6 +388,7 @@ function ChatSubAgentCollapsible({ children, maxHeight = 360 }) {
 }
 
 function ChatProcessConversation({ view, conversationId, taskId }) {
+  useRemainingUiLocale();
   // 子代理的最终回答同样是模型写的：里面的生图路径必须变成图，而不是把一整行
   // `/Users/...` 摆给用户（主回答早就在走这条，子代理漏了）。
   // 必须放在任何提前 return 之前：这里是 hooks，不能有条件地执行。
@@ -438,7 +442,7 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
             </div>
           ) : null}
           {hasStream ? (
-            <div className="chat-subagent-activity" aria-label="Sub-agent activity">
+            <div className="chat-subagent-activity" aria-label={remainingUiText("Sub-agent activity")}>
               {streamLines.map((row) => (
                 <div key={row.id} className={`chat-subagent-activity-line ${row.state || ''}`}>
                   {row.text}
@@ -458,7 +462,7 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
       {hasPrompt ? (
         <div className="chat-subagent-message chat-subagent-dispatch message-shell">
           <div className="chat-subagent-speaker">
-            <span>Main agent</span>
+            <span>{remainingUiText("Main agent")}</span>
             <span className="chat-subagent-avatar" aria-hidden="true"><span className="ico-assistant-avatar" /></span>
           </div>
           <div className="message-speech-body">
@@ -505,6 +509,7 @@ export function ChatTimelineToolNode({ item, ...props }) {
 function ChatTimelineToolNodeComponent({
   item, conversationId = '', taskId = '', askUserActive = false, awaitingInput = false, onPreviewImage, approvalRequest,
 }) {
+  useRemainingUiLocale();
   // 「会等人回答的工具」由登记表给：以后再加提问类工具，内联回答表单自动跟上。
   const isAskUser = TOOL_AWAITS_USER_NAMES.has(normalizeToolName(item.toolName));
   const status = item.status || 'pending';
@@ -563,7 +568,7 @@ function ChatTimelineToolNodeComponent({
         <ToolStatus status={displayStatus} label={skillStatus} />
       </div> : <ToolCall label={approvalRequest ? `${item.toolName} · Awaiting approval` : heading.label}
         query={approvalRequest ? '' : heading.query} status={displayStatus} open={open} onOpenChange={setOpen} expandable={hasBody}
-        statusLabel={awaitingInput && !approvalRequest ? 'Waiting for your answer' : undefined}
+        statusLabel={awaitingInput && !approvalRequest ? remainingUiText("Waiting for your answer") : undefined}
         icon={<span className={`ico ${iconClass}`} />}>
           {view.mode !== 'read' ? <ChatTimelineToolBody item={item} view={view} conversationId={conversationId} taskId={taskId} onPreviewImage={onPreviewImage} /> : null}
           {view.mode === 'read' &&
@@ -612,6 +617,7 @@ const MemoizedTimelineToolNode = React.memo(ChatTimelineToolNodeComponent);
 // the assistant-ui timeline surface.
 
 export function ChatTimelineCollapsed({ onExpand, label = 'Trace', expanded = false }) {
+  useRemainingUiLocale();
   return (
     <button
       type="button"
@@ -619,7 +625,7 @@ export function ChatTimelineCollapsed({ onExpand, label = 'Trace', expanded = fa
       onClick={onExpand}
       // 数字位可以为空（算不出时长就不编一个数），但按钮得有个名字：箭头图标是
       // aria-hidden 的，没名字时读屏只能听到「按钮」。
-      aria-label={label || (expanded ? 'Hide steps' : 'Show steps')}
+      aria-label={label || (expanded ? remainingUiText("Hide steps") : remainingUiText("Show steps"))}
     >
       <Timer className="chat-timeline-time-icon" size={13} strokeWidth={2.2} aria-hidden="true" />
       <span className="chat-timeline-collapsed-text">{label}</span>

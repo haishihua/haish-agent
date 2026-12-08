@@ -1,7 +1,8 @@
-import { Input } from '../../../shared/ui/settings-elements/ui/input.tsx';
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
+import { SettingsGlassInput as Input } from './SettingsGlass.jsx';
 import { Textarea } from '../../../shared/ui/settings-elements/ui/textarea.tsx';
-import { Checkbox } from '../../../shared/ui/settings-elements/ui/checkbox.tsx';
-import { Switch } from '../../../shared/ui/settings-elements/ui/switch.tsx';
+import { SettingsGlassCheckbox as Checkbox } from './SettingsGlass.jsx';
+import { SettingsGlassSwitch as Switch } from './SettingsGlass.jsx';
 import React from 'react';
 import {
   DEFAULT_AGENT_TOOL_GROUPS,
@@ -60,6 +61,7 @@ function toolGroupIcon(groupId) {
 const SKILL_PREVIEW_COUNT = 8;
 
 export function AgentConfigEditor({ selectedId, settings, onSettingsChange, readOnly = false }) {
+  useUiLocale();
   const [skillsExpanded, setSkillsExpanded] = React.useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = React.useState(false);
   const [catalogBusy, setCatalogBusy] = React.useState('');
@@ -69,7 +71,7 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
   const current = normalized.custom.find((item) => item.agent_id === selectedId) || null;
   if (!current) {
     const preset = normalized.presets.find((item) => item.agent_id === selectedId) || null;
-    if (!preset) return <div className="settings-empty">Select an agent.</div>;
+    if (!preset) return <div className="settings-empty">{uiText("Select an agent.")}</div>;
     const effectiveSkills = (preset.effective_skills || [])
       .map((skill) => String(skill?.name || skill || '').trim())
       .filter(Boolean);
@@ -85,20 +87,20 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
           <AgentAvatar
             agentId={preset.agent_id}
             size="hero"
-            label={preset.display_name || 'this agent'}
+            label={preset.display_name || uiText("this agent")}
             onChange={() => setAvatarPickerOpen(true)}
           />
           <div className="agent-hero-body">
             <div className="agent-hero-heading">
-              <h2 className="agent-hero-name">{preset.display_name || 'Untitled preset'}</h2>
-              <span className="agent-hero-badge">Built-in</span>
+              <h2 className="agent-hero-name">{preset.display_name || uiText("Untitled preset")}</h2>
+              <span className="agent-hero-badge">{uiText("Built-in")}</span>
             </div>
-            <p className="agent-hero-desc">{preset.description || 'No description.'}</p>
+            <p className="agent-hero-desc">{preset.description || uiText("No description.")}</p>
           </div>
         </div>
-        <section className="preset-caps" aria-label="Tools">
+        <section className="preset-caps" aria-label={uiText("Tools")}>
           <header className="preset-caps-head">
-            <h3 className="preset-caps-title">Tools</h3>
+            <h3 className="preset-caps-title">{uiText("Tools")}</h3>
             <span className="preset-caps-count">{effectiveTools.length}</span>
           </header>
           {sections.length ? (
@@ -107,17 +109,17 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
                 <div className="preset-tool-group" key={section.id}>
                   <span className="preset-tool-group-icon" aria-hidden="true">{toolGroupIcon(section.id)}</span>
                   <span className="preset-tool-group-body">
-                    <span className="preset-tool-group-label">{section.label}</span>
-                    <span className="preset-tool-group-desc">{section.description || 'Enabled for this preset.'}</span>
+                    <span className="preset-tool-group-label">{uiText(section.id === 'vision' && uiText('Vision') !== 'Vision' ? 'Image understanding' : section.label)}</span>
+                    <span className="preset-tool-group-desc">{uiText(section.description || 'Enabled for this preset.')}</span>
                   </span>
                 </div>
               ))}
             </div>
-          ) : <p className="preset-caps-empty">No tools.</p>}
+          ) : <p className="preset-caps-empty">{uiText("No tools.")}</p>}
         </section>
-        <section className="preset-caps" aria-label="Skills">
+        <section className="preset-caps" aria-label={uiText("Skills")}>
           <header className="preset-caps-head">
-            <h3 className="preset-caps-title">Skills</h3>
+            <h3 className="preset-caps-title">{uiText("Skills")}</h3>
             <span className="preset-caps-count">{effectiveSkills.length}</span>
           </header>
           {effectiveSkills.length ? (
@@ -134,14 +136,14 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
                   onClick={() => setSkillsExpanded((prev) => !prev)}
                   aria-expanded={skillsExpanded}
                 >
-                  {skillsExpanded ? 'Show less' : `Show all ${effectiveSkills.length}`}
+                  {skillsExpanded ? uiText("Show less") : uiFormat('Show all {count}', { count: effectiveSkills.length })}
                   {skillsExpanded
                     ? <ChevronUp size={12} strokeWidth={1.9} aria-hidden="true" />
                     : <ChevronDown size={12} strokeWidth={1.9} aria-hidden="true" />}
                 </button>
               ) : null}
             </>
-          ) : <p className="preset-caps-empty">No skills.</p>}
+          ) : <p className="preset-caps-empty">{uiText("No skills.")}</p>}
         </section>
         <AgentAvatarPicker
           open={avatarPickerOpen}
@@ -206,7 +208,7 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
     setCatalogError('');
     try {
       const response = await apiFetch(`${API_BASE}/api/mcp/catalog/${encodeURIComponent(serverName)}`, { method: 'POST' });
-      if (!response.ok) throw new Error(await parseResponseMessage(response, 'Could not load MCP tools.'));
+      if (!response.ok) throw new Error(await parseResponseMessage(response, uiText("Could not load MCP tools.")));
       const catalog = await response.json();
       if (!catalog.loaded) throw new Error(catalog.error || 'Could not load MCP tools.');
       onSettingsChange((previous) => ({
@@ -240,26 +242,26 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
         <AgentAvatar
           agentId={current.agent_id}
           size="hero"
-          label={current.display_name || 'this agent'}
+          label={current.display_name || uiText("this agent")}
           onChange={() => setAvatarPickerOpen(true)}
         />
         <div className="agent-hero-body">
           <div className="agent-hero-heading">
             <h2 className="agent-hero-name">
-              {current.display_name || (current.draft ? 'New Agent' : current.agent_id)}
+              {current.display_name || (current.draft ? uiText("New Agent") : current.agent_id)}
             </h2>
-            <span className="agent-hero-badge">Custom</span>
+            <span className="agent-hero-badge">{uiText("Custom")}</span>
           </div>
           {current.description ? <p className="agent-hero-desc">{current.description}</p> : null}
         </div>
       </div>
-      <FieldRow label="Name">
-        <Input value={current.display_name || ''} onChange={(event) => update({ display_name: event.target.value })} disabled={readOnly} placeholder="Agent name" />
+      <FieldRow label={uiText("Name")}>
+        <Input value={current.display_name || ''} onChange={(event) => update({ display_name: event.target.value })} disabled={readOnly} placeholder={uiText("Agent name")} />
       </FieldRow>
-      <FieldRow label="Description">
-        <Textarea value={current.description || ''} onChange={(event) => update({ description: event.target.value })} disabled={readOnly} />
+      <FieldRow label={uiText("Description")}>
+        <Textarea className="settings-glass-textarea" value={current.description || ''} onChange={(event) => update({ description: event.target.value })} disabled={readOnly} />
       </FieldRow>
-      <FieldRow label="Based on">
+      <FieldRow label={uiText("Based on")}>
         <SettingsMenuSelect
           value={current.base || 'preset.general'}
           options={baseOptions}
@@ -268,27 +270,26 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
           header="base profile"
         />
       </FieldRow>
-      <SettingsToggleRow label="Enable agent" checked={current.enabled !== false} onCheckedChange={enabled => update({ enabled })} disabled={readOnly} />
-      <FieldRow label="Additional instructions">
-        <Textarea value={current.system_prompt || ''} onChange={(event) => update({ system_prompt: event.target.value })} disabled={readOnly} />
+      <SettingsToggleRow label={uiText("Enable agent")} checked={current.enabled !== false} onCheckedChange={enabled => update({ enabled })} disabled={readOnly} />
+      <FieldRow label={uiText("Additional instructions")}>
+        <Textarea className="settings-glass-textarea" value={current.system_prompt || ''} onChange={(event) => update({ system_prompt: event.target.value })} disabled={readOnly} />
       </FieldRow>
-      <FieldRow label="Tools">
+      <FieldRow label={uiText("Tools")}>
         <label className="settings-check-row">
           <Switch checked={inheritsAllTools} onCheckedChange={() => updateToolPolicy({ allow: inheritsAllTools ? [] : null })} disabled={readOnly} />
-          <span className="settings-check-label">Allow all tools (except denied tools)</span>
+          <span className="settings-check-label">{uiText("Allow all tools (except denied tools)")}</span>
         </label>
-        {inheritsAllTools ? <small>Inherits all tools, including future tools. Changing a group uses an explicit selection.</small> : null}
+        {inheritsAllTools ? <small>{uiText("Inherits all tools, including future tools. Changing a group uses an explicit selection.")}</small> : null}
         <div className="settings-check-grid">
           {toolGroups.map((group) => (
-            <label className="settings-check-row" key={group.id} title={group.description}>
-              <Checkbox checked={groupChecked(group)} onCheckedChange={() => toggleGroup(group.id)} disabled={readOnly} />
-              <span className="settings-check-label">{group.label}</span>
-            </label>
+            <div className="settings-check-row" key={group.id} title={uiText(group.description)}>
+              <Checkbox label={uiText(group.id === 'vision' && uiText('Vision') !== 'Vision' ? 'Image understanding' : group.label)} checked={groupChecked(group)} onCheckedChange={() => toggleGroup(group.id)} disabled={readOnly} />
+            </div>
           ))}
         </div>
       </FieldRow>
       {!readOnly ? (
-        <FieldRow label="MCP tools">
+        <FieldRow label={uiText("MCP tools")}>
           <div className="settings-check-grid">
             {mcpServers.map((server) => {
               const tools = Array.isArray(server.tools) ? server.tools : [];
@@ -301,47 +302,46 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
                   {server.loaded === false ? (
                     <div className="settings-check-row">
                       <button type="button" onClick={() => loadMcpCatalog(server.name)} disabled={Boolean(catalogBusy)}>
-                        {catalogBusy === server.name ? 'Loading…' : 'Load tools'}
+                        {uiText(catalogBusy === server.name ? 'Loading…' : 'Load tools')}
                       </button>
-                      <small>Starts or connects to this MCP server to discover tools.</small>
+                      <small>{uiText("Starts or connects to this MCP server to discover tools.")}</small>
                     </div>
                   ) : null}
                   {tools.map((tool) => (
-                    <label className="settings-check-row" key={`${server.name}.${tool.name}`}>
+                    <div className="settings-check-row" key={`${server.name}.${tool.name}`} title={tool.description || undefined}>
                       <Checkbox
+                        label={tool.name}
                         checked={mcpToolSelected(current.mcp_policy, server, tool.name)}
                         onCheckedChange={() => toggleMcpTool(server, tool.name)}
                         disabled={readOnly}
                       />
-                      <span className="settings-check-label" title={tool.description || undefined}>{tool.name}</span>
-                    </label>
+                    </div>
                   ))}
                 </div>
               );
             })}
             {catalogError ? <ErrorState variant="inline" detail={catalogError} /> : null}
-            {!hasMcpTools && !mcpServers.some((server) => server.loaded === false) ? <small>No MCP tools available.</small> : null}
+            {!hasMcpTools && !mcpServers.some((server) => server.loaded === false) ? <small>{uiText("No MCP tools available.")}</small> : null}
           </div>
         </FieldRow>
       ) : null}
-      <FieldRow label="Skills">
+      <FieldRow label={uiText("Skills")}>
         <label className="settings-check-row">
           <Switch
             checked={inheritsAllSkills}
             onCheckedChange={() => updateSkillPolicy({ allow: inheritsAllSkills ? [] : null })}
             disabled={readOnly}
           />
-          <span className="settings-check-label">Allow all enabled skills</span>
+          <span className="settings-check-label">{uiText("Allow all enabled skills")}</span>
 
         </label>
         <div className="settings-check-grid">
           {skillOptions.map((skill) => (
-            <label className="settings-check-row" key={skill.id}>
-              <Checkbox checked={allowedSkills.has(skill.id)} onCheckedChange={() => toggleSkill(skill.id)} disabled={readOnly || inheritsAllSkills || !skill.enabled} />
-              <span className="settings-check-label">{skill.label}</span>
-            </label>
+            <div className="settings-check-row" key={skill.id}>
+              <Checkbox label={skill.label} checked={allowedSkills.has(skill.id)} onCheckedChange={() => toggleSkill(skill.id)} disabled={readOnly || inheritsAllSkills || !skill.enabled} />
+            </div>
           ))}
-          {!skillOptions.length ? <small>No installed skills.</small> : null}
+          {!skillOptions.length ? <small>{uiText("No installed skills.")}</small> : null}
         </div>
       </FieldRow>
       <AgentAvatarPicker

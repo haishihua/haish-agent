@@ -1,7 +1,10 @@
+import type { EnvironmentWorkspace } from './execution-environment.js';
+
 export type LocalProject = {
   id: string;
   name: string;
   rootPath: string;
+  environment?: EnvironmentWorkspace;
   createdAt: string;
 };
 

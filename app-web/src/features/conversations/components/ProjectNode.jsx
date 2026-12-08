@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { useReorderDropPosition } from '../hooks/useReorderDropPosition.js';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
@@ -18,6 +19,7 @@ function formatProjectCreated(ts) {
 }
 
 function ConversationDropEnd({ projectId, onDropConversation }) {
+  useUiLocale();
   const [dragOver, setDragOver] = React.useState(false);
   return (
     <div
@@ -73,6 +75,7 @@ export function ProjectNode({
   conversationPreviewLimit = PREVIEW_PAGE_SIZE,
   panelCollapsed = false,
 }) {
+  useUiLocale();
   const isActiveProject = workspaceState.activeProjectId === project.id;
   const isPinned = Boolean(project.pinned);
   const projectCreated = projectCreatedTimestamp(project);
@@ -147,7 +150,7 @@ export function ProjectNode({
         <button
           type="button"
           className="project-icon-toggle"
-          aria-label={project.expanded ? 'Collapse project' : 'Expand project'}
+          aria-label={project.expanded ? uiText("Collapse project") : uiText("Expand project")}
           aria-expanded={project.expanded}
           onClick={(event) => { event.stopPropagation(); onToggleProject(project.id); }}
         >
@@ -164,14 +167,19 @@ export function ProjectNode({
             </span>
           )}
         >
-          <span className="project-name">{project.name}</span>
+          <span className="project-name">
+            {project.name}
+            {/^[\\/]{2}(?:wsl\$|wsl\.localhost)[\\/]/i.test(project.workspacePath || '') ? (
+              <small className="project-wsl-badge" title={project.workspacePath}>WSL</small>
+            ) : null}
+          </span>
         </PortalTooltip>
         <span className="conversation-actions">
-          <PortalTooltip text={isPinned ? 'Unpin project' : 'Pin project'} position="below">
+          <PortalTooltip text={isPinned ? uiText("Unpin project") : uiText("Pin project")} position="below">
             <button
               type="button"
               className={`conversation-icon-btn conversation-pin-toggle${isPinned ? ' pinned' : ''}`}
-              aria-label={isPinned ? 'Unpin project' : 'Pin project'}
+              aria-label={isPinned ? uiText("Unpin project") : uiText("Pin project")}
               onClick={(event) => { event.stopPropagation(); onPinProject?.(project.id); }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -191,7 +199,7 @@ export function ProjectNode({
               onAddConversation(project.id);
             }}
           />
-          {project.removable && <ConversationAction label="Remove project" icon="trash" tooltipPosition="below" onClick={() => onRemoveProject(project)} />}
+          {project.removable && <ConversationAction label={uiText("Remove project")} icon="trash" tooltipPosition="below" onClick={() => onRemoveProject(project)} />}
         </span>
       </div>
 
@@ -211,7 +219,7 @@ export function ProjectNode({
                 actions={(
                   <span className="conversation-actions">
                     <ConversationAction
-                      label="Delete task"
+                      label={uiText("Delete task")}
                       icon="trash"
                       onClick={() => onRequestDeleteTask?.(project, conversation, task)}
                     />
@@ -247,7 +255,7 @@ export function ProjectNode({
                 [mode]: nextExtraVisible(previous[mode], hiddenCount),
               }))}
             >
-              {hiddenCount > 0 ? 'Show more' : 'Show less'}
+              {hiddenCount > 0 ? uiText("Show more") : uiText("Show less")}
             </button>
           )}
           {!workflowTaskMode ? <ConversationDropEnd projectId={project.id} onDropConversation={onDropConversation} /> : null}
@@ -258,6 +266,7 @@ export function ProjectNode({
 }
 
 export function ProjectDropEnd({ onDropProject }) {
+  useUiLocale();
   const [dragOver, setDragOver] = React.useState(false);
   return (
     <div

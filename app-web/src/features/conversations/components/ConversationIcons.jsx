@@ -1,9 +1,11 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { MessageCircleQuestion } from 'lucide-react';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 
 export function ConversationPinAction({ pinned, onClick, label = 'conversation' }) {
-  const text = `${pinned ? 'Unpin' : 'Pin'} ${label}`;
+  useUiLocale();
+  const text = `${uiText(pinned ? 'Unpin' : 'Pin')} ${uiText(label)}`;
   return (
     <PortalTooltip text={text} position="above">
       <button type="button" className={`conversation-icon-btn conversation-pin-toggle${pinned ? ' pinned' : ''}`}
@@ -18,12 +20,13 @@ export function ConversationPinAction({ pinned, onClick, label = 'conversation' 
 }
 
 export function ConversationAction({ label, icon, onClick, disabled = false, tooltipPosition = 'above' }) {
+  useUiLocale();
   return (
-    <PortalTooltip text={label} position={tooltipPosition}>
+    <PortalTooltip text={uiText(label)} position={tooltipPosition}>
       <button
         type="button"
         className="conversation-icon-btn"
-        aria-label={label}
+        aria-label={uiText(label)}
         onClick={(event) => { event.stopPropagation(); onClick?.(); }}
         disabled={disabled}
       >
@@ -34,6 +37,7 @@ export function ConversationAction({ label, icon, onClick, disabled = false, too
 }
 
 function StopCancelIcon() {
+  useUiLocale();
   return (
     <svg className="stop-cancel-svg" viewBox="0 0 18 18" aria-hidden="true">
       <circle cx="9" cy="9" r="8" fill="#ffa20a" />
@@ -44,6 +48,7 @@ function StopCancelIcon() {
 
 // 等待类图标在会话行指示灯里复用，抽成组件，避免两处各抄一份路径。
 export function ApprovalGlyph() {
+  useUiLocale();
   return (
     <svg className="conversation-status-glyph" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" />
@@ -56,10 +61,12 @@ export function ApprovalGlyph() {
 // 一眼就是「有个问题在等你」，比原来的空白气泡多一层语义；描边/尺寸仍走共用的
 // .conversation-status-glyph（任务卡 17px、会话行 15px），不再手写一份路径。
 export function WaitingInputGlyph() {
+  useUiLocale();
   return <MessageCircleQuestion className="conversation-status-glyph" aria-hidden="true" />;
 }
 
 export function TaskStatusIcon({ statusClass }) {
+  useUiLocale();
   if (statusClass === 'done') {
     return <span className="conversation-task-status-icon done"><span className="ico ico-check-success" aria-hidden="true" /></span>;
   }
@@ -71,14 +78,14 @@ export function TaskStatusIcon({ statusClass }) {
   }
   if (statusClass === 'approval') {
     return (
-      <span className="conversation-task-status-icon approval" role="status" aria-label="Awaiting approval">
+      <span className="conversation-task-status-icon approval" role="status" aria-label={uiText("Awaiting approval")}>
         <ApprovalGlyph />
       </span>
     );
   }
   if (statusClass === 'waiting_input') {
     return (
-      <span className="conversation-task-status-icon waiting-input" role="status" aria-label="Waiting for input">
+      <span className="conversation-task-status-icon waiting-input" role="status" aria-label={uiText("Waiting for input")}>
         <WaitingInputGlyph />
       </span>
     );

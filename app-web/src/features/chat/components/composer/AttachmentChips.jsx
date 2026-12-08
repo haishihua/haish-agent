@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
 import { PortalTooltip } from '../../../../shared/ui/PortalTooltip.jsx';
 import { AttachmentFileChip } from '../../../../shared/ui/AttachmentFileChip.jsx';
@@ -20,6 +21,7 @@ export function AttachmentChips({
   onRemoveImage,
   onPreviewImage,
 }) {
+  useUiLocale();
   return (
     <>
       {contextTask && (
@@ -29,7 +31,7 @@ export function AttachmentChips({
         <AttachmentFileChip attachment={attachment} uploading={uploading} onClear={onClearFile} />
       )}
       {images.length > 0 && (
-        <div className="chat-composer-images" aria-label="Pasted images">
+        <div className="chat-composer-images" aria-label={uiText("Pasted images")}>
           {images.map((img) => (
             <PortalTooltip
               key={img.id}
@@ -44,10 +46,10 @@ export function AttachmentChips({
                   className="chat-composer-image-preview-button"
                   onClick={() => onPreviewImage?.({
                     src: img.previewUrl || img.path,
-                    title: img.file?.name || img.path || 'Pasted image',
+                    title: img.file?.name || img.path || uiText('Pasted image'),
                   })}
                   disabled={!img.previewUrl && !img.path}
-                  aria-label="Preview pasted image"
+                  aria-label={uiText("Preview pasted image")}
                 >
                   {img.previewUrl ? (
                     <img src={img.previewUrl} alt="" draggable={false} />
@@ -60,7 +62,7 @@ export function AttachmentChips({
                   type="button"
                   className="chat-composer-image-remove"
                   onClick={() => onRemoveImage(img.id)}
-                  aria-label="Remove image"
+                  aria-label={uiText("Remove image")}
                 >×</button>
               </div>
             </PortalTooltip>

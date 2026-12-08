@@ -105,8 +105,16 @@
     "deb": {
       "maintainer": "Haish <haishihua@users.noreply.github.com>",
       "depends": [
-        "libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils",
-        "libatspi2.0-0", "libuuid1", "libsecret-1-0", "policykit-1"
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "policykit-1"
       ]
     },
     "nsis": {
@@ -152,6 +160,8 @@
     ]
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "electron-updater": "^6.8.9",
     "img-fx": "^0.5.1",
     "three": "^0.186.1"

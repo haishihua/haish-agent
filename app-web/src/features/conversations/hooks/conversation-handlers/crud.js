@@ -5,6 +5,8 @@
 // 与 restore 的往返：删会话之后要接管到下一个会话，切换动作属于 restore，
 // 由主文件注入 selectConversation（调用时 restore 已经装配好）。
 
+import { checkProjectEnvironment } from '../../model/execution-environment.js';
+
 export function createConversationCrudHandlers(deps) {
   const {
     API_BASE,
@@ -311,6 +313,8 @@ export function createConversationCrudHandlers(deps) {
   }
 
   async function createConversationInProject(project, title, executionMode = viewModeRef.current === 'chat' ? 'chat' : 'bot', context = {}) {
+    const environment = await checkProjectEnvironment(project, { apiFetch, API_BASE, buildApiHeaders, showToast });
+    if (environment.status !== 'ready') throw new Error(environment.message || 'Execution environment unavailable');
     if (!project?.id || project.executionMode !== executionMode) {
       throw new Error('Conversation execution mode must match project execution mode.');
     }
@@ -366,6 +370,7 @@ export function createConversationCrudHandlers(deps) {
         body: JSON.stringify({
           name: pickResult.project.name,
           workspace_path: pickResult.project.rootPath,
+          ...(pickResult.project.environment ? { environment: pickResult.project.environment } : {}),
           execution_mode: executionMode,
         }),
       });
@@ -373,6 +378,7 @@ export function createConversationCrudHandlers(deps) {
         throw new Error(`project create failed: ${projectResponse.status}`);
       }
       const project = await projectResponse.json();
+      await checkProjectEnvironment(project, { apiFetch, API_BASE, buildApiHeaders, showToast });
       setWorkspaceState((state) => normalizeWorkspaceOrdering({
         ...state,
         projects: state.projects.some((item) => item.id === project.project_id)

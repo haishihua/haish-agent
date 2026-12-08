@@ -1,9 +1,11 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
 import { ChatImageThumb } from '../ChatImageThumb.jsx';
 import { QuoteBlock } from '../../../../shared/ui/agent-elements/Quote.jsx';
 import { Markdown } from '../../../../shared/ui/Markdown.jsx';
 
 export function ChatTimelineUserInputNode({ item, onPreviewImage }) {
+  useRemainingUiLocale();
   const text = String(item.text || '').trim();
   const images = Array.isArray(item.images) ? item.images : [];
   const annotations = item.annotations || [];
@@ -16,7 +18,7 @@ export function ChatTimelineUserInputNode({ item, onPreviewImage }) {
     <div className="chat-timeline-user-input">
       <div className="chat-timeline-user-input-bubble">
         {images.length > 0 ? (
-          <div className="chat-message-images chat-timeline-user-input-images" aria-label="Attached images">
+          <div className="chat-message-images chat-timeline-user-input-images" aria-label={remainingUiText("Attached images")}>
             {images.map((image, index) => (
               <div key={image.image_id || image.path || index} className="chat-message-image">
                 <ChatImageThumb image={image} onPreview={onPreviewImage} />

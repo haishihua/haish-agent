@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { FileJson2, FlaskConical, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react';
@@ -14,7 +15,8 @@ import './skill-tabs.css';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
 import { SecretKeyField, FieldRow, SettingsRow, SettingsSearch, SettingsSheet, SettingsDeleteDialog } from './SettingsPrimitives.jsx';
-import { Button } from '../../../shared/ui/settings-elements/ui/button.tsx';
+import { SettingsGlassButton as Button } from './SettingsGlass.jsx';
+import { GlassTabs } from '../../../shared/ui/liquid-glass/glass-tabs';
 import { ItemGroup } from '../../../shared/ui/settings-elements/ui/item.tsx';
 import { Textarea } from '../../../shared/ui/settings-elements/ui/textarea.tsx';
 import { WebSearchProviderIcon } from './settings-ui.jsx';
@@ -24,7 +26,8 @@ import { HooksConfigEditor } from './HooksConfigEditor.jsx';
 import { BrowserConfigEditor } from './BrowserConfigEditor.jsx';
 import { McpServerPanel } from './McpServerPanel.jsx';
 
-export function ToolsConfigEditor({ conversationId, selectedId, records, onRecordsChange, onSaveTools, onTestWebProvider, onInstallSkill, onToggleSkill, onUninstallSkill, skillActionBusy, onToast, toolsSettingsState = { status: 'ready', error: '' }, onRefreshTools }) {
+export function ToolsConfigEditor({ conversationId, selectedId, onSkillScopeChange, records, onRecordsChange, onSaveTools, onTestWebProvider, onInstallSkill, onToggleSkill, onUninstallSkill, skillActionBusy, onToast, toolsSettingsState = { status: 'ready', error: '' }, onRefreshTools }) {
+  useUiLocale();
   const [query, setQuery] = useState('');
   const skillTab = skillScopeForPage(selectedId);
   const [editing, setEditing] = useState(null);
@@ -48,12 +51,12 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
     if (!onToast || notifiedSkillErrors.current === skillErrorKey) return;
     notifiedSkillErrors.current = skillErrorKey;
     const details = failures.map(failure => [failure.message || failure.code, failure.origin].filter(Boolean).join(' · ')).join('\n');
-    onToast('warn', `${failures.length} ${failures.length === 1 ? 'skill' : 'skills'} couldn’t be loaded\n${details}`);
+    onToast('warn', `${uiFormat('{count} skills couldn’t be loaded', { count: failures.length })}\n${details}`);
   }, [skillErrorKey, onToast]);
   if (selectedId === 'tools-hooks') return <HooksConfigEditor key={conversationId || 'default'} conversationId={conversationId} onToast={onToast} />;
   if (selectedId === 'tools-browser') return <BrowserConfigEditor onToast={onToast} />;
   const current = (records.tools || []).find(item => item.id === (isSkillPage(selectedId) ? 'tools-skills' : selectedId));
-  if (!current) return <div className="settings-empty">No configuration available.</div>;
+  if (!current) return <div className="settings-empty">{uiText("No configuration available.")}</div>;
   const patchedRecords = patch => ({ ...records, tools: (records.tools || []).map(item => item.id === current.id ? { ...item, ...patch } : item) });
   const update = patch => onRecordsChange(prev => ({
     ...prev,
@@ -82,7 +85,7 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
     const validate = async ({ quiet = false } = {}) => {
       if (!parsed.ok) throw new Error(parsed.error);
       const response = await apiFetch(`${API_BASE}/api/settings/tools/mcp/validate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: parsed.value }) }, { json: false });
-      if (!response.ok) throw new Error(await parseResponseMessage(response, `MCP validation failed (${response.status})`));
+      if (!response.ok) throw new Error(await parseResponseMessage(response, uiFormat('MCP validation failed ({status})', { status: response.status })));
       update({ mcp_error: '' });
       if (!quiet) onToast?.('success', 'MCP config is valid.');
     };
@@ -93,8 +96,8 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
       if (!parsed.ok) throw new Error(parsed.error);
       if (!onSaveTools) throw new Error('Saving MCP settings is not available from here.');
       const mcp_json = JSON.stringify(setMcpServerEnabled(parsed.value, name, enabled), null, 2);
-      const saved = await onSaveTools(patchedRecords({ mcp_json, mcp_error: '', mcp_status: '' }), enabled ? `${name} enabled` : `${name} disabled`, 'mcp');
-      if (saved === false) throw new Error(`MCP server ${name} was not updated.`);
+      const saved = await onSaveTools(patchedRecords({ mcp_json, mcp_error: '', mcp_status: '' }), enabled ? uiFormat('{name} enabled', { name }) : uiFormat('{name} disabled', { name }), 'mcp');
+      if (saved === false) throw new Error(uiFormat('MCP server {name} was not updated.', { name }));
     });
     // 展开区那个 Load tools：显式用户动作才去连一台 server 拿工具清单（core 的
     // POST /api/mcp/catalog/{name}），拿完重新拉一次设置让快照更新。
@@ -102,7 +105,7 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
       setLoadingCatalog(name);
       try {
         const response = await apiFetch(`${API_BASE}/api/mcp/catalog/${encodeURIComponent(name)}`, { method: 'POST' }, { json: false });
-        if (!response.ok) throw new Error(await parseResponseMessage(response, `Could not load tools from ${name} (${response.status})`));
+        if (!response.ok) throw new Error(await parseResponseMessage(response, uiFormat('Could not load tools from {name} ({status})', { name, status: response.status })));
         await response.json().catch(() => null);
         await onRefreshTools?.();
       } catch (failure) {
@@ -113,15 +116,15 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
         setLoadingCatalog('');
       }
     };
-    return <div className="settings-content-modern"><div className="settings-page-heading"><h1>MCP servers</h1><Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(busy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />Refresh</Button></div><div className="mcp-workspace">
+    return <div className="settings-content-modern"><div className="settings-page-heading"><h1>{uiText("MCP servers")}</h1><Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(busy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />{uiText("Refresh")}</Button></div><div className="mcp-workspace">
       {rows.length > 0 && <McpServerPanel servers={rows} expandedId={expandedServer} onToggle={name => setExpandedServer(current => (current === name ? '' : name))} onToggleServer={toggleServer} onLoadTools={loadServerTools} loadingName={loadingCatalog} busy={Boolean(busy)} />}
       <div className="mcp-code-surface"><div className="mcp-code-toolbar"><div className="mcp-file-label"><FileJson2 size={16} /><strong>mcp.json</strong><span>{servers.length} {servers.length === 1 ? 'server' : 'servers'}</span></div><div className="mcp-editor-actions">
-        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => { if (!isEmptyMcpConfigDraft(json)) { onToast?.('warn', 'Template can only fill an empty MCP config.'); return; } setError(''); update({ mcp_json: MCP_CONFIG_TEMPLATE_JSON, mcp_error: '', mcp_status: '' }); }}>Template</Button>
-        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => { if (!parsed.ok) { onToast?.('error', parsed.error); return; } setError(''); update({ mcp_json: JSON.stringify(parsed.value, null, 2), mcp_error: '', mcp_status: '' }); }}>Format</Button>
-        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('validate', () => validate())}>{busy === 'validate' ? 'Validating…' : 'Validate'}</Button>
-        <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', async () => { await validate({ quiet: true }); const next = patchedRecords({ mcp_json: JSON.stringify(parsed.value, null, 2), mcp_error: '', mcp_status: '' }); await onSaveTools?.(next, 'MCP config saved and reloaded', 'mcp'); })}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
-      </div></div><Textarea className="mcp-json" aria-label="MCP configuration JSON" value={json} disabled={Boolean(busy)} onChange={event => { setError(''); update({ mcp_json: event.target.value, mcp_error: '', mcp_status: '' }); }} spellCheck={false} wrap="off" /></div>
-      {(error || current.mcp_error) && <ErrorState variant="inline" detail={error || current.mcp_error} />}
+        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => { if (!isEmptyMcpConfigDraft(json)) { onToast?.('warn', 'Template can only fill an empty MCP config.'); return; } setError(''); update({ mcp_json: MCP_CONFIG_TEMPLATE_JSON, mcp_error: '', mcp_status: '' }); }}>{uiText("Template")}</Button>
+        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => { if (!parsed.ok) { onToast?.('error', parsed.error); return; } setError(''); update({ mcp_json: JSON.stringify(parsed.value, null, 2), mcp_error: '', mcp_status: '' }); }}>{uiText("Format")}</Button>
+        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('validate', () => validate())}>{busy === 'validate' ? uiText("Validating…") : uiText("Validate")}</Button>
+        <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', async () => { await validate({ quiet: true }); const next = patchedRecords({ mcp_json: JSON.stringify(parsed.value, null, 2), mcp_error: '', mcp_status: '' }); await onSaveTools?.(next, 'MCP config saved and reloaded', 'mcp'); })}>{busy === 'save' ? uiText("Saving…") : uiText("Save")}</Button>
+      </div></div><Textarea className="mcp-json" aria-label={uiText("MCP configuration JSON")} value={json} disabled={Boolean(busy)} onChange={event => { setError(''); update({ mcp_json: event.target.value, mcp_error: '', mcp_status: '' }); }} spellCheck={false} wrap="off" /></div>
+      {(error || current.mcp_error) && <ErrorState variant="inline" detail={uiText(error || current.mcp_error)} />}
     </div></div>;
   }
 
@@ -142,10 +145,10 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
       return;
     }
     const next = activateWebSearchProvider(web, id);
-    if (next === web) { onToast?.('info', `${label} is already the active search provider.`); return; }
+    if (next === web) { onToast?.('info', uiFormat('{name} is already the active search provider.', { name: label })); return; }
     await run(`provider:${id}`, async () => {
       if (!onSaveTools) throw new Error('Saving search settings is not available from here.');
-      await onSaveTools(patchedRecords({ web_search: next }), `${label} is now the active search provider`, 'web_search');
+      await onSaveTools(patchedRecords({ web_search: next }), uiFormat('{name} is now the active search provider', { name: label }), 'web_search');
     });
   };
   const saveProvider = async () => {
@@ -155,34 +158,35 @@ export function ToolsConfigEditor({ conversationId, selectedId, records, onRecor
     if (saved !== false) openEditor(null);
   };
   if (skillsPane && toolsSettingsState.status !== 'ready') {
-    return <div className="settings-content-modern settings-skills-content"><div className="settings-page-heading"><h1>Skills · {skillTab === 'builtin' ? 'Built-in' : skillTab === 'global' ? 'Global' : 'Project'}</h1></div>
+    return <div className="settings-content-modern settings-skills-content"><div className="settings-page-heading"><h1>{uiText('Skills')}</h1></div>
       {toolsSettingsState.status === 'error'
-        ? <><ErrorState variant="inline" detail={toolsSettingsState.error || 'Unable to load current skills.'} /><Button variant="outline" size="sm" onClick={onRefreshTools}>Retry</Button></>
-        : <div className="app-body-loading"><LoadingState role="status" label="Loading settings…" /></div>}
+        ? <><ErrorState variant="inline" detail={uiText(toolsSettingsState.error || 'Unable to load current skills.')} /><Button variant="outline" size="sm" onClick={onRefreshTools}>{uiText("Retry")}</Button></>
+        : <div className="app-body-loading"><LoadingState role="status" label={uiText("Loading settings…")} /></div>}
     </div>;
   }
   return <div className={`settings-tools-modern ${editing ? 'with-editor' : ''}`}><div className={`settings-content-modern ${skillsPane ? 'settings-skills-content' : ''}`}>
-    <div className="settings-page-heading"><h1>{skillsPane ? `Skills · ${skillTab === 'builtin' ? 'Built-in' : skillTab === 'global' ? 'Global' : 'Project'}` : 'Search providers'}</h1></div>
-    {skillsPane && toolsSettingsState.error && <div className="settings-skill-refresh-error"><ErrorState variant="inline" detail={toolsSettingsState.error} /><Button variant="outline" size="sm" onClick={onRefreshTools}>Retry</Button></div>}
+    <div className={`settings-page-heading ${skillsPane ? 'settings-skills-heading' : ''}`}><h1>{skillsPane ? uiText('Skills') : uiText('Search providers')}</h1>
+    {skillsPane && onSkillScopeChange && <div className="settings-glass-tabs-row"><GlassTabs aria-label={uiText('Skills')} className="settings-glass-tabs" value={skillTab} onValueChange={scope => onSkillScopeChange(`tools-skills-${scope}`)} options={[{ value: 'builtin', label: uiText('Built-in') }, { value: 'global', label: uiText('Global') }, { value: 'project', label: uiText('Project') }]} /></div>}</div>
+    {skillsPane && toolsSettingsState.error && <div className="settings-skill-refresh-error"><ErrorState variant="inline" detail={uiText(toolsSettingsState.error)} /><Button variant="outline" size="sm" onClick={onRefreshTools}>{uiText("Retry")}</Button></div>}
     <div id={skillsPane ? 'skill-list-panel' : undefined}>
     <div className="settings-provider-toolbar">
-    <SettingsSearch value={query} onChange={setQuery} label={skillsPane ? 'Search skills' : 'Search providers'} />
-    {skillsPane && <div className="settings-toolbar-actions">{onRefreshTools && <Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(skillActionBusy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />Refresh</Button>}{skillTab !== 'builtin' && current.skill_can_install !== false && <Button size="sm" disabled={Boolean(skillActionBusy)} onClick={() => { setEditing(null); setInstalling(true); }}><Plus size={14} />Install skill</Button>}</div>}</div>
+    <SettingsSearch value={query} onChange={setQuery} label={skillsPane ? uiText("Search skills") : uiText("Search providers")} />
+    {skillsPane && <div className="settings-toolbar-actions">{onRefreshTools && <Button variant="ghost" size="sm" className="settings-heading-action" disabled={Boolean(skillActionBusy || toolsSettingsState.refreshing)} onClick={onRefreshTools}><RefreshCw size={14} aria-hidden="true" className={toolsSettingsState.refreshing ? 'settings-spin' : undefined} />{uiText("Refresh")}</Button>}{skillTab !== 'builtin' && current.skill_can_install !== false && <Button size="sm" disabled={Boolean(skillActionBusy)} onClick={() => { setEditing(null); setInstalling(true); }}><Plus size={14} />{uiText("Install skill")}</Button>}</div>}</div>
     <ItemGroup className={`settings-list-modern${skillsPane ? ' settings-skill-list' : ''}`}><MotionConfig reducedMotion="user"><AnimatePresence key={`${skillsPane}:${skillTab}`} initial={false}>{shown.map(item => {
       const id = skillsPane ? item.id || item.name : item.id;
       const providerState = skillsPane ? undefined : webSearchProviderState(web, id);
       const isActive = Boolean(providerState?.active);
       const skillSource = skillSourceLabel(item.source);
-      return <SettingsRow key={id} title={item.name || item.label} description={skillsPane && item.shadowed ? `${item.description || ''} · Overridden by the current project.` : skillsPane && skillTab === 'project' && groups.global.some(global => global.name === item.name) ? `${item.description || ''} · Overrides the user-level Codex version.` : item.description} icon={skillsPane ? <Sparkles size={22} /> : <WebSearchProviderIcon provider={id} label={item.label} />} selected={editing === id} onOpen={() => { if (!busy && editing !== id) openEditor(id); }} enabled={skillsPane ? item.enabled : isActive} onToggle={skillsPane ? (item.shadowed ? undefined : enabled => onToggleSkill(item.name, enabled)) : () => activateProvider(id)} busy={Boolean(skillActionBusy || busy)} onDelete={skillsPane && item.can_uninstall ? () => setDeleting({ title: item.name }) : undefined} deleteLabel="Uninstall skill" badge={skillsPane ? skillSource : undefined} toggleLabel={skillsPane ? undefined : `${item.label} for web search`} toggleTitle={skillsPane ? undefined : (isActive ? `${item.label} is the active search provider` : `Use ${item.label} for web search`)} />;
-    })}</AnimatePresence></MotionConfig>{!shown.length && <div className="settings-empty">{query ? 'No matching items.' : skillsPane ? 'No skills in this scope.' : 'No providers available.'}</div>}</ItemGroup>
+      return <SettingsRow key={id} title={item.name || item.label} description={skillsPane && item.shadowed ? `${item.description || ''} · ${uiText('Overridden by the current project.')}` : skillsPane && skillTab === 'project' && groups.global.some(global => global.name === item.name) ? `${item.description || ''} · ${uiText('Overrides the user-level Codex version.')}` : item.description} icon={skillsPane ? <Sparkles size={22} /> : <WebSearchProviderIcon provider={id} label={item.label} />} selected={editing === id} onOpen={() => { if (!busy && editing !== id) openEditor(id); }} enabled={skillsPane ? item.enabled : isActive} onToggle={skillsPane ? (item.shadowed ? undefined : enabled => onToggleSkill(item.name, enabled)) : () => activateProvider(id)} busy={Boolean(skillActionBusy || busy)} onDelete={skillsPane && item.can_uninstall ? () => setDeleting({ title: item.name }) : undefined} deleteLabel="Uninstall skill" badge={skillsPane ? skillSource : undefined} toggleLabel={skillsPane ? undefined : uiFormat('{name} for web search', { name: item.label })} toggleTitle={skillsPane ? undefined : (isActive ? uiFormat('{name} is the active search provider', { name: item.label }) : uiFormat('Use {name} for web search', { name: item.label }))} />;
+    })}</AnimatePresence></MotionConfig>{!shown.length && <div className="settings-empty">{query ? uiText("No matching items.") : skillsPane ? uiText("No skills in this scope.") : uiText("No providers available.")}</div>}</ItemGroup>
     </div>
     </div>
-    <SettingsSheet open={Boolean(editing)} title={selectedSkill?.name || provider?.label || 'Details'} onClose={() => { if (!busy) openEditor(null); }}><div className="settings-editor-scroll">
-      {selectedSkill && <div className="skill-details"><p>{selectedSkill.description}</p>{(selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path) && <dl><dt>Location</dt><dd>{selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path}</dd></dl>}</div>}
-      {provider && <FieldRow label="API key"><SecretKeyField value={apiKey} configured={providerDraft.api_key_configured} onChange={event => setApiKey(event.target.value)} disabled={Boolean(busy)} /></FieldRow>}
-      {error && <ErrorState variant="inline" detail={error} />}
-    </div><SheetFooter><div>{provider && <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('test', () => onTestWebProvider?.(provider.id, apiKey))}>{busy === 'test' ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}Test connection</Button>}</div><div><Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => openEditor(null)}>{skillsPane ? 'Close' : 'Cancel'}</Button>{provider && <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', saveProvider)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>}</div></SheetFooter></SettingsSheet>
-    {installing && <SkillUpload onToast={onToast} installedSkills={skills} destination={skillTab === 'project' ? `Project · ${current.skill_workspace || 'Current workspace'}` : 'Global · All projects'} onClose={() => setInstalling(false)} onInstall={(_skill, file) => onInstallSkill(file, skillTab)} />}
-    <SettingsDeleteDialog onToast={onToast} target={deleting} label="Uninstall skill" onClose={() => setDeleting(null)} onConfirm={async target => { const success = await onUninstallSkill(target.title, skillTab); if (success !== false && selectedSkill?.name === target.title) setEditing(null); return success; }} />
+    <SettingsSheet open={Boolean(editing)} title={selectedSkill?.name || provider?.label || uiText("Details")} onClose={() => { if (!busy) openEditor(null); }}><div className="settings-editor-scroll">
+      {selectedSkill && <div className="skill-details"><p>{selectedSkill.description}</p>{(selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path) && <dl><dt>{uiText("Location")}</dt><dd>{selectedSkill.root || selectedSkill.path || selectedSkill.origin || selectedSkill.source_path}</dd></dl>}</div>}
+      {provider && <FieldRow label={uiText("API key")}><SecretKeyField value={apiKey} configured={providerDraft.api_key_configured} onChange={event => setApiKey(event.target.value)} disabled={Boolean(busy)} /></FieldRow>}
+      {error && <ErrorState variant="inline" detail={uiText(error)} />}
+    </div><SheetFooter><div>{provider && <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run('test', () => onTestWebProvider?.(provider.id, apiKey))}>{busy === 'test' ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}{uiText("Test connection")}</Button>}</div><div><Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => openEditor(null)}>{skillsPane ? uiText("Close") : uiText("Cancel")}</Button>{provider && <Button size="sm" disabled={Boolean(busy)} onClick={() => run('save', saveProvider)}>{busy === 'save' ? uiText("Saving…") : uiText("Save")}</Button>}</div></SheetFooter></SettingsSheet>
+    {installing && <SkillUpload onToast={onToast} installedSkills={skills} destination={skillTab === 'project' ? `${uiText('Project')} · ${current.skill_workspace || uiText('Current workspace')}` : uiText('Global · All projects')} onClose={() => setInstalling(false)} onInstall={(_skill, file) => onInstallSkill(file, skillTab)} />}
+    <SettingsDeleteDialog onToast={onToast} target={deleting} label={uiText("Uninstall skill")} onClose={() => setDeleting(null)} onConfirm={async target => { const success = await onUninstallSkill(target.title, skillTab); if (success !== false && selectedSkill?.name === target.title) setEditing(null); return success; }} />
   </div>;
 }

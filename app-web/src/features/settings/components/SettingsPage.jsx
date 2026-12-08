@@ -1,13 +1,17 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../../../shared/ui/settings-elements/ui/alert-dialog.tsx';
 import React from 'react';
-import { ChevronRight, Settings2, Plus, FlaskConical, LoaderCircle } from 'lucide-react';
+import './workflow-back-glass.css';
+import { GlassButtonGroup, GlassButtonGroupItem } from '../../../shared/ui/liquid-glass/glass-button-group';
+import { useLocale } from '../../../shared/lib/locale.js';
+import { ChevronRight, ArrowLeft, Plus, FlaskConical, LoaderCircle } from 'lucide-react';
 import {
   SETTINGS_SECTIONS,
   SETTINGS_SUBTABS,
   isLlmProviderSection,
   settingsSectionMeta,
 } from '../model/settings-navigation.js';
-import { isSkillPage, skillGroups } from '../model/skill-inventory.js';
+import { isSkillPage } from '../model/skill-inventory.js';
 import { normalizeAgentSettings } from '../../../core/agent-settings.js';
 import {
   normalizeWorkflowSettings,
@@ -22,7 +26,6 @@ import {
   createGenericRecord,
   createLlmProfile,
   connectionBadgeMeta,
-  findSettingsRecord,
 } from '../model/settings-payload.js';
 import { createVisionProviderDraft, createCompactProviderDraft, createImageProviderDraft } from '../model/llm-settings.js';
 import {
@@ -42,11 +45,13 @@ import { ToolsConfigEditor } from './ToolsConfigEditor.jsx';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { SettingsRow, SettingsSearch, SettingsSheet, SettingsDeleteDialog } from './SettingsPrimitives.jsx';
 import { ProviderBrandMark } from '../../../shared/ui/ProviderIcon.jsx';
+import { SettingsGlassButton } from './SettingsGlass.jsx';
 import { Button } from '../../../shared/ui/settings-elements/ui/button.tsx';
 import { ItemGroup } from '../../../shared/ui/settings-elements/ui/item.tsx';
 import { SheetFooter } from '../../../shared/ui/settings-elements/ui/sheet.tsx';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '../../../shared/ui/settings-elements/ui/collapsible.tsx';
 import '../settings.css';
+import './settings-glass.css';
 
 const { useState, useEffect, useRef } = React;
 
@@ -58,6 +63,7 @@ function storedMemoryConnectionStatus(records, section, itemId) {
 }
 
 export function SettingsPage({
+  onBack,
   conversationId,
   activeSection,
   onSectionChange,
@@ -101,6 +107,7 @@ export function SettingsPage({
   openEditorRequest = null,
   onOpenEditorRequestConsumed,
 }) {
+  useUiLocale();
   const [editingSettings, setEditingSettings] = useState(null);
   const [settingsSearch, setSettingsSearch] = useState('');
   const [leaveConfirm, setLeaveConfirm] = useState(false);
@@ -118,8 +125,7 @@ export function SettingsPage({
   // 开关点按立即保存（与 Skills 一致），保存期间其它行开关暂不可点。
   const [llmToggleBusy, setLlmToggleBusy] = useState('');
   const [expandedSettingsSections, setExpandedSettingsSections] = useState(() => new Set([activeSection]));
-  const [skillsOpen, setSkillsOpen] = useState(() => activeSection === 'tools' && isSkillPage(selectionBySection.tools));
-  const skillsVisible = expandedSettingsSections.has('tools') && skillsOpen;
+  const skillsVisible = expandedSettingsSections.has('tools') && activeSection === 'tools' && isSkillPage(selectionBySection.tools);
   useEffect(() => { onSkillsExpandedChange?.(skillsVisible); }, [skillsVisible, onSkillsExpandedChange]);
   useEffect(() => () => onSkillsExpandedChange?.(false), [onSkillsExpandedChange]);
   const automationOpen = expandedSettingsSections.has('automation');
@@ -151,9 +157,7 @@ export function SettingsPage({
   const activeSubtab = subtabs.some((item) => item.id === selectionBySection[activeSection])
     ? selectionBySection[activeSection]
     : (subtabs[0]?.id || '');
-  useEffect(() => {
-    if (activeSection === 'tools' && isSkillPage(activeSubtab)) setSkillsOpen(true);
-  }, [activeSection, activeSubtab]);
+
   const showConfigList = activeSection !== 'tools';
   const displayItems = configItemsForSection(activeSection, llmDraft, records, activeSubtab, agentSettings, workflowSettings);
   const items = showConfigList ? displayItems : [];
@@ -163,7 +167,7 @@ export function SettingsPage({
     ? activeSubtab
     : (items.some((item) => item.id === selectedConfigId) ? selectedConfigId : (items[0]?.id || ''));
   const listTitle = activeSection === 'llm'
-    ? (activeSubtab === 'vision' ? 'Vision' : (activeSubtab === 'image' ? 'Image' : 'Chat'))
+    ? (activeSubtab === 'vision' ? 'Vision' : (activeSubtab === 'image' ? 'Image' : 'Text'))
     : sectionMeta.label;
   // Memory is the only single-backend section without list search.
   const hideSettingsSearch = activeSection === 'memory';
@@ -512,8 +516,8 @@ export function SettingsPage({
       section, id,
       kind: 'delete',
       title: label,
-      message: `"${label}" will be permanently removed. This cannot be undone.`,
-      confirmLabel: 'Delete',
+      message: uiFormat('"{name}" will be permanently removed. This cannot be undone.', { name: label }),
+      confirmLabel: uiText("Delete"),
       danger: true,
       onConfirm: () => performDelete(section, id),
     });
@@ -550,14 +554,15 @@ export function SettingsPage({
           refreshModels={mode !== 'detail'}
         />
       ) : (
-        <div className="settings-empty">Click Add to create a configuration.</div>
+        <div className="settings-empty">{uiText("Click Add to create a configuration.")}</div>
       );
     }
     if (section === 'tools') {
       return (
         <ToolsConfigEditor
-          key={id}
+          key={isSkillPage(id) ? 'skills' : id}
           selectedId={id}
+          onSkillScopeChange={next => selectSubtab('tools', next)}
           conversationId={conversationId}
           records={records}
           toolsSettingsState={toolsSettingsState}
@@ -606,33 +611,25 @@ export function SettingsPage({
 
   const workflowDetailOpen = showSideEditor && panelSection === 'workflow';
   const ordinaryEditorOpen = showSideEditor && !workflowDetailOpen;
+  const { t } = useLocale();
   const navCount = (section, tab) => isLlmProviderSection(section) ? configItemsForSection(section, llmDraft, records, tab, agentSettings).length : section === 'agent' || section === 'workflow' ? configItemsForSection(section, llmDraft, records, '', agentSettings, workflowSettings).length : null;
-  const addButton = canAddItem && <Button size="sm" onClick={addItem} disabled={Boolean(panelBusy)}><Plus size={16} />{isLlmProviderSection(activeSection) ? 'Add provider' : activeSection === 'agent' ? 'Create agent' : 'Create workflow'}</Button>;
+  const addButton = canAddItem && <SettingsGlassButton size="sm" onClick={addItem} disabled={Boolean(panelBusy)}><Plus size={16} />{t(isLlmProviderSection(activeSection) ? 'Add provider' : activeSection === 'agent' ? 'Create agent' : 'Create workflow')}</SettingsGlassButton>;
   return <div className="settings-page settings-modern settings-theme dark">
-    <aside className="settings-nav-modern"><div className="settings-nav-title"><Settings2 size={17} />Settings</div><nav aria-label="Settings navigation">
+    <aside className="settings-nav-modern"><div className="settings-nav-title"><GlassButtonGroup size="sm" aria-label={t('Back from settings')} className="settings-back-glass bg-neutral-900 text-white"><GlassButtonGroupItem reveal={t('Back')} className="settings-back-button" aria-label={t('Back from settings')} onClick={onBack}><ArrowLeft size={16} /></GlassButtonGroupItem></GlassButtonGroup>{t('Settings')}</div><nav aria-label={uiText("Settings navigation")}>
       {SETTINGS_SECTIONS.map(section => {
         const children = section.children || SETTINGS_SUBTABS[section.id] || [];
         const isGroup = Boolean(section.children);
         const isActive = section.id === activeSection || children.some(child => child.id === activeSection);
         return <Collapsible key={section.id} open={expandedSettingsSections.has(section.id)} onOpenChange={open => setExpandedSettingsSections(prev => { const next = new Set(prev); if (open) next.add(section.id); else next.delete(section.id); return next; })}>
-          <CollapsibleTrigger asChild><Button variant="ghost" className={`settings-nav-group ${isActive ? 'is-current' : ''}`}><span>{section.label}</span><ChevronRight size={14} /></Button></CollapsibleTrigger>
+          <CollapsibleTrigger asChild><Button variant="ghost" className={`settings-nav-group ${isActive ? 'is-current' : ''}`}><span>{t(section.label)}</span><ChevronRight size={14} /></Button></CollapsibleTrigger>
           <CollapsibleContent><div className="settings-nav-children">{children.map(child => {
             if (child.children) {
               const skillsSelected = activeSection === 'tools' && isSkillPage(activeSubtab);
-              const groups = skillGroups(findSettingsRecord(records.tools, 'skills'));
-              return <Collapsible key={child.id} open={skillsOpen} onOpenChange={setSkillsOpen}>
-                <CollapsibleTrigger asChild><Button variant="ghost" className={`settings-nav-item settings-skill-nav-parent ${skillsSelected ? 'is-current' : ''}`}><AppIcon name="wrench" size={16} /><span>Skills</span><ChevronRight size={14} className={skillsOpen ? 'settings-skill-nav-expanded' : undefined} /></Button></CollapsibleTrigger>
-                <CollapsibleContent><div className="settings-skill-nav-children">{child.children.map(sub => <Button
-                  key={sub.id} variant="ghost" className={`settings-nav-item ${activeSection === 'tools' && (activeSubtab === sub.id || (activeSubtab === 'tools-skills' && sub.scope === 'builtin')) ? 'is-selected' : ''}`}
-                  aria-current={activeSection === 'tools' && activeSubtab === sub.id ? 'page' : undefined}
-                  onClick={() => { if (!panelBusy) selectSubtab('tools', sub.id); }}>
-                  <span>{sub.label}</span><small>{toolsSettingsState.status === 'ready' ? (groups[sub.scope] || []).length : toolsSettingsState.status === 'error' ? '—' : <LoaderCircle size={12} className="settings-spin" role="status" aria-label={`Loading ${sub.label} count`} />}</small>
-                </Button>)}{toolsSettingsState.error && <Button variant="ghost" size="sm" onClick={onRefreshTools} title={toolsSettingsState.error}>Retry skill counts</Button>}</div></CollapsibleContent>
-              </Collapsible>;
+              return <Button key={child.id} variant="ghost" className={`settings-nav-item ${skillsSelected ? 'is-selected' : ''}`} aria-current={skillsSelected ? 'page' : undefined} onClick={() => { if (!panelBusy) selectSubtab('tools', isSkillPage(selectionBySection.tools) ? selectionBySection.tools : 'tools-skills-builtin'); }}><AppIcon name="wrench" size={16} /><span>{t('Skills')}</span></Button>;
             }
             const selected = isGroup ? activeSection === child.id : activeSection === section.id && activeSubtab === child.id;
             const count = navCount(isGroup ? child.id : section.id, child.id);
-            return <Button key={child.id} variant="ghost" className={`settings-nav-item ${selected ? 'is-selected' : ''}`} aria-current={selected ? 'page' : undefined} onClick={async () => { if (panelBusy) return; if (isGroup) { if (await cancelEditor() === false) return; setSettingsSearch(''); onSectionChange(child.id); } else selectSubtab(section.id, child.id); }}><AppIcon name={child.icon || SETTINGS_SUBTAB_ICONS[child.id] || 'configure'} size={16} /><span>{child.label}</span>{count !== null && <small>{child.id === 'agent' && agentSettingsLoading ? <LoaderCircle size={12} role="status" aria-label="Loading agent count" /> : count}</small>}</Button>;
+            return <Button key={child.id} variant="ghost" className={`settings-nav-item ${selected ? 'is-selected' : ''}`} aria-current={selected ? 'page' : undefined} onClick={async () => { if (panelBusy) return; if (isGroup) { if (await cancelEditor() === false) return; setSettingsSearch(''); onSectionChange(child.id); } else selectSubtab(section.id, child.id); }}><AppIcon name={child.icon || SETTINGS_SUBTAB_ICONS[child.id] || 'configure'} size={16} /><span>{t(section.id === 'llm' && child.id === 'chat' ? 'Text' : child.label)}</span>{count !== null && <small>{child.id === 'agent' && agentSettingsLoading ? <LoaderCircle size={12} role="status" aria-label={uiText("Loading agent count")} /> : count}</small>}</Button>;
           })}</div></CollapsibleContent>
         </Collapsible>;
       })}
@@ -643,14 +640,13 @@ export function SettingsPage({
               <div className="settings-editor-head">
                 <div className="settings-editor-title">
                   {panelSection === 'workflow' ? (
-                    <button
-                      type="button"
-                      className="settings-pane-close"
-                      onClick={cancelEditor}
-                      aria-label="Back"
-                    >
-                      <AppIcon name="back" size={18} />
-                    </button>
+                    <div className="workflow-back-control">
+                    <GlassButtonGroup size="sm" aria-label={t('Back')} className="settings-back-glass workflow-back-glass bg-neutral-900 text-white">
+                      <GlassButtonGroupItem reveal={t('Back')} className="settings-back-button" aria-label={t('Back')} onClick={cancelEditor}>
+                        <ArrowLeft size={16} />
+                      </GlassButtonGroupItem>
+                    </GlassButtonGroup>
+                    </div>
                   ) : null}
                   <div>
                     {panelSection === 'workflow' ? null : <span>{panelEyebrow}</span>}
@@ -664,8 +660,8 @@ export function SettingsPage({
                             event.stopPropagation();
                           }
                         }}
-                        placeholder="Workflow name"
-                        aria-label="Workflow name"
+                        placeholder={uiText("Workflow name")}
+                        aria-label={uiText("Workflow name")}
                       />
                     ) : (
                       <strong>{panelSelectedItem?.title || listTitle}</strong>
@@ -673,18 +669,18 @@ export function SettingsPage({
                   </div>
                 </div>
                 {panelSection === 'llm' ? (
-                  <SettingsTooltipIconButton label="Close" icon="close" iconSize={20} onClick={cancelEditor} />
+                  <SettingsTooltipIconButton label={uiText("Close")} icon="close" iconSize={20} onClick={cancelEditor} />
                 ) : panelSection === 'workflow' ? null : (
-                  <button type="button" className="settings-pane-close" onClick={cancelEditor} aria-label="Close">x</button>
+                  <button type="button" className="settings-pane-close" onClick={cancelEditor} aria-label={uiText("Close")}>x</button>
                 )}
               </div>
               {panelSelectedId ? editorBody(panelSection, panelSelectedId, panelMode) : (
-                <div className="settings-empty">Select a configuration.</div>
+                <div className="settings-empty">{uiText("Select a configuration.")}</div>
               )}
               {panelSelectedId && panelSection !== 'workflow' ? (
                 <div className="settings-detail-footer">
                   {panelSection === 'llm' ? (
-                    <SettingsTooltipIconButton label="Test" icon="test" iconSize={20} onClick={testSelectedProvider} />
+                    <SettingsTooltipIconButton label={uiText("Test")} icon="test" iconSize={20} onClick={testSelectedProvider} />
                   ) : panelIsConnectionSection ? (
                     <button
                       type="button"
@@ -693,37 +689,37 @@ export function SettingsPage({
                       onClick={() => onTestSettingsConnection?.(panelSection, panelSelectedId)}
                     >
                       <AppIcon name="test" />
-                      {panelConnectionTesting ? 'Testing...' : 'Test'}
+                      {panelConnectionTesting ? uiText("Testing...") : uiText("Test")}
                     </button>
                   ) : null}
                   {panelCanSave ? (
-                    <SettingsTooltipIconButton label="Save" icon="save" iconSize={20} onClick={saveAndClose} />
+                    <SettingsTooltipIconButton label={uiText("Save")} icon="save" iconSize={20} onClick={saveAndClose} />
                   ) : null}
                 </div>
               ) : null}
             </section>
       </div> : showConfigList ? <div className="settings-content-modern">
-        <div className="settings-page-heading"><h1>{activeSection === 'llm' ? `${listTitle} providers` : activeSection === 'agent' ? 'Agents' : activeSection === 'workflow' ? 'Agentic workflows' : listTitle}</h1></div>
+        <div className="settings-page-heading"><h1>{activeSection === 'llm' ? `${t(listTitle)} ${t('Providers')}` : t(activeSection === 'agent' ? 'Agents' : activeSection === 'workflow' ? 'Agentic workflows' : listTitle)}</h1></div>
         {(!hideSettingsSearch || addButton) && <div className="settings-provider-toolbar">
-          {!hideSettingsSearch && <SettingsSearch label={activeSection === 'llm' ? 'Search providers or models' : `Search ${listTitle.toLowerCase()}`} value={settingsSearch} onChange={setSettingsSearch} />}
+          {!hideSettingsSearch && <SettingsSearch label={activeSection === 'llm' ? t('Search providers or models') : `${t('Search')} ${t(listTitle)}`} value={settingsSearch} onChange={setSettingsSearch} />}
           {addButton && <div className="settings-toolbar-actions">{addButton}</div>}
         </div>}
-        <ItemGroup className="settings-list-modern"><MotionConfig reducedMotion="user"><AnimatePresence key={`${activeSection}:${activeSubtab}`} initial={false}>{filteredItems.map(item => <SettingsRow key={item.id} className={activeSection === 'agent' ? 'settings-agent-row' : ''} title={item.title} description={item.summary} badge={item.badge} readOnly={item.readonly} selected={editingSettings?.id === item.id} icon={isLlmProviderSection(activeSection) ? <ProviderBrandMark provider={item.provider} name={item.title} /> : activeSection === 'agent' ? <AgentListIcon item={item} /> : activeSection === 'workflow' ? <WorkflowListIcon item={item} /> : <ConnectionBrandIcon itemId={item.id} title={item.title} />} onOpen={async () => { if (panelBusy) return; if (await selectListItem(item.id) === false) return; openEditor(activeSection, item.id, item.readonly ? 'detail' : 'edit'); }} enabled={item.enabled} onToggle={item.canToggle ? enabled => (activeSection === 'agent' ? onTogglePresetAgent : activeSection === 'workflow' ? onTogglePresetWorkflow : toggleLlmProvider)?.(item.id, enabled) : undefined} busy={Boolean(panelBusy) || Boolean(llmToggleBusy)} onDelete={(item.canDelete || item.custom) && !isUnsavedListItem(activeSection, item.id) ? () => requestDelete(activeSection, item.id) : undefined} status={activeSection === 'memory' ? connectionBadgeMeta(settingsConnectionStatus?.[activeSection]?.[item.id] || storedMemoryConnectionStatus(records, activeSection, item.id)) : undefined} />)}</AnimatePresence></MotionConfig>{!filteredItems.length && <div className="settings-empty">{searchQuery ? 'No matching configuration.' : 'No configuration yet.'}</div>}</ItemGroup>
+        <ItemGroup className="settings-list-modern"><MotionConfig reducedMotion="user"><AnimatePresence key={`${activeSection}:${activeSubtab}`} initial={false}>{filteredItems.map(item => <SettingsRow key={item.id} className={activeSection === 'agent' ? 'settings-agent-row' : ''} title={item.title} description={activeSection === 'memory' && item.summary === 'URL not configured' ? t('URL not configured') : item.summary} badge={item.badge} readOnly={item.readonly} selected={editingSettings?.id === item.id} icon={isLlmProviderSection(activeSection) ? <ProviderBrandMark provider={item.provider} name={item.title} /> : activeSection === 'agent' ? <AgentListIcon item={item} /> : activeSection === 'workflow' ? <WorkflowListIcon item={item} /> : <ConnectionBrandIcon itemId={item.id} title={item.title} />} onOpen={async () => { if (panelBusy) return; if (await selectListItem(item.id) === false) return; openEditor(activeSection, item.id, item.readonly ? 'detail' : 'edit'); }} enabled={item.enabled} onToggle={item.canToggle ? enabled => (activeSection === 'agent' ? onTogglePresetAgent : activeSection === 'workflow' ? onTogglePresetWorkflow : toggleLlmProvider)?.(item.id, enabled) : undefined} busy={Boolean(panelBusy) || Boolean(llmToggleBusy)} onDelete={(item.canDelete || item.custom) && !isUnsavedListItem(activeSection, item.id) ? () => requestDelete(activeSection, item.id) : undefined} status={activeSection === 'memory' ? connectionBadgeMeta(settingsConnectionStatus?.[activeSection]?.[item.id] || storedMemoryConnectionStatus(records, activeSection, item.id)) : undefined} />)}</AnimatePresence></MotionConfig>{!filteredItems.length && <div className="settings-empty">{t(searchQuery ? 'No matching configuration.' : 'No configuration yet.')}</div>}</ItemGroup>
       </div> : editorBody(activeSection, selectedId, 'edit')}
     </main>
     <div data-settings-portal="" />
     <SettingsSheet open={ordinaryEditorOpen} title={panelSelectedItem?.title || listTitle} onClose={() => { if (!panelBusy) cancelEditor(); }}>
-      {ordinaryEditorOpen && <><div className="settings-editor-scroll">{editorBody(panelSection, panelSelectedId, panelMode)}{panelConnectionStatus?.state === 'error' && <ErrorState variant="inline" detail={panelConnectionStatus.message} />}{panelError && <ErrorState variant="inline" detail={panelError} />}</div><SheetFooter><div>{(panelUsesLlmTest || panelIsConnectionSection) && <Button size="sm" variant="outline" onClick={testSelectedProvider} disabled={Boolean(panelBusy) || panelConnectionTesting}>{panelBusy === 'test' || panelConnectionTesting ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}Test connection</Button>}</div><div><Button size="sm" variant="ghost" disabled={Boolean(panelBusy)} onClick={cancelEditor}>{panelCanSave ? 'Cancel' : 'Close'}</Button>{panelCanSave && <Button size="sm" onClick={saveAndClose} disabled={Boolean(panelBusy)}>{panelBusy === 'save' ? 'Saving…' : 'Save'}</Button>}</div></SheetFooter></>}
+      {ordinaryEditorOpen && <><div className="settings-editor-scroll">{editorBody(panelSection, panelSelectedId, panelMode)}{panelConnectionStatus?.state === 'error' && <ErrorState variant="inline" detail={t(panelConnectionStatus.message)} />}{panelError && <ErrorState variant="inline" detail={t(panelError)} />}</div><SheetFooter><div>{(panelUsesLlmTest || panelIsConnectionSection) && <Button size="sm" variant="outline" onClick={testSelectedProvider} disabled={Boolean(panelBusy) || panelConnectionTesting}>{panelBusy === 'test' || panelConnectionTesting ? <LoaderCircle size={15} className="settings-spin" /> : <FlaskConical size={15} />}{t('Test connection')}</Button>}</div><div><Button size="sm" variant="ghost" disabled={Boolean(panelBusy)} onClick={cancelEditor}>{t(panelCanSave ? 'Cancel' : 'Close')}</Button>{panelCanSave && <Button size="sm" onClick={saveAndClose} disabled={Boolean(panelBusy)}>{t(panelBusy === 'save' ? 'Saving…' : 'Save')}</Button>}</div></SheetFooter></>}
     </SettingsSheet>
     <AlertDialog open={leaveConfirm} onOpenChange={open => { if (!open) resolveLeave(false); }}>
       <AlertDialogContent className="settings-delete-dialog workflow-leave-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Leave workflow editor?</AlertDialogTitle>
-          <AlertDialogDescription>Unsaved changes will be lost.</AlertDialogDescription>
+          <AlertDialogTitle>{t('Leave workflow editor?')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('Unsaved changes will be lost.')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => resolveLeave(false)}>Keep editing</AlertDialogCancel>
-          <AlertDialogAction className="workflow-discard-action" variant="destructive" onClick={() => resolveLeave(true)}>Discard changes</AlertDialogAction>
+          <AlertDialogCancel onClick={() => resolveLeave(false)}>{t('Keep editing')}</AlertDialogCancel>
+          <AlertDialogAction className="workflow-discard-action" variant="destructive" onClick={() => resolveLeave(true)}>{t('Discard changes')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

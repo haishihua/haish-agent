@@ -1,7 +1,8 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { ChevronRight, Plug } from 'lucide-react';
 import { Button } from '../../../shared/ui/settings-elements/ui/button.tsx';
-import { Switch } from '../../../shared/ui/settings-elements/ui/switch.tsx';
+import { SettingsGlassSwitch as Switch } from './SettingsGlass.jsx';
 import { MCP_SERVER_STATUS_LABELS } from '../model/mcp-server-panel.js';
 
 // MCP 服务器列表（assistant-ui 的 Server panel 形态）。
@@ -18,19 +19,20 @@ export function McpServerPanel({
   loadingName = '',
   busy = false,
 }) {
+  useUiLocale();
   const connected = servers.filter((server) => server.status === 'connected').length;
   return (
     <div className="mcp-server-panel" data-slot="mcp-server-panel">
       <div className="mcp-server-panel-head">
         <span className="mcp-server-panel-count">
-          {servers.length ? `${connected} of ${servers.length} connected` : 'No servers configured'}
+          {servers.length ? uiFormat('{connected} of {count} connected', { connected, count: servers.length }) : uiText("No servers configured")}
         </span>
       </div>
       <ul className="mcp-server-panel-list">
         {servers.map((server) => {
           const open = expandedId === server.name;
           const toolLabel = server.tools.length
-            ? `${server.tools.length} ${server.tools.length === 1 ? 'tool' : 'tools'}`
+            ? uiFormat(server.tools.length === 1 ? '{count} tool' : '{count} tools', { count: server.tools.length })
             : '';
           return (
             <li key={server.name} className={`mcp-server-panel-item${open ? ' is-open' : ''}`}>
@@ -48,7 +50,7 @@ export function McpServerPanel({
                 </button>
                 <Switch
                   className="mcp-server-switch"
-                  aria-label={`${server.enabled ? 'Disable' : 'Enable'} MCP server ${server.name}`}
+                  aria-label={`${uiText(server.enabled ? 'Disable' : 'Enable')} MCP ${uiText('Server')} ${server.name}`}
                   checked={server.enabled}
                   onCheckedChange={(next) => onToggleServer?.(server.name, next)}
                   disabled={Boolean(busy)}
@@ -61,7 +63,7 @@ export function McpServerPanel({
                     <span className="mcp-server-detail-sep" aria-hidden="true">·</span>
                     <span className={`mcp-server-status is-${server.status}`}>
                       <span className="mcp-status-dot" aria-hidden="true" />
-                      {MCP_SERVER_STATUS_LABELS[server.status] || server.status}
+                      {uiText(MCP_SERVER_STATUS_LABELS[server.status] || server.status)}
                     </span>
                   </div>
                   {server.error ? <p className="mcp-server-detail-error">{server.error}</p> : null}
@@ -74,9 +76,9 @@ export function McpServerPanel({
                   ) : (
                     <div className="mcp-server-detail-empty">
                       <span>
-                        {!server.enabled
+                        {uiText(!server.enabled
                           ? 'Enable this server to discover its tools.'
-                          : server.loaded ? 'This server exposes no tools.' : 'Tools are not loaded yet.'}
+                          : server.loaded ? 'This server exposes no tools.' : 'Tools are not loaded yet.')}
                       </span>
                       {server.enabled && !server.loaded && onLoadTools ? (
                         <Button
@@ -85,7 +87,7 @@ export function McpServerPanel({
                           disabled={Boolean(busy) || Boolean(loadingName)}
                           onClick={() => onLoadTools(server.name)}
                         >
-                          {loadingName === server.name ? 'Loading…' : 'Load tools'}
+                          {uiText(loadingName === server.name ? 'Loading…' : 'Load tools')}
                         </Button>
                       ) : null}
                     </div>

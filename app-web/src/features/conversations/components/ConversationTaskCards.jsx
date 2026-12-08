@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { ConversationMarqueeTitle } from './ConversationMarqueeTitle.jsx';
 import { AnimateDialog } from '../../../shared/ui/AnimateDialog.jsx';
@@ -19,6 +20,7 @@ export function TaskRecordCompact({
   liveWaitState = '',
   actions = null,
 }) {
+  useUiLocale();
   const stage = task.stage || 'assigned';
   // 「在等人」由实时快照给出（ConversationNode 只喂给快照命中的那张卡）：任务拷贝里的
   // workflowRun.status 要等下一次轮询才追上来，图标会晚几秒才变黄。
@@ -39,7 +41,7 @@ export function TaskRecordCompact({
         {showStatusIcon ? <TaskStatusIcon statusClass={pill.className} /> : null}
         <div className="conversation-task-copy">
           <div className="conversation-task-title">
-            <ConversationMarqueeTitle name={task.title || 'Untitled task'} />
+            <ConversationMarqueeTitle name={task.title || uiText("Untitled task")} />
           </div>
         </div>
         {terminalNotice ? (
@@ -50,11 +52,11 @@ export function TaskRecordCompact({
           ? <TaskStatusIcon statusClass={pill.className} />
           : null}
         {!actions && canRetry && (
-          <PortalTooltip text="Run again" position="above">
+          <PortalTooltip text={uiText("Run again")} position="above">
             <button
               type="button"
               className="conversation-report-btn"
-              aria-label="Run task again"
+              aria-label={uiText("Run task again")}
               onClick={(event) => { event.stopPropagation(); onRetry?.(task); }}
             >
               <AppIcon name="retry" size={15} />
@@ -67,6 +69,7 @@ export function TaskRecordCompact({
 }
 
 export function ConversationDialog({ dialog, onCancel }) {
+  useUiLocale();
   const [value, setValue] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -132,7 +135,7 @@ export function ConversationDialog({ dialog, onCancel }) {
           <input
             ref={inputRef}
             className="haish-dialog-input"
-            aria-label="Name"
+            aria-label={uiText("Name")}
             disabled={busy}
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -141,11 +144,11 @@ export function ConversationDialog({ dialog, onCancel }) {
             }}
           />
         ) : null}
-        {error ? <ErrorState variant="inline" detail={error} /> : null}
+        {error ? <ErrorState variant="inline" detail={uiText(error)} /> : null}
         <div className="haish-dialog-actions">
-          <button ref={cancelRef} type="button" disabled={busy} onClick={onCancel}>Cancel</button>
+          <button ref={cancelRef} type="button" disabled={busy} onClick={onCancel}>{uiText("Cancel")}</button>
           <button type="submit" className="primary" disabled={confirmDisabled}>
-            {busy ? 'Working…' : current.confirmLabel}
+            {busy ? uiText("Working…") : current.confirmLabel}
           </button>
         </div>
       </form>

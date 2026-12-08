@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import {
   workflowOutputFields,
@@ -15,6 +16,7 @@ import { SettingsMenuSelect } from './SettingsPrimitives.jsx';
 const { useRef } = React;
 
 function WorkflowVariablePicker({ variables, onInsert, disabled = false, hint = '' }) {
+  useUiLocale();
   if (disabled || !variables?.length) return null;
   const options = variables.map((item) => ({
     id: item.path,
@@ -23,10 +25,10 @@ function WorkflowVariablePicker({ variables, onInsert, disabled = false, hint = 
   const tip = String(hint || '').trim();
   const labelNode = tip ? (
     <PortalTooltip text={tip} position="above" multiline>
-      <span className="settings-field-label has-hint" tabIndex={0}>use data from</span>
+      <span className="settings-field-label has-hint" tabIndex={0}>{uiText("use data from")}</span>
     </PortalTooltip>
   ) : (
-    <span>use data from</span>
+    <span>{uiText("use data from")}</span>
   );
   return (
     <div className="settings-field workflow-variable-panel">
@@ -36,7 +38,7 @@ function WorkflowVariablePicker({ variables, onInsert, disabled = false, hint = 
         value=""
         options={options}
         disabled={disabled}
-        placeholder="insert data..."
+        placeholder={uiText("insert data...")}
         onChange={(path) => {
           if (path) onInsert(path);
         }}
@@ -46,6 +48,7 @@ function WorkflowVariablePicker({ variables, onInsert, disabled = false, hint = 
 }
 
 export function WorkflowVariableSelect({ variables, value, onChange, disabled = false }) {
+  useUiLocale();
   const selectedPath = workflowTemplateVariablePath(value);
   const hasSelected = selectedPath && variables.some((item) => item.path === selectedPath);
   const options = [
@@ -61,7 +64,7 @@ export function WorkflowVariableSelect({ variables, value, onChange, disabled = 
       value={selectedPath || ''}
       options={options}
       disabled={disabled}
-      placeholder="select data..."
+      placeholder={uiText("select data...")}
       onChange={(path) => {
         if (path) onChange(`{{${path}}}`);
       }}
@@ -86,6 +89,7 @@ export function WorkflowTemplateTextarea({
   unframed = false,
   compact = false,
 }) {
+  useUiLocale();
   const fieldId = React.useId();
   const text = String(sanitizeWorkflowTemplateValue(value ?? ''));
   const textareaRef = useRef(null);
@@ -185,13 +189,14 @@ export function WorkflowParameterEditor({
   disabled = false,
   children = null,
 }) {
+  useUiLocale();
   const [expanded, setExpanded] = React.useState(true);
   const rows = workflowParameterEntries(parameters);
   const updateRow = (id, patch) => {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   };
   return (
-    <WorkflowDetailSection title="Inputs" icon="layers" className="workflow-parameter-panel workflow-agent-inputs"
+    <WorkflowDetailSection title={uiText("Inputs")} icon="layers" className="workflow-parameter-panel workflow-agent-inputs"
       collapsible expanded={expanded} onExpandedChange={setExpanded}
       action={!disabled ? (
           <button
@@ -209,7 +214,7 @@ export function WorkflowParameterEditor({
               ]);
             }}
           >
-            <AppIcon name="plus" size={14} />Add Input
+            <AppIcon name="plus" size={14} />{uiText("Add Input")}
           </button>
         ) : null}>
       {rows.length ? (
@@ -222,7 +227,7 @@ export function WorkflowParameterEditor({
                 className="workflow-parameter-name"
                 value={row.name}
                 disabled={disabled}
-                aria-label="Parameter name"
+                aria-label={uiText("Parameter name")}
                 placeholder="arg1"
                 onChange={(event) => updateRow(row.id, {
                   name: sanitizeParameterName(event.target.value),
@@ -242,7 +247,7 @@ export function WorkflowParameterEditor({
                 <button
                   type="button"
                   className="workflow-parameter-delete"
-                  aria-label={`Delete parameter ${row.name || ''}`.trim()}
+                  aria-label={uiFormat('Delete parameter {name}', { name: row.name || '' }).trim()}
                   onClick={() => onChange(rows.filter((item) => item.id !== row.id))}
                 >
                   <AppIcon name="delete" size={14} />
@@ -258,15 +263,17 @@ export function WorkflowParameterEditor({
 }
 
 export function WorkflowSchemaList({ title, fields }) {
-  return <WorkflowDetailFields title={title || 'Inputs'} fields={fields} />;
+  useUiLocale();
+  return <WorkflowDetailFields title={title || uiText("Inputs")} fields={fields} />;
 }
 
 export function WorkflowOutputContract({ node }) {
+  useUiLocale();
   const fields = workflowOutputFields(node).map((field) => ({
     ...field,
     path: `nodes.${node.id}.${field.id}`,
   }));
   if (!fields.length) return null;
 
-  return <WorkflowDetailFields key={node.id} title="Outputs" icon="git-branch" fields={fields} className="workflow-agent-outputs" />;
+  return <WorkflowDetailFields key={node.id} title={uiText("Outputs")} icon="git-branch" fields={fields} className="workflow-agent-outputs" />;
 }

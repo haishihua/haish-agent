@@ -1,4 +1,5 @@
 import React from 'react';
+import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import { autoUpdate, FloatingPortal, offset, shift, useFloating } from '@floating-ui/react';
 import { Image as ImageIcon } from 'lucide-react';
 import {
@@ -47,6 +48,7 @@ function PreviewThumbnail({ src }) {
 // Thin assistant-ui style overview, extended with the approved local lens prototype.
 // The lens is transient, not a second scrollbar. No visible instruction/caption.
 export function ConversationMap({ scrollRef, entries: sourceEntries = EMPTY_ENTRIES, onNavigate, onReveal }) {
+  useLocale();
   const [entries, setEntries] = React.useState([]);
   const [activeId, setActiveId] = React.useState('');
   const [visibleIds, setVisibleIds] = React.useState([]);
@@ -364,7 +366,7 @@ export function ConversationMap({ scrollRef, entries: sourceEntries = EMPTY_ENTR
   const visibleSet = new Set(visibleIds);
   const hoveredTick = entries.find((entry) => entry.id === hoveredId);
   return (
-    <nav className="conversation-map" data-turn-count={entries.length} aria-label="Conversation turns" onKeyDown={handleKeyDown} onWheel={cancelJump} onMouseLeave={scheduleHide}>
+    <nav className="conversation-map" data-turn-count={entries.length} aria-label={uiText('Conversation turns')} onKeyDown={handleKeyDown} onWheel={cancelJump} onMouseLeave={scheduleHide}>
       <div ref={railRef} className={`conversation-map-rail${dragging ? ' is-dragging' : ''}`}
         onMouseEnter={() => { cancelHide(); frozenRef.current = false; }}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove}
@@ -394,7 +396,7 @@ export function ConversationMap({ scrollRef, entries: sourceEntries = EMPTY_ENTR
       </div>
       {hoveredTick && !dragging && (
         <FloatingPortal>
-          {localLens && <div ref={lensRef} className="conversation-map-lens" role="group" aria-label="Nearby conversation turns"
+          {localLens && <div ref={lensRef} className="conversation-map-lens" role="group" aria-label={uiText('Nearby conversation turns')}
             style={{ left: localLens.left, top: localLens.top }} onMouseEnter={keepPreview} onMouseLeave={scheduleHide}>
             {localEntries.map((tick) => <button key={tick.id} type="button" data-id={tick.id}
               ref={(node) => {

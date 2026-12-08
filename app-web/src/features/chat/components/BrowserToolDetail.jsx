@@ -1,8 +1,10 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ComputerUse } from '../../../shared/ui/agent-elements/ComputerUse.jsx';
 
 export function BrowserToolDetail({ screenshot, url, code, stdout, stderr, error, taskId, running, failed: toolFailed, cancelled }) {
+  useRemainingUiLocale();
   const [image, setImage] = React.useState(null);
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => {
@@ -17,25 +19,25 @@ export function BrowserToolDetail({ screenshot, url, code, stdout, stderr, error
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [screenshot, taskId]);
-  const failureMessage = toolFailed ? error || 'Browser action failed.' : '';
+  const failureMessage = toolFailed ? error || remainingUiText('Browser action failed.') : '';
   const visibleStderr = typeof stderr === 'string' && stderr.trim() ? stderr : '';
-  const emptyMessage = cancelled ? 'Browser action cancelled.' : running ? 'Running browser action…'
-    : !code && !screenshot ? 'No output returned.' : '';
+  const emptyMessage = cancelled ? remainingUiText('Browser action cancelled.') : running ? remainingUiText('Running browser action…')
+    : !code && !screenshot ? remainingUiText('No output returned.') : '';
   return <ComputerUse url={url}>
-    {screenshot && (failed ? <p className="aui-browser-message" role="status">Screenshot unavailable. Tool output is available below.</p>
-      : image?.screenshot === screenshot && image.taskId === taskId ? <img src={image.dataUrl} alt="Browser capture from this tool call" loading="lazy" onError={() => setFailed(true)} />
-        : <p className="aui-browser-message" role="status">Loading screenshot…</p>)}
+    {screenshot && (failed ? <p className="aui-browser-message" role="status">{remainingUiText("Screenshot unavailable. Tool output is available below.")}</p>
+      : image?.screenshot === screenshot && image.taskId === taskId ? <img src={image.dataUrl} alt={remainingUiText('Browser capture from this tool call')} loading="lazy" onError={() => setFailed(true)} />
+        : <p className="aui-browser-message" role="status">{remainingUiText("Loading screenshot…")}</p>)}
     <div className="aui-browser-details">
-      {code && <details className="aui-browser-section" aria-label="Browser code">
-        <summary className="aui-browser-section-label"><ChevronRight size={12} className="aui-tool-chevron" aria-hidden="true" />Code</summary>
+      {code && <details className="aui-browser-section" aria-label={remainingUiText("Browser code")}>
+        <summary className="aui-browser-section-label"><ChevronRight size={12} className="aui-tool-chevron" aria-hidden="true" />{remainingUiText("Code")}</summary>
         <pre className="aui-browser-code" tabIndex={0}>{code}</pre>
       </details>}
-      {stdout && <details className="aui-browser-section" aria-label="Browser output">
-        <summary className="aui-browser-section-label"><ChevronRight size={12} className="aui-tool-chevron" aria-hidden="true" />Output</summary>
+      {stdout && <details className="aui-browser-section" aria-label={remainingUiText("Browser output")}>
+        <summary className="aui-browser-section-label"><ChevronRight size={12} className="aui-tool-chevron" aria-hidden="true" />{remainingUiText("Output")}</summary>
         <pre className="aui-browser-output" tabIndex={0}>{stdout}</pre>
       </details>}
-      {visibleStderr && <section className="aui-browser-section is-stderr" aria-label="Browser standard error">
-        <div className="aui-browser-section-label">Standard error</div>
+      {visibleStderr && <section className="aui-browser-section is-stderr" aria-label={remainingUiText("Browser standard error")}>
+        <div className="aui-browser-section-label">{remainingUiText("Standard error")}</div>
         <pre className="aui-browser-output" tabIndex={0}>{visibleStderr}</pre>
       </section>}
       {failureMessage && <p className="aui-browser-result is-error" role="status">{failureMessage}</p>}

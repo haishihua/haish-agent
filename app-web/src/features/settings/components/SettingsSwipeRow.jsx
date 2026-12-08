@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -8,6 +9,7 @@ const OPEN_EVENT = 'haish:settings-swipe-open';
 
 // A swipe reveals an action; it never commits a destructive operation.
 export function SettingsSwipeRow({ children, onDelete, label, busy }) {
+  useUiLocale();
   const reducedMotion = useReducedMotion();
   const root = useRef(null);
   const gesture = useRef(null);
@@ -44,7 +46,7 @@ export function SettingsSwipeRow({ children, onDelete, label, busy }) {
       event.preventDefault(); announce(); setOffset(-REVEAL);
     }
   }}>
-    <Button className="settings-swipe-action" variant="destructive" tabIndex={offset < 0 ? 0 : -1} aria-hidden={offset === 0} style={{ visibility: offset < 0 ? 'visible' : 'hidden' }} aria-label={label} disabled={busy} onClick={remove}><Trash2 size={18} /><span>{label.startsWith('Uninstall') ? 'Uninstall' : 'Delete'}</span></Button>
+    <Button className="settings-swipe-action" variant="destructive" tabIndex={offset < 0 ? 0 : -1} aria-hidden={offset === 0} style={{ visibility: offset < 0 ? 'visible' : 'hidden' }} aria-label={label} disabled={busy} onClick={remove}><Trash2 size={18} /><span>{label.startsWith('Uninstall') ? uiText("Uninstall") : uiText("Delete")}</span></Button>
     <div className={`settings-swipe-content ${dragging ? 'is-dragging' : ''}`} style={{ transform: `translateX(${offset}px)` }}
       onPointerDown={event => {
         suppressClick.current = false;

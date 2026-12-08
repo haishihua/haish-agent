@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 // 所以先把 window 搭好再动态导入。
 globalThis.window = globalThis.window || {
   haish: {},
+  addEventListener: () => {},
   localStorage: { getItem: () => null, setItem: () => {} },
 };
 

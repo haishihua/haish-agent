@@ -73,6 +73,7 @@ export function createQuestExecutor({
       }
       pendingTask = state?.tasksById?.[sourceId] || pendingTask;
     }
+    await ctx.checkExecutionEnvironment?.(runConversationId);
     const providers = ctx.providerOptions || [];
     const defaultEffort = (provider) => providers.find((item) => item.id === provider)?.defaultReasoningEffort;
     if (streamRequest?.runConfig) {
@@ -101,7 +102,7 @@ export function createQuestExecutor({
       ? { ...candidate.nodeRuntimeConfigs, [streamRequest.rerunNodeId]: streamRequest.runConfig.nodeRuntimeConfig } : candidate.nodeRuntimeConfigs;
     const configError = executionConfigError({ executionMode: candidate.executionMode, provider: candidate.requestedProvider,
       modelId: candidate.requestedModelId, workflow: candidate.workflowSnapshot, nodeRuntimeConfigs: configs, providerOptions: ctx.providerOptions || [] });
-    if (configError) throw new Error(`${configError} Your changes have not been sent.`);
+    if ((fullAttempt || rerunningNode) && configError) throw new Error(`${configError} Your changes have not been sent.`);
     const editedText = streamRequest?.attempt === 'edit' ? streamRequest.message : null;
     const sourceTaskId = pendingTask.taskId || pendingTask.id || null;
     const runId = (rerunningNode || fullAttempt) ? generateHexId() : (sourceTaskId || generateHexId());

@@ -1,4 +1,5 @@
-import { Input } from '../../../shared/ui/settings-elements/ui/input.tsx';
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
+import { SettingsGlassInput as Input } from './SettingsGlass.jsx';
 import {
   normalizeQdrantDraft,
   QDRANT_DISTANCE_OPTIONS,
@@ -6,8 +7,9 @@ import {
 import { FieldRow, SecretKeyField, SettingsMenuSelect, SettingsToggleRow } from './SettingsPrimitives.jsx';
 
 export function MemoryConfigEditor({ selectedId, records, onRecordsChange, onDirty, readOnly = false }) {
+  useUiLocale();
   const current = (records.memory || []).find((item) => item.id === selectedId) || null;
-  if (!current) return <div className="settings-empty">Select a memory configuration.</div>;
+  if (!current) return <div className="settings-empty">{uiText("Select a memory configuration.")}</div>;
   const qdrant = normalizeQdrantDraft({ ...current.qdrant, endpoint: current.endpoint });
   const update = ({ enabled, ...patch }) => {
     onDirty?.('memory', selectedId);
@@ -29,30 +31,30 @@ export function MemoryConfigEditor({ selectedId, records, onRecordsChange, onDir
   return (
     <div className="settings-editor-form settings-tools-form">
       <SettingsToggleRow
-        label="Enable memory"
+        label={uiText("Enable memory")}
         checked={current.enabled !== false}
         onCheckedChange={(enabled) => update({ enabled })}
         disabled={readOnly}
       />
       <FieldRow label="URL">
-        <Input value={qdrant.url} onChange={(event) => update({ url: event.target.value })} disabled={readOnly} placeholder="Optional, e.g. http://localhost:6333" />
+        <Input value={qdrant.url} onChange={(event) => update({ url: event.target.value })} disabled={readOnly} placeholder={uiText("Optional, e.g. http://localhost:6333")} />
       </FieldRow>
-      <FieldRow label="API Key">
+      <FieldRow label={uiText("API Key")}>
         <SecretKeyField
           value={qdrant.api_key}
           onChange={(event) => update({ api_key: event.target.value })}
           disabled={readOnly}
           configured={Boolean(qdrant.api_key_configured)}
-          placeholder="API key"
+          placeholder={uiText("API key")}
         />
       </FieldRow>
-      <FieldRow label="Collection Name">
-        <Input value={qdrant.collection.name} onChange={(event) => update({ collection: { name: event.target.value } })} disabled={readOnly} placeholder="Leave blank to use workspace default" />
+      <FieldRow label={uiText("Collection Name")}>
+        <Input value={qdrant.collection.name} onChange={(event) => update({ collection: { name: event.target.value } })} disabled={readOnly} placeholder={uiText("Leave blank to use workspace default")} />
       </FieldRow>
-      <FieldRow label="Vector Size">
+      <FieldRow label={uiText("Vector Size")}>
         <Input type="number" min="1" value={qdrant.collection.vector_size} onChange={(event) => update({ collection: { vector_size: event.target.value } })} disabled={readOnly} />
       </FieldRow>
-      <FieldRow label="Distance">
+      <FieldRow label={uiText("Distance")}>
         <SettingsMenuSelect
           value={qdrant.collection.distance}
           options={QDRANT_DISTANCE_OPTIONS}

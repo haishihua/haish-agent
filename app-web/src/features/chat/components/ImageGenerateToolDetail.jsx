@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { chatImagePreviewUrl } from '../../../shared/api/chat-image.js';
 import {
@@ -24,6 +25,7 @@ const FX_WATCHDOG_MS = 4000;
 const REVEALED_SOURCES = new Set();
 
 export function ImageGenerateToolDetail({ view, conversationId, onPreviewImage }) {
+  useLocale();
   const effectRef = useRef(null);
   const [imageReady, setImageReady] = useState(false);
   const [imageSize, setImageSize] = useState(null);
@@ -44,7 +46,7 @@ export function ImageGenerateToolDetail({ view, conversationId, onPreviewImage }
   const failed = Boolean(view?.failed);
   const cancelled = Boolean(view?.cancelled);
   const running = Boolean(view?.isRunning) && !failed && !cancelled;
-  const alt = String(view?.task || '').trim() || 'Generated image';
+  const alt = String(view?.task || '').trim() || uiText('Generated image');
   const imagePath = String(view?.generatedImagePath || '');
   const previewUrl = chatImagePreviewUrl({ path: imagePath }, conversationId);
   const resultSize = imageSize?.src === previewUrl ? imageSize : null;
@@ -118,7 +120,7 @@ export function ImageGenerateToolDetail({ view, conversationId, onPreviewImage }
   return (
     <div className="aui-imagegen">
       {failed ? (
-        <p className="aui-imagegen-error">{view?.error || 'The image could not be generated.'}</p>
+        <p className="aui-imagegen-error">{view?.error || uiText('The image could not be generated.')}</p>
       ) : showEffect ? (
         <Suspense
           fallback={
@@ -150,7 +152,7 @@ export function ImageGenerateToolDetail({ view, conversationId, onPreviewImage }
             } : undefined}
             role={canPreview ? 'button' : undefined}
             tabIndex={canPreview ? 0 : undefined}
-            aria-label={canPreview ? (alt || 'Preview generated image') : undefined}
+            aria-label={canPreview ? (alt || uiText('Preview generated image')) : undefined}
             data-previewable={canPreview ? 'true' : undefined}
           >
             {running

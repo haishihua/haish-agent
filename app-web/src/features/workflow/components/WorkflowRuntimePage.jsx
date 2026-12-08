@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { isRuntimeDetailLive, runtimeDetailTarget } from '../model/runtime-detail-target.js';
 import './runtime/workflow-detail-pull.css';
 import { saveWorkflowLayout } from '../../../core/workflow-layout-store.js';
@@ -189,6 +190,7 @@ function NodeDetail({ node, task, run, status, attention = null, onClose, onResi
 }
 
 function WorkflowCanvas({ workflow, task, composer, annotationControllerRef, onRetry, agentOptions = EMPTY_OPTIONS, onOpenConfig = null, providerOptions = [], nodeRuntimeConfigs = {}, onNodeRuntimeConfigChange, configReadOnly = false, annotationDrafts = [], onSaveAnnotation, onAnnotationError }) {
+  useRemainingUiLocale();
   const controlEvents = workflowControlEvents(task?.eventLog);
   const [pendingInputs, setPendingInputs] = React.useState([]);
   const [pendingApprovals, setPendingApprovals] = React.useState([]);
@@ -481,8 +483,8 @@ function WorkflowCanvas({ workflow, task, composer, annotationControllerRef, onR
     return (
       <div className="workflow-run-empty">
         <AppIcon name="git-branch" size={28} />
-        <strong>Select a Workflow</strong>
-        <span>Pick a Workflow below to preview and run it.</span>
+        <strong>{remainingUiText("Select a Workflow")}</strong>
+        <span>{remainingUiText("Pick a Workflow below to preview and run it.")}</span>
         <div className="workflow-composer-dock">{composer}</div>
       </div>
     );
@@ -497,7 +499,7 @@ function WorkflowCanvas({ workflow, task, composer, annotationControllerRef, onR
   const titleBody = (
     <>
       <strong className={displayRunStatus === 'running' ? 'is-running' : ''}>{titleLabel}</strong>
-      <span className={`workflow-run-status is-${displayRunStatus || 'idle'}`}>{runStatusCopy}</span>
+      <span className={`workflow-run-status is-${displayRunStatus || 'idle'}`}>{remainingUiText(runStatusCopy)}</span>
     </>
   );
 
@@ -510,13 +512,13 @@ function WorkflowCanvas({ workflow, task, composer, annotationControllerRef, onR
         '--workflow-detail-accent': workflowNodeAccent(selectedNode.type),
       } : undefined}
     >
-      <main ref={canvasRef} className="workflow-run-canvas workflow-canvas" data-platform={window.haish?.platform} aria-label="Workflow execution graph">
+      <main ref={canvasRef} className="workflow-run-canvas workflow-canvas" data-platform={window.haish?.platform} aria-label={remainingUiText("Workflow execution graph")}>
         {onOpenConfig ? (
           <button
             type="button"
             className="workflow-run-title is-interactive"
             onClick={() => onOpenConfig(displayWorkflowId)}
-            title="Open workflow settings"
+            title={remainingUiText("Open workflow settings")}
             aria-label={`${titleLabel} · ${runStatusCopy} · Open workflow settings`}
           >
             {titleBody}

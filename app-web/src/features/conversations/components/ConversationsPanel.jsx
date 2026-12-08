@@ -1,4 +1,6 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
+import { useLocale } from '../../../shared/lib/locale.js';
 import { Bell, ListTodo, MessagesSquare } from 'lucide-react';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { ConversationDialog } from './ConversationTaskCards.jsx';
@@ -73,6 +75,8 @@ export function ConversationsPanel({
   conversationPreviewLimit = PREVIEW_PAGE_SIZE,
   onToast,
 }) {
+  useUiLocale();
+  const { t } = useLocale();
   const [panelRef, panelWidth] = usePanelWidth();
   const [dialog, setDialog] = React.useState(null);
   const [uncontrolledActivityOpen, setUncontrolledActivityOpen] = React.useState(false);
@@ -179,7 +183,7 @@ export function ConversationsPanel({
 
   function requestRenameTask(_project, _conversation, task, onRenamed) {
     setDialog({
-      kind: 'rename', title: 'Rename task', value: task.title || '', confirmLabel: 'Rename',
+      kind: 'rename', title: uiText("Rename task"), value: task.title || '', confirmLabel: uiText("Rename"),
       onConfirm: async (title) => {
         const taskId = task.taskId || task.task_id || task.id;
         const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(taskId)}`, {
@@ -194,9 +198,9 @@ export function ConversationsPanel({
   function requestRenameConversation(project, conversation) {
     setDialog({
       kind: 'rename',
-      title: 'Rename conversation',
+      title: uiText("Rename conversation"),
       value: conversation.name || 'Default Session',
-      confirmLabel: 'Rename',
+      confirmLabel: uiText("Rename"),
       onConfirm: (nextName) => onRenameConversation(project.id, conversation.id, nextName),
     });
   }
@@ -204,9 +208,9 @@ export function ConversationsPanel({
   function requestRenameProject(project) {
     setDialog({
       kind: 'rename',
-      title: 'Rename project',
+      title: uiText("Rename project"),
       value: project.name || '',
-      confirmLabel: 'Rename',
+      confirmLabel: uiText("Rename"),
       onConfirm: (nextName) => onRenameProject(project.id, nextName),
     });
   }
@@ -214,9 +218,9 @@ export function ConversationsPanel({
   function requestDeleteConversation(project, conversation) {
     setDialog({
       kind: 'delete',
-      title: 'Delete conversation',
-      message: `Delete "${conversation.name || 'this conversation'}" and all task records under it?`,
-      confirmLabel: 'Delete',
+      title: uiText("Delete conversation"),
+      message: uiFormat('Delete "{name}" and all task records under it?', { name: conversation.name || uiText('this conversation') }),
+      confirmLabel: uiText("Delete"),
       danger: true,
       onConfirm: () => onDeleteConversation(project.id, conversation.id),
     });
@@ -225,9 +229,9 @@ export function ConversationsPanel({
   function requestDeleteTask(project, conversation, task) {
     setDialog({
       kind: 'delete-task',
-      title: 'Delete task',
-      message: `Delete "${task?.title || 'this task'}"? Other tasks in this project will not be affected.`,
-      confirmLabel: 'Delete',
+      title: uiText("Delete task"),
+      message: uiFormat('Delete "{name}"? Other tasks in this project will not be affected.', { name: task?.title || uiText('this task') }),
+      confirmLabel: uiText("Delete"),
       danger: true,
       onConfirm: () => onDeleteTask(project.id, conversation.id, task),
     });
@@ -251,23 +255,22 @@ export function ConversationsPanel({
   function requestRemoveProject(project) {
     setDialog({
       kind: 'delete-project',
-      title: 'Remove project',
-      message: `Remove "${project.name || 'this project'}" and all conversations in it? The other mode and local files will not be affected.`,
-      confirmLabel: 'Remove',
+      title: uiText("Remove project"),
+      message: uiFormat('Remove "{name}" and all conversations in it? The other mode and local files will not be affected.', { name: project.name || uiText('this project') }),
+      confirmLabel: uiText("Remove"),
       danger: true,
       onConfirm: () => onRemoveProject(project.id),
     });
   }
 
-  const panelName = workflowTaskMode ? 'task' : 'conversation';
   const panelBodyId = React.useId();
   const panelToggle = (
-    <PortalTooltip text={collapsed ? 'Expand' : 'Collapse'} position="below">
+    <PortalTooltip text={t(collapsed ? 'Expand' : 'Collapse')} position="below">
       <button
         type="button"
         className="conversations-edge-toggle"
         onClick={onToggleCollapsed}
-        aria-label={collapsed ? `Expand ${panelName} panel` : `Collapse ${panelName} panel`}
+        aria-label={`${t(collapsed ? 'Expand' : 'Collapse')} ${t(workflowTaskMode ? 'Task' : 'Conversation')}`}
         aria-expanded={!collapsed}
         aria-controls={panelBodyId}
         data-collapsed={collapsed ? '1' : '0'}
@@ -298,26 +301,26 @@ export function ConversationsPanel({
           <div className="conversation-head-primary">
             <div className="title conversation-brand">
               <span className="conversation-brand-icon" aria-hidden="true">
-                {workflowTaskMode ? <ListTodo size={20} strokeWidth={1.75} /> : <MessagesSquare size={20} strokeWidth={1.75} />}
+                {workflowTaskMode ? <ListTodo size={24} strokeWidth={1.75} /> : <MessagesSquare size={24} strokeWidth={1.75} />}
               </span>
-              <span>{workflowTaskMode ? 'Task' : 'Conversation'}</span>
+              <span>{t(workflowTaskMode ? 'Task' : 'Conversation')}</span>
             </div>
           </div>
           <div className="conversation-head-actions">
-            <PortalTooltip text={activityOpen ? 'Close activity' : 'Activity'} position="below">
+            <PortalTooltip text={t(activityOpen ? 'Close activity' : 'Activity')} position="below">
               <button type="button" className={`conversation-head-action activity-toggle${activityOpen ? ' is-active' : ''}`}
-                onClick={toggleActivity} aria-label={activityOpen ? 'Close activity' : 'Open activity'}
+                onClick={toggleActivity} aria-label={t(activityOpen ? 'Close activity' : 'Open activity')}
                 aria-pressed={activityOpen}>
                 <Bell size={16} aria-hidden="true" />
-                {hasUnreadActivity ? <span className="activity-toggle-unread" aria-label="Unread activity" /> : null}
+                {hasUnreadActivity ? <span className="activity-toggle-unread" aria-label={t('Unread activity')} /> : null}
               </button>
             </PortalTooltip>
-            <PortalTooltip text="Add Project" position="below">
+            <PortalTooltip text={t('Add project')} position="below">
               <button
                 type="button"
                 className="conversation-head-action"
                 onClick={onAddProject}
-                aria-label="Add project"
+                aria-label={t('Add project')}
               >
                 <span className="ico ico-folder-plus-circle" aria-hidden="true" />
               </button>

@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import welcomeSlogan from '../../../../assets/ui/empty-state/welcome-slogan.png';
 import { ConversationSearch } from './ConversationSearch.jsx';
@@ -107,6 +108,7 @@ export function ChatPanel({
   earlierTaskRuntimesPending = false,
   earlierTaskRuntimeIds,
 }) {
+  useUiLocale();
   const [searchActive, setSearchActive] = React.useState(false);
   const [searchExpandedConversation, setSearchExpandedConversation] = React.useState(null);
   const searchExpanded = searchExpandedConversation === conversationId;
@@ -269,7 +271,7 @@ export function ChatPanel({
   // Attempts wait for the current configuration commit, never the source Task's selection.
   const retryMessage = React.useCallback(async (message) => {
     const current = composerRunConfigRef.current;
-    if (!current) throw new Error('Wait for the current provider/model configuration before retrying.');
+    if (!current) throw new Error(uiText('Wait for the current provider/model configuration before retrying.'));
     // Capture the originating handler before awaiting. The visible panel can
     // switch conversations while this operation remains owned by the old one.
     const onRetry = rowActionRef.current.onRetryTask;
@@ -278,7 +280,7 @@ export function ChatPanel({
   const editMessage = React.useCallback(async (text, message) => {
     const current = composerRunConfigRef.current;
     if (!current?.provider || !current.modelId) {
-      throw new Error('Select an available provider and model before resending. Your changes have not been sent.');
+      throw new Error(uiText('Select an available provider and model before resending. Your changes have not been sent.'));
     }
     // Claim the edit in its source runtime before waiting for configuration,
     // just like Retry, so Stop can cancel it and navigation cannot retarget it.
@@ -430,7 +432,7 @@ export function ChatPanel({
     try {
       await context.onLoadEarlierTasks(context.conversationId, taskIds);
     } catch {
-      error = 'Could not load earlier steps.';
+      error = uiText('Could not load earlier steps.');
     } finally {
       // A slow request from a previous conversation must not clear a newer one.
       if (earlierTasksLoadRef.current === request) {
@@ -495,7 +497,7 @@ export function ChatPanel({
   }, []);
 
   return (
-    <section className={`chat-workspace${!loading && messages.length === 0 ? ' is-empty' : ''}`} aria-label="Chat">
+    <section className={`chat-workspace${!loading && messages.length === 0 ? ' is-empty' : ''}`} aria-label={uiText("Chat")}>
       <div className="chat-message-region">
         <HistoryLoadIndicator key={`history:${conversationId || 'draft'}`} scrollRef={listRef}
           resetKey={conversationId} enabled={!loading && messages.length > 0}
@@ -519,19 +521,19 @@ export function ChatPanel({
           onWheel={markScrollIntent} onTouchMove={markScrollIntent} onKeyDown={markScrollIntent}>
           {showEarlierTasksError ? (
             <div className="chat-earlier-tasks" role="status">
-              {earlierTasksError} <button type="button" onClick={() => loadEarlierTasks(earlierTasksRequestedRef.current)}>Retry loading steps</button>
+              {earlierTasksError} <button type="button" onClick={() => loadEarlierTasks(earlierTasksRequestedRef.current)}>{uiText("Retry loading steps")}</button>
             </div>
           ) : null}
           {!loading && hasEarlierRows ? (
             <div className="chat-earlier-rows" role="status">
-              <span>Earlier messages load as you scroll up.</span>
-              <button type="button" onClick={growEarlierRows}>Load earlier messages</button>
+              <span>{uiText("Earlier messages load as you scroll up.")}</span>
+              <button type="button" onClick={growEarlierRows}>{uiText("Load earlier messages")}</button>
             </div>
           ) : null}
           {keptGroup ? <ChatRowGroup key={keptGroup.conversationId} group={keptGroup} hidden /> : null}
           {loading ? (
             <div className="chat-conversation-loading" role="status">
-              <LoadingState label="Loading conversation…" />
+              <LoadingState label={uiText("Loading conversation…")} />
             </div>
           ) : messages.length === 0 ? (
             <div className="chat-empty">
@@ -570,7 +572,7 @@ export function ChatPanel({
         prepareSubmit={prepareSubmit}
         pendingCommentCount={annotationDrafts.length}
         beforeInput={<>
-          {annotationDrafts.length > 0 && <div className="haish-annotation-drafts" aria-label="Comment drafts">
+          {annotationDrafts.length > 0 && <div className="haish-annotation-drafts" aria-label={uiText("Comment drafts")}>
             {annotationDrafts.map((item) => <QuoteBlock key={item.id} item={item} index={annotationNumbers.get(item.id)} preview
               onJump={jumpToAnnotation} onEdit={editAnnotation}
               onRemove={() => updateAnnotations((previous) => previous.filter((draft) => draft.id !== item.id))} />)}

@@ -34,7 +34,10 @@ for (const [section, subtab] of [['llm', 'vision'], ['tools', 'tools-mcp'], ['to
       enabled = false; activeTab = mode;
       handlers().handleToggleSettings();
       assert.equal(enabled, true);
-      assert.equal(activeTab, 'dashboard');
+      assert.equal(activeTab, mode);
+      handlers().handleToggleSettings();
+      assert.equal(enabled, false);
+      assert.equal(activeTab, mode);
       assert.equal(activeSection, section);
       assert.deepEqual(selection, before);
     }

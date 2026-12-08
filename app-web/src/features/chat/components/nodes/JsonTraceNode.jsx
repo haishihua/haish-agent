@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
 import { tabNavigationTarget } from '../../../../shared/lib/tab-navigation.js';
 
@@ -7,6 +8,7 @@ export function ChatJsonBlock({ text, compact = false }) {
 }
 
 export function ChatJsonPair({ requestJson, responseJson }) {
+  useRemainingUiLocale();
   const id = React.useId();
   const segments = [];
   if (requestJson) segments.push({ id: 'request', label: 'Request', text: requestJson });
@@ -17,7 +19,7 @@ export function ChatJsonPair({ requestJson, responseJson }) {
   return (
     <div className="chat-json-card">
       {segments.length > 1 ? (
-        <div className="chat-json-segments" role="tablist" aria-label="Tool data">
+        <div className="chat-json-segments" role="tablist" aria-label={remainingUiText("Tool data")}>
           {segments.map((seg) => (
             <button
               key={seg.id}

@@ -1,4 +1,6 @@
-import { Input } from '../../../shared/ui/settings-elements/ui/input.tsx';
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
+import { SettingsGlassInput as Input } from './SettingsGlass.jsx';
 import { Button } from '../../../shared/ui/settings-elements/ui/button.tsx';
 import React from 'react';
 import {
@@ -19,11 +21,14 @@ import {
 } from '../model/settings-payload.js';
 import { FieldRow, SecretKeyField, SettingsMenuSelect } from './SettingsPrimitives.jsx';
 import { ProviderBrandMark } from '../../../shared/ui/ProviderIcon.jsx';
-import { ModelSelectorRoot, ModelSelectorTrigger, ModelSelectorValue, ModelSelectorContent, ModelSelectorSearch, ModelSelectorList, ModelSelectorEffort } from '../../../shared/ui/settings-elements/assistant-ui/model-selector.tsx';
+import { GlassTabs } from '../../../shared/ui/liquid-glass/glass-tabs';
+import { SettingsGlassSelect } from './SettingsGlass.jsx';
 
 const { useState, useEffect, useCallback, useMemo, useRef } = React;
 
 export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = false, refreshModels = false, onToast }) {
+  useRemainingUiLocale();
+  useUiLocale();
   const config = getSelectedLlmConfig(draft, selectedId);
   const provider = getLlmProvider(config.provider);
   // Vision 是多条 provider 列表：每条都可独立编辑，启用状态由同一套开关控制。
@@ -101,14 +106,14 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
         body: JSON.stringify({ provider: config.provider }),
       }, { json: false });
       if (!response.ok) {
-        throw new Error(await parseResponseMessage(response, `OAuth start failed (${response.status})`));
+        throw new Error(await parseResponseMessage(response, uiFormat('OAuth start failed ({status})', { status: response.status })));
       }
       const payload = await response.json();
       if (!payload?.auth_url) {
         throw new Error('OAuth start response did not include auth_url.');
       }
       if (!payload.flow_id) {
-        throw new Error(`${provider.label} OAuth did not start an automatic callback session.`);
+        throw new Error(uiFormat('{name} OAuth did not start an automatic callback session.', { name: provider.label }));
       }
       setOauthFlowId(payload.flow_id);
       setOauthFlowStatus(payload.status || 'pending');
@@ -147,7 +152,7 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
           method: 'GET',
         }, { json: false });
         if (!response.ok) {
-          throw new Error(await parseResponseMessage(response, `OAuth status failed (${response.status})`));
+          throw new Error(await parseResponseMessage(response, uiFormat('OAuth status failed ({status})', { status: response.status })));
         }
         const payload = await response.json();
         if (cancelled) return;
@@ -156,7 +161,7 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
         setOauthFlowMessage(String(payload?.message || ''));
         if (status === 'success') {
           setOauthStartError('');
-          onToast?.('success', `Connected to ${provider.label}`);
+          onToast?.('success', uiFormat('Connected to {name}', { name: provider.label }));
           updateSelectedLlmConfig(onDraftChange, selectedId, {
             oauth_configured: true,
             oauth_auth_url: '',
@@ -203,7 +208,7 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
       }, { json: false })
         .then(async (response) => {
           if (response.ok) return response.json();
-          throw new Error(await parseResponseMessage(response, `Model catalog request failed (${response.status})`));
+          throw new Error(await parseResponseMessage(response, uiFormat('Model catalog request failed ({status})', { status: response.status })));
         })
         .then((catalog) => {
           if (cancelled || !catalog) return;
@@ -254,7 +259,7 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
 
   return (
     <div className="settings-editor-form settings-llm-form">
-      <FieldRow label="Provider">
+      <FieldRow label={uiText("Provider")}>
         <SettingsMenuSelect
           value={config.provider}
           options={(isImageProvider
@@ -262,21 +267,21 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
             : SETTINGS_LLM_PROVIDER_OPTIONS).map((item) => ({ id: item.id, label: item.label }))}
           onChange={changeProvider}
           disabled={disabled}
-          header="provider"
+          label={uiText('Provider')}
         />
       </FieldRow>
       {showProviderNameField && (
-        <FieldRow label="Provider Name">
+        <FieldRow label={uiText("Provider Name")}>
           <Input
             value={config.name || config.custom_provider || ''}
             onChange={(event) => update({ name: event.target.value, custom_provider: event.target.value })}
             disabled={readOnly}
-            placeholder="Custom provider name"
+            placeholder={uiText("Custom provider name")}
           />
         </FieldRow>
       )}
       {config.provider === 'custom' && !isImageProvider && selectedId !== 'embedding' && (
-        <FieldRow label="API Protocol">
+        <FieldRow label={uiText("API Protocol")}>
           <SettingsMenuSelect
             value={config.protocol || 'openai'}
             options={CUSTOM_LLM_PROTOCOL_OPTIONS}
@@ -289,7 +294,7 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
         </FieldRow>
       )}
       {showAuthModeField && (
-      <FieldRow label="Auth Mode">
+      <FieldRow label={uiText("Auth Mode")}>
         <SettingsMenuSelect
           value={config.auth_mode}
           options={providerAuthModes.map((mode) => ({ id: mode, label: formatAuthModeLabel(mode) }))}
@@ -310,18 +315,19 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
             });
           }}
           disabled={disabled}
+          label={uiText('Auth Mode')}
           header="auth mode"
         />
       </FieldRow>
       )}
       {showApiKeyField && (
-        <FieldRow label="API Key">
+        <FieldRow label={uiText("API Key")}>
           <SecretKeyField
             value={config.api_key || ''}
             onChange={(event) => update({ api_key: event.target.value })}
             disabled={disabled}
             configured={Boolean(config.api_key_configured)}
-            placeholder={config.provider === 'custom' ? 'API key' : `${provider.label} API key`}
+            placeholder={config.provider === 'custom' ? uiText("API key") : `${provider.label} ${uiText('API key')}`}
           />
         </FieldRow>
       )}
@@ -342,24 +348,24 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
                 ? <LoaderCircle size={15} className="settings-oauth-spinner" aria-hidden="true" />
                 : <ExternalLink size={15} aria-hidden="true" />}
               {oauthFlowPending
-                ? 'Waiting for sign-in...'
-                : (config.oauth_configured ? `Reconnect ${provider.label}` : `Connect ${provider.label}`)}
+                ? uiText("Waiting for sign-in...")
+                : (config.oauth_configured ? uiFormat('Reconnect {name}', { name: provider.label }) : uiFormat('Connect {name}', { name: provider.label }))}
             </Button>
             {!oauthStartError && oauthFlowPending ? (
               <div className="settings-oauth-message" role="status" aria-live="polite">
-                {oauthFlowMessage || 'Waiting for browser authorization.'}
+                {uiText(oauthFlowMessage || 'Waiting for browser authorization.')}
               </div>
             ) : null}
             {!oauthStartError && !oauthFlowPending ? (
               <div className="settings-oauth-message" role="status" aria-live="polite">
-                {config.oauth_configured ? `Connected to ${provider.label}` : `Not connected to ${provider.label}`}
+                {config.oauth_configured ? uiFormat('Connected to {name}', { name: provider.label }) : uiFormat('Not connected to {name}', { name: provider.label })}
               </div>
             ) : null}
           </div>
         </FieldRow>
       )}
       {showBaseUrlField && (
-      <FieldRow label="Base URL">
+      <FieldRow label={uiText("Base URL")}>
         <Input
           value={config.base_url || ''}
           onChange={(event) => update({ base_url: event.target.value })}
@@ -368,22 +374,22 @@ export function LlmConfigEditor({ selectedId, draft, onDraftChange, readOnly = f
         />
       </FieldRow>
       )}
-      <ModelSelectorRoot
-        models={uniqueModelChoices(modelChoices, config.model).map(model => ({ id: model.id, name: model.label, icon: <ProviderBrandMark provider={config.provider} name={config.name || provider.label} modelId={model.id} />, efforts: showEffort ? effortOptions.map(item => ({ id: item.id, name: item.id === 'medium' ? 'Med' : item.id === 'xhigh' ? 'XHigh' : `${item.id[0].toUpperCase()}${item.id.slice(1)}` })) : undefined }))}
-        value={config.model || ''} onValueChange={model => { if (!disabled) update({ model }); }} effort={normalizeReasoningEffort(config.reasoning_effort)} onEffortChange={reasoning_effort => { if (!disabled) update({ reasoning_effort, ...(isCompactProvider ? { thinking: 'auto' } : {}) }); }}>
-        <FieldRow label="Default model"><ModelSelectorTrigger disabled={disabled} className="w-full"><ModelSelectorValue showEffort={false} /></ModelSelectorTrigger></FieldRow>
-        <ModelSelectorContent searchable className="settings-model-options"><ModelSelectorSearch aria-label="Search models" /><ModelSelectorList /></ModelSelectorContent>
-        <FieldRow label="Model ID">
+      <FieldRow label={uiText('Default model')}>
+        <SettingsGlassSelect label={uiText('Default model')} placeholder={uiText('Select')} value={config.model || ''} disabled={disabled} searchable searchLabel={uiText('Search models')}
+          icon={<ProviderBrandMark provider={config.provider} name={config.name || provider.label} modelId={config.model} />}
+          options={uniqueModelChoices(modelChoices, config.model).map(model => ({ id: model.id, label: model.label }))}
+          onChange={model => { if (!disabled) update({ model }); }} />
+      </FieldRow>
+        <FieldRow label={uiText("Model ID")}>
           <Input
             value={config.model || ''}
             onChange={event => update({ model: event.target.value })}
             disabled={disabled}
-            placeholder={provider.defaultModel || 'Enter a model ID'}
+            placeholder={provider.defaultModel || uiText("Enter a model ID")}
           />
         </FieldRow>
-        {modelCatalogError && <ErrorState variant="inline" detail={modelCatalogError} />}
-        {showEffort && <ModelSelectorEffort label="Reasoning effort" className="settings-model-effort" />}
-      </ModelSelectorRoot>
+        {modelCatalogError && <ErrorState variant="inline" detail={uiText(modelCatalogError)} />}
+        {showEffort && <div className="settings-reasoning-glass"><span className="settings-field-label">{uiText('Reasoning effort')}</span><fieldset disabled={disabled} className="settings-reasoning-fieldset"><GlassTabs aria-label={uiText('Reasoning effort')} className="settings-glass-tabs" value={normalizeReasoningEffort(config.reasoning_effort)} options={effortOptions.map(item => ({ value: item.id, label: item.id === 'medium' ? remainingUiText('Med') : item.id === 'xhigh' ? remainingUiText('XHigh') : uiText(`${item.id[0].toUpperCase()}${item.id.slice(1)}`) }))} onValueChange={reasoning_effort => { if (!disabled) update({ reasoning_effort, ...(isCompactProvider ? { thinking: 'auto' } : {}) }); }} /></fieldset></div>}
     </div>
   );
 }

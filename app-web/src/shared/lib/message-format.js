@@ -1,3 +1,5 @@
+import { uiFormat } from './locale.js';
+
 function formatContextTokens(value) {
   const tokens = Math.max(0, Math.round(Number(value) || 0));
   const thousands = tokens / 1000;
@@ -8,7 +10,7 @@ function formatContextTokens(value) {
 
 export function formatContextUsageLabel(usedTokens, totalTokens, { estimated = false } = {}) {
   // 历史估算（按正文长度猜的）加 ~ 前缀：它不是 provider 实测值。
-  return `Context: ${estimated ? '~' : ''}${formatContextTokens(usedTokens)} / ${formatContextTokens(totalTokens)}`;
+  return uiFormat('Context: {used} / {total}', { used: `${estimated ? '~' : ''}${formatContextTokens(usedTokens)}`, total: formatContextTokens(totalTokens) });
 }
 
 export function formatElapsedDuration(start, end) {

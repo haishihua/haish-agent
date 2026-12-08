@@ -526,7 +526,7 @@ export function createConversationActivationHandlers(ctx) {
           } } : state.tasksById,
         };
       }
-      const pendingTask = state.pendingTask || state.submission?.payload;
+      const pendingTask = state.submission?.payload || state.pendingTask;
       const baseTask = buildTaskRuntimeRecord(event, pendingTask);
       const updatedAt = timestampValue(event.created_at) || timestampValue(event.timestamp) || Date.now();
       return {

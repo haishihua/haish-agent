@@ -25,8 +25,9 @@ export function questsFromRuntimeState(taskRuntimeState) {
     .map((taskId) => taskRuntimeState.tasksById[taskId])
     .filter(Boolean)
     .map(runtimeTaskToQuest);
-  return taskRuntimeState.pendingTask
-    ? [...confirmedTasks, pendingTaskToQuest(taskRuntimeState.pendingTask)]
+  const localTurn = taskRuntimeState.submission?.payload || taskRuntimeState.pendingTask;
+  return localTurn
+    ? [...confirmedTasks, pendingTaskToQuest(localTurn)]
     : confirmedTasks;
 }
 

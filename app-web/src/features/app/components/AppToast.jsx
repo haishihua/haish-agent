@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { REDUCED_MOTION_QUERY } from '../../../shared/lib/reduced-motion.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animateToastParticles } from './toast-particles.js';
@@ -8,6 +9,7 @@ const EXIT_MS = 1150;
 
 /** Actual card-content tiles gather and dissolve; the original owns semantics. */
 export function AppToast({ kind = 'info', message, title, description, id, leaving = false, onDismiss }) {
+  useUiLocale();
   const card = useRef(null);
   useLayoutEffect(() => card.current ? animateToastParticles(card.current, leaving) : undefined, [leaving, kind, message, title, description]);
   if (!message && !title) return null;
@@ -18,14 +20,15 @@ export function AppToast({ kind = 'info', message, title, description, id, leavi
   return (
     <div ref={card} data-toast-id={id} className={`app-toast app-toast-${tone}${leaving ? ' is-leaving' : ''}`}>
       <span className="app-toast-icon" aria-hidden="true" />
-      <span className="app-toast-message" role="status" aria-live="polite" aria-atomic="true"><span className="app-toast-title">{heading}</span>{subtitle ? <span className="app-toast-description">{subtitle}</span> : null}</span>
-      <button type="button" className="app-toast-close" aria-label="Dismiss notification" onClick={onDismiss} disabled={leaving}><X size={14} /></button>
+      <span className="app-toast-message" role="status" aria-live="polite" aria-atomic="true"><span className="app-toast-title">{uiText(heading)}</span>{subtitle ? <span className="app-toast-description">{uiText(subtitle)}</span> : null}</span>
+      <button type="button" className="app-toast-close" aria-label={uiText("Dismiss notification")} onClick={onDismiss} disabled={leaving}><X size={14} /></button>
     </div>
   );
 }
 
 /** Keep removed cards mounted briefly so timeout and overflow can dissolve. */
 export function AppToastStack({ toasts = [], onDismiss }) {
+  useUiLocale();
   const stack = useRef(null);
   const positions = useRef(new Map());
   useLayoutEffect(() => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "../../../lib/locale.js";
+
 import {
   useCallback,
   useEffect,
@@ -583,6 +585,7 @@ function ModelSelectorEffort({
   onKeyDown,
   ...props
 }: ModelSelectorEffortProps) {
+  const { t } = useLocale();
   const { efforts, effort, setEffort } = useModelSelectorEfforts();
 
   if (!efforts?.length) return null;
@@ -630,7 +633,7 @@ function ModelSelectorEffort({
               "data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=checked]:font-medium",
             )}
           >
-            {option.name}
+            {t(option.name)}
           </RadioGroupPrimitive.Item>
         ))}
       </RadioGroupPrimitive.Root>

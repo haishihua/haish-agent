@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '../../../shared/ui/settings-elements/ui/dialog.tsx';
@@ -13,6 +14,7 @@ import {
  * 分类页签只是过滤 54 张素材，All 永远是完整清单。
  */
 export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
+  useUiLocale();
   const [category, setCategory] = React.useState('all');
   const options = agentAvatarsInCategory(category);
   return (
@@ -23,8 +25,8 @@ export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
       }}
     >
       <DialogContent className="agent-avatar-picker" showCloseButton={false} aria-describedby={undefined}>
-        <DialogTitle className="agent-avatar-picker-title">Change Avatar</DialogTitle>
-        <div className="agent-avatar-tabs" role="tablist" aria-label="Avatar categories">
+        <DialogTitle className="agent-avatar-picker-title">{uiText("Change Avatar")}</DialogTitle>
+        <div className="agent-avatar-tabs" role="tablist" aria-label={uiText("Avatar categories")}>
           {AGENT_AVATAR_CATEGORIES.map((item) => (
             <button
               key={item.id}
@@ -38,7 +40,7 @@ export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
             </button>
           ))}
         </div>
-        <div className="agent-avatar-grid" role="listbox" aria-label="Avatars">
+        <div className="agent-avatar-grid" role="listbox" aria-label={uiText("Avatars")}>
           {options.map((item) => {
             const selected = item.id === value;
             return (
@@ -63,7 +65,7 @@ export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
           })}
         </div>
         <p className="agent-avatar-picker-hint">
-          {options.length} of {AGENT_AVATARS.length} avatars
+          {options.length} {uiText("of")} {AGENT_AVATARS.length} {uiText("avatars")}
         </p>
       </DialogContent>
     </Dialog>

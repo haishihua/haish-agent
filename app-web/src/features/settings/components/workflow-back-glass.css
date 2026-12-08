@@ -1,0 +1,43 @@
+/* The workflow workbench is excluded from the Settings Tailwind scope.
+   Re-enable upstream utilities only for this control, never for the canvas. */
+@scope (.workflow-back-control) {
+  @import "tailwindcss/preflight.css";
+  @import "tailwindcss/utilities.css" source(none);
+}
+@source "../../../shared/ui/liquid-glass/glass-button-group.tsx";
+@source "../../../shared/ui/liquid-glass/glass-layer.tsx";
+.workflow-back-control {
+  --spacing: .25rem;
+  flex: 0 0 auto;
+  font: 400 13px/1.5 var(--conversation-font, 'LXGW WenKai Screen', sans-serif);
+}
+.workflow-back-control .workflow-back-glass {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  isolation: isolate;
+  flex: 0 0 auto;
+  padding: 2px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background-color: #171717;
+  color: #fff;
+  margin: -6px -5px -6px -10px;
+}
+.workflow-back-control .workflow-back-glass .settings-back-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 999px;
+  font: inherit;
+}
+.workflow-back-control .settings-back-button svg { width: 14px; height: 14px; }
+.workflow-back-control .settings-back-button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+.workflow-back-control svg { color: inherit; flex-shrink: 0; }
+.workflow-back-control button:focus-visible { outline: 2px solid var(--ring, #91baff); outline-offset: 2px; }

@@ -8,8 +8,8 @@ import { resolveSendGate } from '../../../src/features/chat/model/send-gate.js';
 const AGENT_DISABLED = 'This Agent is disabled. Select an enabled Agent before starting.';
 
 function legacyBlockedReason({ goal, modelConfigError, selectionDisabled }) {
-  return ((!goal || goal.prompt) && modelConfigError)
-    || (selectionDisabled ? AGENT_DISABLED : '');
+  return (Boolean(goal?.prompt) && modelConfigError)
+    || (goal && selectionDisabled ? AGENT_DISABLED : '');
 }
 
 // ChatComposer.sendBlockedReason 原本只喂 tooltip；主发送按钮的 disabled 里那一条
@@ -18,8 +18,8 @@ function legacyMainDisabled(input) {
   const {
     disabled, waitingForSend, goalPending, configReady, selectionDisabled, canSubmitPayload, modelConfigError, goal,
   } = input;
-  return disabled || waitingForSend || goalPending || !configReady || selectionDisabled
-    || !canSubmitPayload || Boolean((!goal || goal.prompt) && modelConfigError);
+  return disabled || waitingForSend || goalPending || !canSubmitPayload
+    || (Boolean(goal) && (!configReady || selectionDisabled || Boolean(goal.prompt && modelConfigError)));
 }
 
 function legacyRuntimeInputDisabled(input) {
@@ -69,18 +69,18 @@ test('Goal 只有命令没有任务描述时不校验模型路由', () => {
   assert.equal(resolveSendGate({ canSubmitPayload: true, goal: { prompt: '' }, modelConfigError: AGENT_DISABLED }).canSend, true);
   assert.equal(resolveSendGate({ canSubmitPayload: true, goal: { prompt: 'do it' }, modelConfigError: 'x' }).canSend, false);
   // 没选 /goal 的普通发送照旧按模型路由拦。
-  assert.equal(resolveSendGate({ canSubmitPayload: true, goal: null, modelConfigError: 'x' }).canSend, false);
+  assert.equal(resolveSendGate({ canSubmitPayload: true, goal: null, modelConfigError: 'x' }).canSend, true);
 });
 
 test('Agent 被停用：挡住发送，并且给出的还是那句提示', () => {
-  const gate = resolveSendGate({ canSubmitPayload: true, selectionDisabled: true });
+  const gate = resolveSendGate({ canSubmitPayload: true, selectionDisabled: true, goal: { prompt: 'do it' } });
   assert.equal(gate.canSend, false);
   assert.equal(gate.blockedReason, AGENT_DISABLED);
 });
 
 test('空载荷、配置没同步完、等待上一次发送都发不出去', () => {
   assert.equal(resolveSendGate({}).canSend, false);
-  assert.equal(resolveSendGate({ canSubmitPayload: true, configReady: false }).canSend, false);
+  assert.equal(resolveSendGate({ canSubmitPayload: true, configReady: false }).canSend, true);
   assert.equal(resolveSendGate({ canSubmitPayload: true, waitingForSend: true }).canSend, false);
   assert.equal(resolveSendGate({ canSubmitPayload: true }).canSend, true);
 });

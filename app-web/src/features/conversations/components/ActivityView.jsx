@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { ConversationMarqueeTitle } from './ConversationMarqueeTitle.jsx';
 import React from 'react';
 import { Clock, Search, SquarePen, X } from 'lucide-react';
@@ -15,6 +16,7 @@ import { newEntryLabel } from '../model/new-entry.js';
 import { terminalTaskNoticeStatus } from '../../../core/task-completion-notices.js';
 
 function ActivityStatus({ entry, mode, terminalStatus }) {
+  useUiLocale();
   const runState = useConversationRunState({ conversationId: entry.conversation.id, tasks: entry.conversation.tasks });
   const taskLive = mode === 'bot' && isTaskLive(entry.task);
   const relevantRunState = mode === 'chat' || (taskLive && (!runState.taskId || runState.taskId === entry.taskId))
@@ -24,10 +26,10 @@ function ActivityStatus({ entry, mode, terminalStatus }) {
     const approval = mark.kind === RUN_STATE_APPROVAL;
     const Glyph = approval ? ApprovalGlyph : WaitingInputGlyph;
     return <span className={`conversation-running-indicator ${approval ? 'awaiting-approval' : 'waiting-input'}`}
-      role="status" aria-label={approval ? 'Awaiting approval' : 'Waiting for your answer'}><Glyph /></span>;
+      role="status" aria-label={approval ? uiText("Awaiting approval") : uiText("Waiting for your answer")}><Glyph /></span>;
   }
-  if (mark?.kind === RUN_STATE_RUNNING) return <span className="conversation-running-indicator" role="status" aria-label="Task running"><span className="ico ico-loading" aria-hidden="true" /></span>;
-  return mark?.status ? <span className={`conversation-terminal-notice chat-timeline-status status-${mark.status}`} aria-label={`Unread ${mark.status}`} /> : null;
+  if (mark?.kind === RUN_STATE_RUNNING) return <span className="conversation-running-indicator" role="status" aria-label={uiText("Task running")}><span className="ico ico-loading" aria-hidden="true" /></span>;
+  return mark?.status ? <span className={`conversation-terminal-notice chat-timeline-status status-${mark.status}`} aria-label={uiFormat('Unread {status}', { status: mark.status })} /> : null;
 }
 
 function formatTime(timestamp) {
@@ -36,6 +38,7 @@ function formatTime(timestamp) {
 
 export function ActivityView({ projects, workspaceProjects, activeConversationId, activeTaskId, notices, terminalNotices = {}, taskTerminalNotices = {}, mode, onSelect, onPin, onDeleteConversation,
   onRequestRenameConversation, onRequestRenameTask, onDeleteTask, onNewEntry, isDraftSelected = false, loading, error }) {
+  useUiLocale();
   const [renamedTitles, setRenamedTitles] = React.useState({});
   const schedules = useSchedules();
   const [limit, setLimit] = React.useState(ACTIVITY_PAGE_SIZE);
@@ -52,14 +55,14 @@ export function ActivityView({ projects, workspaceProjects, activeConversationId
   const currentConversations = React.useMemo(() => new Map((workspaceProjects || []).flatMap((project) => (
     (project.conversations || []).map((conversation) => [conversation.id, conversation])
   ))), [workspaceProjects]);
-  const searchLabel = mode === 'bot' ? 'Search tasks' : 'Search conversations';
+  const searchLabel = uiText(mode === 'bot' ? 'Search tasks' : 'Search conversations');
   // 两种模式都要有「新建」入口：会话是 New Conversation，任务是 New Task——
   // 任务面板少了它就只能跑到项目树里点，跟会话模式的习惯不一致。
   return (
-    <section className="activity-view" aria-label="Activity">
+    <section className="activity-view" aria-label={uiText("Activity")}>
       <button type="button" className={`activity-new-entry${isDraftSelected ? ' active' : ''}`}
         aria-current={isDraftSelected ? 'page' : undefined} onClick={onNewEntry}>
-        <SquarePen size={16} aria-hidden="true" /><span>{newEntryLabel(mode)}</span>
+        <SquarePen size={16} aria-hidden="true" /><span>{uiText(newEntryLabel(mode))}</span>
       </button>
       <div className="haish-thread-search">
         <div className="haish-search-field">
@@ -67,15 +70,15 @@ export function ActivityView({ projects, workspaceProjects, activeConversationId
           <input aria-label={searchLabel} placeholder={searchLabel} value={query}
             onChange={(event) => { setQuery(event.target.value); setLimit(ACTIVITY_PAGE_SIZE); }}
             onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} />
-          {query ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={14} /></button> : null}
+          {query ? <button type="button" aria-label={uiText("Clear search")} onClick={() => setQuery('')}><X size={14} /></button> : null}
         </div>
       </div>
-      {error ? <ErrorState variant="inline" detail="Could not refresh activity. Showing available history." /> : null}
-      {!filtered.length ? (loading ? <div className="activity-loading" role="status"><LoadingState label="Loading activity…" /></div>
-        : <p className="activity-message">{query.trim() ? 'No matching activity.' : 'No completed activity yet.'}</p>) : (
+      {error ? <ErrorState variant="inline" detail={uiText('Could not refresh activity. Showing available history.')} /> : null}
+      {!filtered.length ? (loading ? <div className="activity-loading" role="status"><LoadingState label={uiText("Loading activity…")} /></div>
+        : <p className="activity-message">{query.trim() ? uiText("No matching activity.") : uiText("No completed activity yet.")}</p>) : (
         <div className="activity-list">
           {visibleEntries.map((entry) => {
-            const title = mode === 'bot' ? (renamedTitles[entry.taskId] || entry.task.title || 'Untitled task') : (entry.conversation.name || 'Untitled conversation');
+            const title = mode === 'bot' ? (renamedTitles[entry.taskId] || entry.task.title || uiText('Untitled task')) : (entry.conversation.name || uiText('Untitled conversation'));
             const time = formatTime(entry.completedAt);
             const tooltip = (
               <span className="project-tooltip-content">
@@ -109,7 +112,7 @@ export function ActivityView({ projects, workspaceProjects, activeConversationId
                 <PortalTooltip text={tooltip} position="below" multiline alwaysDelay>
                   <ConversationMarqueeTitle name={title} />
                 </PortalTooltip>
-                {scheduleCount > 0 && <button type="button" className="conversation-schedule-icon" aria-label={`Scheduled tasks (${scheduleCount})`} title={`${scheduleCount} scheduled task(s)`}
+                {scheduleCount > 0 && <button type="button" className="conversation-schedule-icon" aria-label={uiFormat('Scheduled tasks ({count})', { count: scheduleCount })} title={uiFormat('{count} scheduled task(s)', { count: scheduleCount })}
                   onClick={(event) => { event.stopPropagation(); schedules.openManage(conversation.id); }}
                   onDoubleClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}>
@@ -119,16 +122,16 @@ export function ActivityView({ projects, workspaceProjects, activeConversationId
                 <span className="conversation-actions">
                   {mode === 'chat' ? <>
                     <ConversationPinAction pinned={Boolean(conversation.pinned)} onClick={() => onPin?.(entry.project.id, conversation.id)} />
-                    <ConversationAction label="Delete conversation" icon="trash" onClick={() => onDeleteConversation(entry.project, conversation)} />
+                    <ConversationAction label={uiText("Delete conversation")} icon="trash" onClick={() => onDeleteConversation(entry.project, conversation)} />
                   </> : <>
-                    <ConversationAction label="Delete task" icon="trash" onClick={() => onDeleteTask(entry.project, entry.conversation, entry.task)} />
+                    <ConversationAction label={uiText("Delete task")} icon="trash" onClick={() => onDeleteTask(entry.project, entry.conversation, entry.task)} />
                   </>}
                 </span>
               </div>
             );
           })}
           {filtered.length > visibleEntries.length ? (
-            <button type="button" className="conversation-show-more" onClick={() => setLimit((value) => value + ACTIVITY_PAGE_SIZE)}>Show more</button>
+            <button type="button" className="conversation-show-more" onClick={() => setLimit((value) => value + ACTIVITY_PAGE_SIZE)}>{uiText("Show more")}</button>
           ) : null}
         </div>
       )}

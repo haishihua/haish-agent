@@ -1,5 +1,7 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { useProviderModels } from '../../../shared/lib/useProviderModels.js';
 import React from 'react';
+import { useLocale } from '../../../shared/lib/locale.js';
 import { ImagePreviewOverlay } from '../../../shared/ui/ImagePreviewOverlay.jsx';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
@@ -74,7 +76,7 @@ export function ChatComposer({
   disabled = false,
   submitPending = false,
   stopError = '',
-  idlePlaceholder = 'Ask, draft, or delegate...',
+  idlePlaceholder = 'Ask, draft, or delegate',
   disabledPlaceholder = '',
   allowRuntimeInput = true,
   executionMode = 'chat',
@@ -113,6 +115,8 @@ export function ChatComposer({
   scheduleNodeRuntimeConfigs,
   onRestoreNodeConfigs,
 }) {
+  useUiLocale();
+  const { t } = useLocale();
   const [editorHeight, setEditorHeight] = React.useState(null);
   const resizeDragRef = React.useRef(null);
   const clampEditorHeight = (height) => Math.round(Math.max(24, Math.min(height, Math.max(24, window.innerHeight * 0.6))));
@@ -317,9 +321,9 @@ export function ChatComposer({
         file,
         previewUrl: '',
         uploading: false,
-        error: `File too large (>${Math.round(CHAT_IMAGE_MAX_BYTES / 1024 / 1024)} MiB)`,
+        error: uiFormat('File too large (>{size} MiB)', { size: Math.round(CHAT_IMAGE_MAX_BYTES / 1024 / 1024) }),
       }]);
-      onToast?.('warn', `File too large (>${Math.round(CHAT_IMAGE_MAX_BYTES / 1024 / 1024)} MiB). Choose a smaller image.`);
+      onToast?.('warn', uiFormat('File too large (>{size} MiB). Choose a smaller image.', { size: Math.round(CHAT_IMAGE_MAX_BYTES / 1024 / 1024) }));
       return;
     }
 
@@ -405,7 +409,7 @@ export function ChatComposer({
   const totalTokens = Math.max(0, Math.round(Number(contextUsage?.totalTokens) || 0));
   const contextRatio = Math.max(0, Math.min(1, Number(contextUsage?.ratio) || (totalTokens > 0 ? usedTokens / totalTokens : 0)));
   const visibleContextRatio = usedTokens > 0 ? Math.max(contextRatio, 0.01) : 0;
-  const contextTooltip = `${formatContextUsageLabel(usedTokens, totalTokens, { estimated: Boolean(contextUsage?.estimated) })}${contextUsage?.overLimit ? ' · Over limit' : ''}`;
+  const contextTooltip = `${formatContextUsageLabel(usedTokens, totalTokens, { estimated: Boolean(contextUsage?.estimated) })}${contextUsage?.overLimit ? ` · ${uiText('Over limit')}` : ''}`;
   const contextSector = contextSectorPath(visibleContextRatio);
   const runConfigReadOnly = running || submitPending || waitingForSend || goalPending || configSync.pending || !configSync.ready;
   const runConfigDisabled = !runConfigReadOnly && (disabled || submitPending);
@@ -506,9 +510,13 @@ export function ChatComposer({
   }
 
   async function submitPayload(owner) {
-    if ((!running || goal) && (!goal || goal.prompt) && modelConfigError) return;
-    let savedConfig = null;
-    if ((!running && !goal) || goal?.prompt) {
+    if (goal?.prompt && modelConfigError) return;
+    // Ordinary sends carry the selection at click time. Saving UI preferences
+    // is independent of submitting a message; the server validates this snapshot.
+    let savedConfig = executionMode === 'bot'
+      ? { workflow_id: effectiveAgentId, node_runtime_configs: structuredClone(normalizedNodeConfigs) }
+      : { agent_id: effectiveAgentId, llm_config_id: providerRequest, model_id: sendModelId, reasoning_effort: reasoningEffort };
+    if (goal?.prompt) {
       // 预检失败就不发：配置保存失败的那次操作自己已经 toast 过（persist 的 catch 与
       // changeAgent 的 catch 都会提示），这里再报一次是重复。所以这里保持静默。
       // 已知缺口：persist 失败后虽然会把选择回滚，但 error 状态没清，下一次
@@ -577,17 +585,11 @@ export function ChatComposer({
       }
       return;
     }
-    const savedError = savedConfig ? executionConfigError({ executionMode,
-      provider: savedConfig.llm_config_id, modelId: savedConfig.model_id, workflow: resolvedAgentOptions.find((item) => item.id === (savedConfig.workflow_id || savedConfig.agent_id)),
-      nodeRuntimeConfigs: savedConfig.node_runtime_configs || {}, providerOptions: resolvedProviderOptions }) : modelConfigError;
-    if (savedError) return;
-    if (!resolvedAgentOptions.some((o) => o.id === effectiveAgentId)) return;
     if (currentComposerScopeRef.current !== scopeId) return;
     const sendResult = onSend?.(submittedText, attachment, executionMode === 'bot' ? null : (savedConfig?.model_id || sendModelId), executionMode === 'bot' ? null : (savedConfig ? savedConfig.reasoning_effort : reasoningEffort), readyImages, (savedConfig?.workflow_id || savedConfig?.agent_id) || effectiveAgentId, executionMode === 'bot' ? null : (savedConfig ? savedConfig.llm_config_id : providerRequest), text, prepared?.annotations || EMPTY_ANNOTATIONS, executionMode === 'bot' ? savedConfig?.node_runtime_configs : undefined);
-    // Local acceptance is synchronous: clear the composer in the same render as
-    // its optimistic message. Only async send handlers need a separate wait.
-    const accepted = sendResult && typeof sendResult.then === 'function' ? await sendResult : sendResult;
-    if (accepted === false) return;
+    // A synchronous refusal never consumes the draft. Once locally accepted,
+    // clear immediately: network acknowledgement must not gate input feedback.
+    if (sendResult === false) return;
     // The captured setter belongs to the sending conversation. Its draft-store
     // alias follows New Task materialization even after the composer scope moves.
     // Do not erase text entered after this submission or another conversation.
@@ -598,6 +600,7 @@ export function ChatComposer({
     prepared?.onAccepted?.();
     if (!submissionMountedRef.current || submissionOwnerRef.current !== owner) return;
     onClearFile?.();
+    if (sendResult && typeof sendResult.then === 'function') await sendResult;
   }
 
   function clearFile(e) {
@@ -668,8 +671,8 @@ export function ChatComposer({
       onDropCapture={handleComposerDrop}
     >
       <ComposerPet conversationId={conversationId} runState={petRunState} activityState={petActivityState} running={running} submitPending={submitPending} task={petTask} projectObstacle={petProjectObstacle} />
-      {stopError && <ErrorState variant="inline" title="Stop not verified" detail={stopError}
-        onRetry={stopAndRestore} disabled={submitPending} retryLabel="Stop again" retryHint="Retry stopping and reconcile this conversation" />}
+      {stopError && <ErrorState variant="inline" title={uiText("Stop not verified")} detail={stopError}
+        onRetry={stopAndRestore} disabled={submitPending} retryLabel={uiText('Stop again')} retryHint={uiText('Retry stopping and reconcile this conversation')} />}
       {skillMenuOpen && (
         <ComposerSkillMenu
           menuRef={skillMenuRef}
@@ -840,7 +843,7 @@ export function ChatComposer({
               requestAnimationFrame(() => inputRef.current?.focusAtEnd());
             }
           }}
-          placeholder={placeholder}
+          placeholder={t(placeholder).replace(/[.…]+\s*$/u, '')}
           disabled={disabled || goalPending}
           maxLength={5000}
         />
@@ -911,7 +914,7 @@ export function ChatComposer({
       </div>
       <ImagePreviewOverlay image={localPreviewImage} onClose={closeLocalPreview} />
       {onAddProvider && <button type="button" className="chat-add-provider" onClick={onAddProvider}>
-        <span aria-hidden="true">＋</span> Add a model provider
+        <span aria-hidden="true">＋</span> {uiText("Add a model provider")}
       </button>}
     </form>
   );

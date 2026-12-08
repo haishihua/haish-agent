@@ -1,3 +1,4 @@
+import { useLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { NAVIGATION_ICONS } from './NavigationIcons.jsx';
 
@@ -10,6 +11,7 @@ const NAV_TABS = [
 ];
 
 export function BottomNav({ active, onChange }) {
+  const { t } = useLocale();
   return (
     <div className="app-bottomnav">
       {NAV_TABS.map((tab) => (
@@ -20,7 +22,7 @@ export function BottomNav({ active, onChange }) {
           onClick={() => onChange(tab.id)}
         >
           <span className="nav-icon">{NAVIGATION_ICONS[tab.id]}</span>
-          <span>{tab.label}</span>
+          <span>{t(tab.label)}</span>
         </button>
       ))}
     </div>
@@ -28,10 +30,11 @@ export function BottomNav({ active, onChange }) {
 }
 
 export function TabPlaceholder({ name }) {
+  const { t } = useLocale();
   return (
     <div className="tab-placeholder">
-      <div className="ph-title">{name.toUpperCase()}</div>
-      <div className="ph-sub">Coming soon</div>
+      <div className="ph-title">{t(name).toUpperCase()}</div>
+      <div className="ph-sub">{t('Coming soon')}</div>
     </div>
   );
 }

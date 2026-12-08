@@ -1,7 +1,9 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { workflowVisibleEdges } from '../../../core/workflow-visible-edges.js';
 
 function WorkflowConnectionPreview({ fromX, fromY, toX, toY, fromPosition, toPosition, connectionStatus }) {
+  useUiLocale();
   const [path] = getBezierPath({ sourceX: fromX, sourceY: fromY, targetX: toX, targetY: toY,
     sourcePosition: fromPosition, targetPosition: toPosition });
   return <path className="react-flow__connection-path" d={path}
@@ -105,6 +107,7 @@ export function WorkflowConfigEditor({
   validationError = '',
   canSave = false,
 }) {
+  useUiLocale();
   const normalized = normalizeWorkflowSettings(settings);
   const agentOptions = agentCatalogFromSettings(agentSettings).options;
   const toolOptions = workflowToolOptionsFromAgentSettings(agentSettings);
@@ -151,7 +154,7 @@ export function WorkflowConfigEditor({
     if (nodePanelResizeRef.current?.cleanup) nodePanelResizeRef.current.cleanup();
   }, []);
 
-  if (!workflow) return <div className="settings-empty">Select a workflow.</div>;
+  if (!workflow) return <div className="settings-empty">{uiText("Select a workflow.")}</div>;
 
   const isEditable = !readOnly && workflow.custom;
   const nodes = workflow.nodes || [];
@@ -225,7 +228,7 @@ export function WorkflowConfigEditor({
       target: edge.to,
       ...appearance,
       ...workflowRouteHandles(edge, routes),
-      data: { ...appearance.data, routeKey: workflowRouteKey(edge),
+      data: { ...appearance.data, deleteLabel: uiText('Delete connection'), routeKey: workflowRouteKey(edge),
         onDelete: isEditable && isSelected ? () => deleteEdge(edgeId) : undefined },
       reconnectable: !readOnly,
       selected: isSelected,
@@ -382,7 +385,7 @@ export function WorkflowConfigEditor({
       ...(baseType === 'condition' ? { expression: 'true' } : {}),
       ...(baseType === 'human_approval' ? {
         input: {
-          title: 'Approval required',
+          title: uiText("Approval required"),
           summaryText: '{{input.message}}',
           payload: '{{input.message}}',
         },
@@ -541,14 +544,14 @@ export function WorkflowConfigEditor({
                 proOptions={{ hideAttribution: true }}
               >
                 {Background ? <Background gap={30} size={1.2} color="rgba(150, 184, 240, 0.07)" /> : null}
-                <WorkflowCanvasControls workflowId={workflow.workflow_id}
+                <WorkflowCanvasControls resetLayoutLabel={uiText('Reset layout')} workflowId={workflow.workflow_id}
                   onResetLayout={showLayoutTools ? resetWorkflowLayout : undefined}
                   resetLayoutDisabled={!savedLayout.size && !Object.keys(routes).length} />
                 <WorkflowCanvasFitView workflowId={workflow.workflow_id} workflowKey={`${workflow.workflow_id}:${layout.columns}:${layout.rowCount}:${canvasWidth}`} />
               </WorkflowDropCanvas>
             </ReactFlowProvider>
           ) : (
-            <div className="settings-empty">React Flow failed to load.</div>
+            <div className="settings-empty">{uiText("React Flow failed to load.")}</div>
           )}
         </div>
       </div>

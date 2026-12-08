@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -47,6 +48,7 @@ function humanizeRemoteError(message) {
 }
 
 export function RemoteControlDialog({ onClose }) {
+  useRemainingUiLocale();
   const [pairing, setPairing] = useState(null);
   const [qrImage, setQrImage] = useState('');
   const [devices, setDevices] = useState([]);
@@ -312,12 +314,12 @@ export function RemoteControlDialog({ onClose }) {
       >
         <header className="remote-control-header">
           <div className="remote-control-heading">
-            <h2 id="remote-control-title">Remote Control</h2>
+            <h2 id="remote-control-title">{remainingUiText("Remote Control")}</h2>
           </div>
           <button
             type="button"
             className="remote-control-close"
-            aria-label="Close Remote Control"
+            aria-label={remainingUiText("Close Remote Control")}
             onClick={requestClose}
           >
             <X aria-hidden="true" />
@@ -327,12 +329,12 @@ export function RemoteControlDialog({ onClose }) {
         {settingsOpen ? (
           <form className="remote-settings-panel" onSubmit={saveSettings}>
             <div className="remote-settings-heading">
-              <h3>Remote server</h3>
-              <p>Publish this Mac through your frps server. The token stays on this Mac.</p>
+              <h3>{remainingUiText("Remote server")}</h3>
+              <p>{remainingUiText("Publish this Mac through your frps server. The token stays on this Mac.")}</p>
             </div>
             <div className="remote-settings-grid">
               <label className="wide">
-                <span>Server address</span>
+                <span>{remainingUiText("Server address")}</span>
                 <input
                   value={settingsDraft.serverAddr}
                   onChange={(event) => setSettingsDraft({ ...settingsDraft, serverAddr: event.target.value })}
@@ -343,7 +345,7 @@ export function RemoteControlDialog({ onClose }) {
                 />
               </label>
               <label>
-                <span>Server port</span>
+                <span>{remainingUiText("Server port")}</span>
                 <input
                   value={settingsDraft.serverPort}
                   onChange={(event) => setSettingsDraft({ ...settingsDraft, serverPort: event.target.value })}
@@ -353,7 +355,7 @@ export function RemoteControlDialog({ onClose }) {
                 />
               </label>
               <label>
-                <span>Public port</span>
+                <span>{remainingUiText("Public port")}</span>
                 <input
                   value={settingsDraft.remotePort}
                   onChange={(event) => setSettingsDraft({ ...settingsDraft, remotePort: event.target.value })}
@@ -363,7 +365,7 @@ export function RemoteControlDialog({ onClose }) {
                 />
               </label>
               <label className="wide">
-                <span>Public address</span>
+                <span>{remainingUiText("Public address")}</span>
                 <input
                   value={settingsDraft.publicEndpoint}
                   onChange={(event) => setSettingsDraft({ ...settingsDraft, publicEndpoint: event.target.value })}
@@ -373,33 +375,33 @@ export function RemoteControlDialog({ onClose }) {
                 />
               </label>
               <label className="wide">
-                <span>Auth token</span>
+                <span>{remainingUiText("Auth token")}</span>
                 <input
                   type="password"
                   value={settingsDraft.token}
                   onChange={(event) => setSettingsDraft({ ...settingsDraft, token: event.target.value })}
-                  placeholder="frps auth token"
+                  placeholder={remainingUiText("frps auth token")}
                   autoComplete="off"
                 />
               </label>
             </div>
-            {settingsError ? <ErrorState variant="inline" detail={settingsError} /> : null}
+            {settingsError ? <ErrorState variant="inline" detail={remainingUiText(settingsError)} /> : null}
             <div className="remote-settings-actions">
               {settings ? (
                 <button type="button" onClick={() => setSettingsOpen(false)} disabled={savingSettings}>
-                  Cancel
+                  {remainingUiText("Cancel")}
                 </button>
               ) : null}
               <button type="submit" className="primary" disabled={savingSettings}>
-                {savingSettings ? 'Saving…' : 'Save and connect'}
+                {savingSettings ? remainingUiText("Saving…") : remainingUiText("Save and connect")}
               </button>
             </div>
           </form>
         ) : (
           <div className="remote-control-content">
-            <section className="remote-pairing-panel" aria-label="Phone pairing">
+            <section className="remote-pairing-panel" aria-label={remainingUiText("Phone pairing")}>
               <div className="remote-section-heading">
-                <h3>Scan with Haish mobile</h3>
+                <h3>{remainingUiText("Scan with Haish mobile")}</h3>
               </div>
               {accessNotice ? (
                 <div
@@ -411,39 +413,39 @@ export function RemoteControlDialog({ onClose }) {
                     {accessNotice.tone === 'error' ? <TriangleAlert /> : <LoaderCircle />}
                   </span>
                   <div className="remote-access-notice-text">
-                    <strong>{accessNotice.title}</strong>
-                    <span className="remote-access-notice-detail">{accessNotice.detail}</span>
+                    <strong>{remainingUiText(accessNotice.title)}</strong>
+                    <span className="remote-access-notice-detail">{remainingUiText(accessNotice.detail)}</span>
                   </div>
                   {accessNotice.canRetry ? (
                     <button type="button" onClick={startPairing} disabled={busy}>
-                      Retry
+                      {remainingUiText("Retry")}
                     </button>
                   ) : null}
                 </div>
               ) : null}
               <div className={`remote-qr-frame ${secondsLeft === 0 && pairing ? 'expired' : ''}`}>
                 {qrImage ? <img src={qrImage} alt="Haish phone pairing QR code" /> : null}
-                {busy ? <div className="remote-qr-state">Creating secure code…</div> : null}
+                {busy ? <div className="remote-qr-state">{remainingUiText("Creating secure code…")}</div> : null}
                 {!busy && notConfigured ? (
                   <div className="remote-qr-state">
-                    <strong>Set up the remote server</strong>
-                    <span>Enter the server address and token to publish this Mac.</span>
+                    <strong>{remainingUiText("Set up the remote server")}</strong>
+                    <span>{remainingUiText("Enter the server address and token to publish this Mac.")}</span>
                     <button type="button" onClick={openSettings}>
-                      Configure
+                      {remainingUiText("Configure")}
                     </button>
                   </div>
                 ) : null}
                 {!busy && !notConfigured && error ? (
                   <div className="remote-qr-state error">
-                    <strong>Connection unavailable</strong>
-                    <span>{error}</span>
+                    <strong>{remainingUiText("Connection unavailable")}</strong>
+                    <span>{remainingUiText(error)}</span>
                   </div>
                 ) : null}
                 {!busy && !notConfigured && !error && pairing && secondsLeft === 0 ? (
                   <div className="remote-qr-state">
-                    <strong>Code expired</strong>
+                    <strong>{remainingUiText("Code expired")}</strong>
                     <button type="button" onClick={startPairing}>
-                      Create a new code
+                      {remainingUiText("Create a new code")}
                     </button>
                   </div>
                 ) : null}
@@ -454,10 +456,10 @@ export function RemoteControlDialog({ onClose }) {
                   {secondsLeft > 0
                     ? `Expires in ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
                     : pairing
-                      ? 'Expired'
+                      ? remainingUiText("Expired")
                       : notConfigured
-                        ? 'Not configured'
-                        : 'Waiting for service'}
+                        ? remainingUiText("Not configured")
+                        : remainingUiText("Waiting for service")}
                 </span>
                 <button
                   type="button"
@@ -465,14 +467,14 @@ export function RemoteControlDialog({ onClose }) {
                   onClick={startPairing}
                   disabled={busy || notConfigured}
                 >
-                  <RefreshCw aria-hidden="true" /> Refresh QR
+                  <RefreshCw aria-hidden="true" /> {remainingUiText("Refresh QR")}
                 </button>
               </div>
             </section>
 
             <section className="remote-devices-panel" aria-labelledby="remote-devices-title">
               <div className="remote-devices-heading">
-                <h3 id="remote-devices-title">Paired devices</h3>
+                <h3 id="remote-devices-title">{remainingUiText("Paired devices")}</h3>
                 {devices.length ? <span className="remote-devices-count">{devices.length}</span> : null}
               </div>
               {deviceNotice ? (
@@ -491,13 +493,13 @@ export function RemoteControlDialog({ onClose }) {
                     <article className="remote-device-row" key={device.device_id}>
                       <div>
                         <strong>{device.name}</strong>
-                        <span>Last seen {formatLastSeen(device.last_seen_at)}</span>
+                        <span>{remainingUiText("Last seen")} {formatLastSeen(device.last_seen_at)}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setDeviceToRevoke(device)}
                         aria-label={`Revoke access for ${device.name}`}
-                        title="Revoke access"
+                        title={remainingUiText("Revoke access")}
                       >
                         <MoreVertical aria-hidden="true" />
                       </button>
@@ -506,7 +508,7 @@ export function RemoteControlDialog({ onClose }) {
                 ) : (
                   <div className="remote-device-empty">
                     <Smartphone aria-hidden="true" />
-                    <strong>No paired phones yet</strong>
+                    <strong>{remainingUiText("No paired phones yet")}</strong>
                   </div>
                 )}
               </div>
@@ -517,12 +519,12 @@ export function RemoteControlDialog({ onClose }) {
         <footer className="remote-security-note">
           <span className="remote-note-text">
             <LockKeyhole aria-hidden="true" />
-            Paired devices only.
+            {remainingUiText("Paired devices only.")}
           </span>
           {settings && !settingsOpen ? (
             <button type="button" className="remote-settings-link" onClick={openSettings}>
               <Settings2 aria-hidden="true" />
-              Server settings
+              {remainingUiText("Server settings")}
             </button>
           ) : null}
         </footer>
@@ -537,11 +539,11 @@ export function RemoteControlDialog({ onClose }) {
               aria-describedby="remote-revoke-message"
               onMouseDown={(event) => event.stopPropagation()}
             >
-              <h3 id="remote-revoke-title">Remove remote access?</h3>
-              <p id="remote-revoke-message">{deviceToRevoke.name} will need to scan the QR code again to reconnect.</p>
+              <h3 id="remote-revoke-title">{remainingUiText("Remove remote access?")}</h3>
+              <p id="remote-revoke-message">{deviceToRevoke.name} {remainingUiText("will need to scan the QR code again to reconnect.")}</p>
               <div className="remote-confirm-actions">
                 <button type="button" onClick={() => setDeviceToRevoke(null)} disabled={revoking} autoFocus>
-                  Cancel
+                  {remainingUiText("Cancel")}
                 </button>
                 <button
                   type="button"
@@ -549,7 +551,7 @@ export function RemoteControlDialog({ onClose }) {
                   onClick={() => revokeDevice(deviceToRevoke)}
                   disabled={revoking}
                 >
-                  {revoking ? 'Removing…' : 'Remove access'}
+                  {revoking ? remainingUiText("Removing…") : remainingUiText("Remove access")}
                 </button>
               </div>
             </div>

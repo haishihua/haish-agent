@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { BookOpen, Target } from 'lucide-react';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
@@ -80,8 +81,8 @@ class SkillTokenNode extends DecoratorNode {
         data-skill-token={this.__command ? undefined : this.__skillName}
         data-command-token={this.__command ? this.__skillName : undefined}
         role="button"
-        aria-label={`Remove ${this.__skillName} ${this.__command ? 'command' : 'skill'}`}
-        title={`Click to remove ${this.__command ? 'command' : 'skill'}`}
+        aria-label={uiFormat(this.__command ? 'Remove {name} command' : 'Remove {name} skill', { name: this.__skillName })}
+        title={uiText(this.__command ? 'Click to remove command' : 'Click to remove skill')}
       >
         <Icon className="chat-skill-menu-icon" size={15} strokeWidth={1.5} aria-hidden="true" />
         <span>{this.__skillName}</span>
@@ -276,6 +277,7 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
   onPathLimit,
   attachments,
 }, forwardedRef) {
+  useLocale();
   const apiRef = React.useRef(null);
   const [references, setReferences] = React.useState([]);
   React.useImperativeHandle(forwardedRef, () => ({
@@ -302,7 +304,7 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
   return (
     <LexicalComposer initialConfig={initialConfig}>
       <HistoryPlugin />
-      {(references.length > 0 || attachments) && <div className="chat-composer-attachments" aria-label="Attachments">
+      {(references.length > 0 || attachments) && <div className="chat-composer-attachments" aria-label={uiText('Attachments')}>
         {references.map((text, index) => <AttachmentFileChip key={`${index}:${text}`}
           attachment={localPathReference(text)} pathReference disabled={disabled}
           onClear={(event) => { event.preventDefault(); apiRef.current?.removeReference(index); }} />)}
@@ -324,7 +326,7 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
           contentEditable={(
             <ContentEditable
               className="chat-composer-editor"
-              aria-label="Message"
+              aria-label={uiText('Message')}
               spellCheck={false}
               onKeyDownCapture={onKeyDown}
               onPasteCapture={(event) => {

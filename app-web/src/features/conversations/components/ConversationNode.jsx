@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { useReorderDropPosition } from '../hooks/useReorderDropPosition.js';
 import { Clock } from 'lucide-react';
@@ -30,6 +31,7 @@ const WAIT_INDICATORS = {
  * 非溢出状态渲染普通文本，溢出状态启用无缝循环动画。
  */
 function ConversationMarqueeTitle({ name }) {
+  useUiLocale();
   const containerRef = React.useRef(null);
   const [marquee, setMarquee] = React.useState(false);
   const [seconds, setSeconds] = React.useState(0);
@@ -110,6 +112,7 @@ export function ConversationNode({
   onOpenTaskReport,
   onRetryTask,
 }) {
+  useUiLocale();
   const schedules = useSchedules();
   const scheduleCount = schedules?.items.filter((job) => job.conversation_id === conversation.id).length || 0;
   const tasks = conversation.tasks || [];
@@ -184,9 +187,9 @@ export function ConversationNode({
         <ConversationMarqueeTitle name={conversation.name || ''} />
         <span className="conversation-actions">
           <ConversationPinAction pinned={isPinned} onClick={() => onPinConversation?.(project.id, conversation.id)} />
-          <ConversationAction label="Delete conversation" icon="trash" onClick={() => onRequestDeleteConversation(project, conversation)} />
+          <ConversationAction label={uiText("Delete conversation")} icon="trash" onClick={() => onRequestDeleteConversation(project, conversation)} />
         </span>
-        {scheduleCount > 0 && <button type="button" className="conversation-schedule-icon" aria-label={`Scheduled tasks (${scheduleCount})`} title={`${scheduleCount} scheduled task(s)`}
+        {scheduleCount > 0 && <button type="button" className="conversation-schedule-icon" aria-label={uiFormat('Scheduled tasks ({count})', { count: scheduleCount })} title={uiFormat('{count} scheduled task(s)', { count: scheduleCount })}
           onClick={(event) => { event.stopPropagation(); schedules.openManage(conversation.id); }}
           onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}>
@@ -194,11 +197,11 @@ export function ConversationNode({
         </button>}
         {/* 状态坑位只有一个：在跑 / 在等人 / 未读终态，判据在 model/conversation-run-state.js */}
         {WaitGlyph ? (
-          <span className={`conversation-running-indicator ${waitIndicator.className}`} role="status" aria-label={waitIndicator.label}>
+          <span className={`conversation-running-indicator ${waitIndicator.className}`} role="status" aria-label={uiText(waitIndicator.label)}>
             <WaitGlyph />
           </span>
         ) : statusMark?.kind === RUN_STATE_RUNNING ? (
-          <span className="conversation-running-indicator" role="status" aria-label="Task running">
+          <span className="conversation-running-indicator" role="status" aria-label={uiText("Task running")}>
             <span className="ico ico-loading" aria-hidden="true" />
           </span>
         ) : statusMark?.status ? (
@@ -223,7 +226,7 @@ export function ConversationNode({
               className="conversation-show-more"
               onClick={() => setExtraVisible((previous) => nextExtraVisible(previous, hiddenCount))}
             >
-              {hiddenCount > 0 ? 'Show more' : 'Show less'}
+              {hiddenCount > 0 ? uiText("Show more") : uiText("Show less")}
             </button>
           )}
         </div>

@@ -105,7 +105,7 @@ function Harness() {
       onStop={() => {}}
       running={running}
       imageStore={imageStore}
-      idlePlaceholder="Ask, draft, or delegate..."
+      idlePlaceholder="Ask, draft, or delegate"
       disabledPlaceholder="Agents are currently busy executing..."
       providerOptions={PROVIDER_OPTIONS}
       agentOptions={AGENT_OPTIONS}

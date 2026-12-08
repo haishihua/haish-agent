@@ -1,8 +1,10 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Check, ChevronUp, Folder, Plus, Search } from 'lucide-react';
 import { PortalTooltip, closeAllPortalTooltips } from '../../../shared/ui/PortalTooltip.jsx';
 
 export function DraftProjectPicker({ projects = [], selectedId, onSelect, onAddProject, disabled = false }) {
+  useUiLocale();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   // 菜单向上展开，必须自己限制在触发按钮以上的可用空间里：.chat-workspace 是
@@ -56,19 +58,19 @@ export function DraftProjectPicker({ projects = [], selectedId, onSelect, onAddP
         <Folder size={15} aria-hidden="true" /><span>{selected.name}</span><ChevronUp className="draft-project-chevron" size={14} aria-hidden="true" />
       </button>
     </PortalTooltip>
-    {open ? <div className="draft-project-menu" role="dialog" aria-label="Choose project" style={menuMaxHeight ? { maxHeight: `${menuMaxHeight}px` } : undefined}>
+    {open ? <div className="draft-project-menu" role="dialog" aria-label={uiText("Choose project")} style={menuMaxHeight ? { maxHeight: `${menuMaxHeight}px` } : undefined}>
       <div className="draft-project-search"><Search size={15} aria-hidden="true" />
-        <input ref={searchRef} aria-label="Search projects" placeholder="Search projects" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input ref={searchRef} aria-label={uiText("Search projects")} placeholder={uiText("Search projects")} value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
       <div className="draft-project-options">
         {matching.map((project) => <button type="button" key={project.id} className="draft-project-option"
           onClick={() => { onSelect(project.id); setOpen(false); }}>
-          <Folder size={15} aria-hidden="true" /><span>{project.name}</span>{project.id === selectedId ? <Check size={15} aria-label="Selected" /> : null}
+          <Folder size={15} aria-hidden="true" /><span>{project.name}</span>{project.id === selectedId ? <Check size={15} aria-label={uiText("Selected")} /> : null}
         </button>)}
-        {!matching.length ? <div className="draft-project-empty">No matching projects.</div> : null}
+        {!matching.length ? <div className="draft-project-empty">{uiText("No matching projects.")}</div> : null}
       </div>
       <button type="button" className="draft-project-add" onClick={() => { setOpen(false); onAddProject(); }}>
-        <Plus size={15} aria-hidden="true" /><span>Add Project</span>
+        <Plus size={15} aria-hidden="true" /><span>{uiText("Add Project")}</span>
       </button>
     </div> : null}
   </div>;

@@ -1,3 +1,4 @@
+import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { ApprovalSurface } from '../../../shared/ui/agent-elements/ApprovalSurface.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import React from 'react';
@@ -33,6 +34,7 @@ import {
 const { useState, useEffect, useCallback } = React;
 
 function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, embedded = false }) {
+  useRemainingUiLocale();
   const browserRuntime = isBrowserRuntimeRequest(request);
   const computerRuntime = isComputerRuntimeRequest(request);
   const runtimeRequest = browserRuntime || computerRuntime;
@@ -115,14 +117,14 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
           <div className="haish-approval-meta">
             {request.workspace_path ? (
               <div className="haish-approval-meta-row">
-                <span className="haish-approval-meta-key">Scope</span>
+                <span className="haish-approval-meta-key">{remainingUiText("Scope")}</span>
                 <span className="haish-approval-meta-val">{request.workspace_path}</span>
               </div>
             ) : null}
             {runtimeRequest ? (
               <>
                 <div className="haish-approval-meta-row">
-                  <span className="haish-approval-meta-key">{replacingRuntime ? 'Runtime' : 'Missing'}</span>
+                  <span className="haish-approval-meta-key">{replacingRuntime ? remainingUiText("Runtime") : remainingUiText("Missing")}</span>
                   <span className="haish-approval-meta-val haish-approval-risk-val">
                     {runtimeDependency(request, computerRuntime ? 'cua-driver' : 'browser runtime')}
                   </span>
@@ -130,36 +132,36 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
                 {replacingRuntime ? (
                   <>
                     <div className="haish-approval-meta-row">
-                      <span className="haish-approval-meta-key">Installed</span>
+                      <span className="haish-approval-meta-key">{remainingUiText("Installed")}</span>
                       <span className="haish-approval-meta-val">{request.remediation?.installed_version || request.diagnostic?.installed_version || 'Unknown'}</span>
                     </div>
                     <div className="haish-approval-meta-row">
-                      <span className="haish-approval-meta-key">Required</span>
+                      <span className="haish-approval-meta-key">{remainingUiText("Required")}</span>
                       <span className="haish-approval-meta-val">{request.remediation?.required_version || request.diagnostic?.required_version || 'Unknown'}</span>
                     </div>
                     {computerRuntime ? (
                       <div className="haish-approval-killswitch">
-                        This replaces the shared Cua Driver app used by other sessions on this Mac.
+                        {remainingUiText("This replaces the shared Cua Driver app used by other sessions on this Mac.")}
                       </div>
                     ) : null}
                   </>
                 ) : null}
                 {installs ? (
                   <div className="haish-approval-meta-row">
-                    <span className="haish-approval-meta-key">Installs</span>
+                    <span className="haish-approval-meta-key">{remainingUiText("Installs")}</span>
                     <span className="haish-approval-meta-val">{installs}</span>
                   </div>
                 ) : null}
               </>
             ) : (
               <div className="haish-approval-meta-row">
-                <span className="haish-approval-meta-key">Risk</span>
+                <span className="haish-approval-meta-key">{remainingUiText("Risk")}</span>
                 <span className="haish-approval-meta-val haish-approval-risk-val">{riskText}</span>
               </div>
             )}
             {!runtimeRequest && !showAlways ? (
               <div className="haish-approval-killswitch">
-                This is a failsafe-level operation. It can only be allowed once and cannot be permanently approved.
+                {remainingUiText("This is a failsafe-level operation. It can only be allowed once and cannot be permanently approved.")}
               </div>
             ) : null}
           </div>
@@ -179,8 +181,8 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
                     onClick={() => onDecide('install')}
                   >
                     {replacingRuntime
-                      ? 'Replace and Continue'
-                      : computerRuntime ? 'Install Computer Runtime' : 'Install Browser Runtime'}
+                      ? remainingUiText("Replace and Continue")
+                      : computerRuntime ? remainingUiText("Install Computer Runtime") : remainingUiText("Install Browser Runtime")}
                   </button>
                 ) : (
                   <>
@@ -189,7 +191,7 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
                       className="haish-approval-btn haish-approval-btn-once"
                       onClick={() => onDecide('allow_once')}
                     >
-                      Allow Once
+                      {remainingUiText("Allow Once")}
                     </button>
                     {showAlways ? (
                       <PortalTooltip
@@ -202,7 +204,7 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
                           className="haish-approval-btn haish-approval-btn-always"
                           onClick={() => onDecide('allow_always')}
                         >
-                          Approve and Remember
+                          {remainingUiText("Approve and Remember")}
                         </button>
                       </PortalTooltip>
                     ) : null}
@@ -213,7 +215,7 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
                   className="haish-approval-btn haish-approval-btn-deny"
                   onClick={() => onDecide('deny')}
                 >
-                  {replacingRuntime ? 'Keep Current Version' : 'Deny'}
+                  {replacingRuntime ? remainingUiText("Keep Current Version") : remainingUiText("Deny")}
                 </button>
               </>
             )}
@@ -225,6 +227,7 @@ function ApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, e
 }
 
 function WorkflowApprovalCard({ request, busy, onDecide, collapsed, onToggleCollapsed, resolved = false }) {
+  useRemainingUiLocale();
   const [feedback, setFeedback] = useState('');
   const isBusy = Boolean(busy);
   const preview = requestPreview(request);
@@ -257,19 +260,19 @@ function WorkflowApprovalCard({ request, busy, onDecide, collapsed, onToggleColl
           <div className="haish-approval-intent"><Markdown source={summaryText} /></div>
           {resolved ? (
             <div className={`haish-workflow-resolution is-${request.decision || 'cancelled'}`}>
-              <strong>{request.decision === 'approved' ? 'Approved' : request.decision === 'rejected' ? 'Rejected' : 'Cancelled'}</strong>
+              <strong>{request.decision === 'approved' ? remainingUiText("Approved") : request.decision === 'rejected' ? remainingUiText("Rejected") : remainingUiText("Cancelled")}</strong>
               {request.feedback ? <p>{request.feedback}</p> : null}
             </div>
           ) : (
             <>
               {request.previous_feedback ? (
                 <div className="haish-workflow-previous-feedback">
-                  <strong>Previous feedback</strong>
+                  <strong>{remainingUiText("Previous feedback")}</strong>
                   <span>{request.previous_feedback}</span>
                 </div>
               ) : null}
               <label className="haish-workflow-feedback-label" htmlFor={`workflow-feedback-${request.request_id}`}>
-                Feedback <span>required when going back</span>
+                {remainingUiText("Feedback")} <span>{remainingUiText("required when going back")}</span>
               </label>
               <textarea
                 id={`workflow-feedback-${request.request_id}`}
@@ -277,19 +280,19 @@ function WorkflowApprovalCard({ request, busy, onDecide, collapsed, onToggleColl
                 value={feedback}
                 disabled={isBusy}
                 rows={3}
-                placeholder="Describe what needs to change"
+                placeholder={remainingUiText("Describe what needs to change")}
                 onChange={(event) => setFeedback(event.target.value)}
               />
               <div className="haish-approval-actions">
                 {isBusy ? (
                   <div className="haish-approval-progress" role="status" aria-live="polite">
                     <span className="haish-approval-spinner" aria-hidden="true" />
-                    <span>{busy === 'reject' ? 'Going back...' : 'Continuing...'}</span>
+                    <span>{busy === 'reject' ? remainingUiText("Going back...") : remainingUiText("Continuing...")}</span>
                   </div>
                 ) : (
                   <>
                     <button type="button" className="haish-approval-btn haish-approval-btn-once" onClick={() => onDecide('approve', feedback)}>
-                      Next
+                      {remainingUiText("Next")}
                     </button>
                     <button
                       type="button"
@@ -297,7 +300,7 @@ function WorkflowApprovalCard({ request, busy, onDecide, collapsed, onToggleColl
                       disabled={!feedback.trim()}
                       onClick={() => onDecide('reject', feedback)}
                     >
-                      Back
+                      {remainingUiText("Back")}
                     </button>
                   </>
                 )}
@@ -400,6 +403,7 @@ export function ToolApprovalCard({ request, embedded = false }) {
 }
 
 export function ApprovalInline({ conversationId }) {
+  useRemainingUiLocale();
   const [pending, setPending] = useState([]);
   const [busy, setBusy] = useState({});
   const [error, setError] = useState('');
@@ -485,7 +489,7 @@ export function ApprovalInline({ conversationId }) {
           />
           {rest > 0 ? (
             <div className="haish-approval-queue">
-              {rest} pending request{rest === 1 ? '' : 's'} queued
+              {rest} {remainingUiText("pending request")}{rest === 1 ? '' : 's'} {remainingUiText("queued")}
             </div>
           ) : null}
         </div>
@@ -504,6 +508,7 @@ export function WorkflowApprovalInline({
   createdAt = null,
   completedAt = null,
 }) {
+  useRemainingUiLocale();
   const [request, setRequest] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -571,7 +576,7 @@ export function WorkflowApprovalInline({
         <div className="chat-bubble-meta">
           <span className="chat-bubble-meta-main">
             <span className="chat-speaker-avatar" aria-hidden="true"><span className="ico-assistant-avatar" /></span>
-            <span>Assistant</span>
+            <span>{remainingUiText("Assistant")}</span>
           </span>
         </div>
         <div className="haish-approval-slot">
@@ -592,8 +597,8 @@ export function WorkflowApprovalInline({
           {messageClock ? <span className="chat-bubble-clock">{messageClock}</span> : null}
           {copyText ? <CopyMessageButton copied={copied} onCopy={handleCopy} /> : null}
           {onRetry ? (
-            <PortalTooltip text="ReRun" position="above">
-              <button type="button" className="chat-bubble-copy" onClick={onRetry} aria-label="ReRun this node">
+            <PortalTooltip text={remainingUiText("ReRun")} position="above">
+              <button type="button" className="chat-bubble-copy" onClick={onRetry} aria-label={remainingUiText("ReRun this node")}>
                 <AppIcon name="retry" size={15} />
               </button>
             </PortalTooltip>

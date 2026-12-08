@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { API_BASE } from '../../../shared/api/base.js';
 import { apiFetch, parseResponseMessage } from '../../../shared/api/client.js';
@@ -5,7 +6,8 @@ import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { AnimateDialog } from '../../../shared/ui/AnimateDialog.jsx';
 import { ArrowRight, Check, ChevronRight, PanelsTopLeft, Info, LoaderCircle, Monitor, Power, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
-import { Button } from '../../../shared/ui/settings-elements/ui/button.tsx';
+import { Button as PlainButton } from '../../../shared/ui/settings-elements/ui/button.tsx';
+import { SettingsGlassButton as Button } from './SettingsGlass.jsx';
 import { Badge } from '../../../shared/ui/settings-elements/ui/badge.tsx';
 import { Checkbox } from '../../../shared/ui/settings-elements/ui/checkbox.tsx';
 import { Field, FieldContent, FieldLabel, FieldDescription } from '../../../shared/ui/settings-elements/ui/field.tsx';
@@ -15,6 +17,7 @@ import { browserDependencyAction, browserStatusMeta, browserSetupHeading, hasBro
 
 // Server owns installation and routing. Merely opening this pane is read-only.
 export function BrowserConfigEditor({ onToast }) {
+  useUiLocale();
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +33,7 @@ export function BrowserConfigEditor({ onToast }) {
     const refresh = async () => {
       try {
         const response = await apiFetch(`${API_BASE}/api/settings/tools/browser`, { signal: controller.signal });
-        if (!response.ok) throw new Error(await parseResponseMessage(response, response.status === 404 ? 'This runtime does not support Browser settings yet. Your existing browser path is unchanged.' : 'Could not read Browser settings.'));
+        if (!response.ok) throw new Error(await parseResponseMessage(response, response.status === 404 ? uiText("This runtime does not support Browser settings yet. Your existing browser path is unchanged.") : uiText("Could not read Browser settings.")));
         const next = await response.json();
         if (!stopped) { setState(next); setError(''); }
       } catch (failure) {
@@ -52,15 +55,15 @@ export function BrowserConfigEditor({ onToast }) {
       const response = await apiFetch(`${API_BASE}/api/settings/tools/browser`, {
         method: 'POST', body: JSON.stringify({ action: name, confirmed, allow_replace: needsConsent && replace }),
       });
-      if (!response.ok) throw new Error(await parseResponseMessage(response, 'Browser configuration failed.'));
+      if (!response.ok) throw new Error(await parseResponseMessage(response, uiText("Browser configuration failed.")));
       setState(await response.json());
       setConsent(false); setReplace(false); setConfirmReplace(false);
-      if (name === 'keep_existing_logins') onToast('success', 'Existing logins kept. Import will not resume.');
-      if (name === 'replace_logins') onToast('success', 'Login replacement requested. Keep Haish open and refresh open pages after it finishes.');
-      if (name === 'disable') onToast('success', 'Disabled. Future browser calls use your original Chrome connection.');
+      if (name === 'keep_existing_logins') onToast('success', uiText("Existing logins kept. Import will not resume."));
+      if (name === 'replace_logins') onToast('success', uiText("Login replacement requested. Keep Haish open and refresh open pages after it finishes."));
+      if (name === 'disable') onToast('success', uiText("Disabled. Future browser calls use your original Chrome connection."));
     } catch (failure) {
       setConfirmReplace(false);
-      onToast('error', failure.message || 'Browser configuration failed.');
+      onToast('error', failure.message || uiText("Browser configuration failed."));
     } finally { setBusy(false); setPendingAction(''); }
   };
   const mismatch = ['version_mismatch', 'invalid'].includes(state?.dependency_status);
@@ -77,68 +80,68 @@ export function BrowserConfigEditor({ onToast }) {
   const blocked = busy || Boolean(error);
   const primaryDisabled = blocked || (dependency.consent && (!consent || (!state?.initial_import_error && mismatch && !replace)));
   return <div className="settings-content-modern browser-settings">
-    <div className="settings-page-heading"><h1>Browser</h1></div>
+    <div className="settings-page-heading"><h1>{uiText("Browser")}</h1></div>
     <section className="browser-settings-surface" aria-labelledby="browser-sync-title">
       <Item className="browser-feature-heading">
         <ItemMedia variant="icon"><PanelsTopLeft size={18} /></ItemMedia>
-        <ItemContent><ItemTitle><h2 id="browser-sync-title">Haish Browser</h2></ItemTitle><ItemDescription>Import once, replace manually, or sign in here.</ItemDescription></ItemContent>
-        <Badge variant="secondary" className={`browser-status ${status.tone}`} role="status">{status.loading ? <LoaderCircle size={12} className="settings-spin" aria-hidden="true" /> : status.tone === 'success' ? <Check size={12} aria-hidden="true" /> : status.tone === 'warning' ? <Info size={12} aria-hidden="true" /> : null}<span className="browser-status-label">{status.label}</span></Badge>
+        <ItemContent><ItemTitle><h2 id="browser-sync-title">{uiText("Haish Browser")}</h2></ItemTitle><ItemDescription>{uiText("Import once, replace manually, or sign in here.")}</ItemDescription></ItemContent>
+        <Badge variant="secondary" className={`browser-status ${status.tone}`} role="status">{status.loading ? <LoaderCircle size={12} className="settings-spin" aria-hidden="true" /> : status.tone === 'success' ? <Check size={12} aria-hidden="true" /> : status.tone === 'warning' ? <Info size={12} aria-hidden="true" /> : null}<span className="browser-status-label">{uiText(status.label)}</span></Badge>
       </Item>
       <div className="browser-feature-body">
-        <div className="browser-connection" aria-label="One-time local login import">
-          <span><Monitor size={16} /><strong>Personal Chrome</strong></span><ArrowRight size={16} aria-hidden="true" /><span><PanelsTopLeft size={16} /><strong>Haish browser</strong><Badge variant="outline">Local only</Badge></span>
+        <div className="browser-connection" aria-label={uiText("One-time local login import")}>
+          <span><Monitor size={16} /><strong>{uiText("Personal Chrome")}</strong></span><ArrowRight size={16} aria-hidden="true" /><span><PanelsTopLeft size={16} /><strong>{uiText("Haish browser")}</strong></span>
         </div>
-        {runtimeIssue && !running && !state.message && <p className="browser-runtime-issue" role="status"><Info size={14} />{runtimeIssue}{dependency.action === 'check' ? ' Run Check browser.' : ''}</p>}
+        {runtimeIssue && !running && !state.message && <p className="browser-runtime-issue" role="status"><Info size={14} />{uiText(runtimeIssue)}{dependency.action === 'check' ? ` ${uiText('Run Check browser.')}` : ''}</p>}
       </div>
-      {(running || state?.message) && <div className={`browser-setup-status ${running || !state?.error_code ? '' : 'needs-attention'}`} role="status">{running ? <LoaderCircle size={16} className="settings-spin" /> : <Info size={16} />}<div><strong>{browserSetupHeading(state)}</strong><p>{state.message || 'Preparing dependencies and browser configuration…'}</p></div></div>}
+      {(running || state?.message) && <div className={`browser-setup-status ${running || !state?.error_code ? '' : 'needs-attention'}`} role="status">{running ? <LoaderCircle size={16} className="settings-spin" /> : <Info size={16} />}<div><strong>{uiText(browserSetupHeading(state))}</strong><p>{state.message || uiText("Preparing dependencies and browser configuration…")}</p></div></div>}
       {showConsent && <div className="browser-setup-fields">
         <Field orientation="horizontal" className="browser-consent" data-disabled={blocked}>
           <Checkbox id="browser-sync-consent" checked={consent} onCheckedChange={value => setConsent(value === true)} disabled={blocked} aria-describedby="browser-sync-consent-description" />
-          <FieldContent><FieldLabel htmlFor="browser-sync-consent">{state.initial_import_error ? 'Keep existing logins' : dependency.action === 'import_logins' ? 'Allow one-time Chrome login import' : 'Allow browser dependency installation'}</FieldLabel><FieldDescription id="browser-sync-consent-description">{state.initial_import_error ? 'Skip remaining import. Sign in manually in Haish Browser.' : dependency.action === 'import_logins' ? 'Copy Chrome Cookies once, after you authorize the connection in Chrome.' : 'Install browser-use and the browser runtime as needed. Stable Chrome must already be installed. This does not import logins.'}</FieldDescription></FieldContent>
+          <FieldContent><FieldLabel htmlFor="browser-sync-consent">{state.initial_import_error ? uiText("Keep existing logins") : dependency.action === 'import_logins' ? uiText("Allow one-time Chrome login import") : uiText("Allow browser dependency installation")}</FieldLabel><FieldDescription id="browser-sync-consent-description">{state.initial_import_error ? uiText("Skip remaining import. Sign in manually in Haish Browser.") : dependency.action === 'import_logins' ? uiText("Copy Chrome Cookies once, after you authorize the connection in Chrome.") : uiText("Install browser-use and the browser runtime as needed. Stable Chrome must already be installed. This does not import logins.")}</FieldDescription></FieldContent>
         </Field>
         {mismatch && !state.initial_import_error && <Field orientation="horizontal" className="browser-consent browser-replace-consent" data-disabled={blocked}>
           <Checkbox id="browser-runtime-replace" checked={replace} onCheckedChange={value => setReplace(value === true)} disabled={blocked} aria-describedby="browser-runtime-replace-description" />
-          <FieldContent><FieldLabel htmlFor="browser-runtime-replace">Replace incompatible Browser Runtime</FieldLabel><FieldDescription id="browser-runtime-replace-description">Install browser-use {state.required_version}. Other tools may share this CLI.</FieldDescription></FieldContent>
+          <FieldContent><FieldLabel htmlFor="browser-runtime-replace">{uiText("Replace incompatible Browser Runtime")}</FieldLabel><FieldDescription id="browser-runtime-replace-description">{uiText("Install browser-use")} {state.required_version}{uiText(". Other tools may share this CLI.")}</FieldDescription></FieldContent>
         </Field>}
       </div>}
       <div className="browser-settings-actions">
-        <span className="browser-action-hint"><ShieldCheck size={14} />{running ? (syncing ? (state?.sync_mode === 'replace' ? 'Replacing logins' : 'Importing logins once') : maintenance ? 'Logins and browser selection stay unchanged' : state?.step === 'waiting_allow' ? 'Click Allow in Chrome' : 'Keep Haish open during setup') : state?.enabled ? 'Account sessions stay on this device' : state?.initial_import_complete ? 'Saved logins stay in Haish Browser' : 'Import only after you authorize Chrome'}</span>
+        <span className="browser-action-hint"><ShieldCheck size={14} />{running ? (syncing ? (state?.sync_mode === 'replace' ? uiText("Replacing logins") : uiText("Importing logins once")) : maintenance ? uiText("Logins and browser selection stay unchanged") : state?.step === 'waiting_allow' ? uiText("Click Allow in Chrome") : uiText("Keep Haish open during setup")) : state?.enabled ? uiText("Account sessions stay on this device") : state?.initial_import_complete ? uiText("Saved logins stay in Haish Browser") : uiText("Import only after you authorize Chrome")}</span>
         <div className={`browser-action-buttons${state?.enabled && !running && !showConsent ? ' browser-maintenance-actions' : ''}`}>
-          {running ? <Button variant="outline" size="sm" disabled={busy} onClick={() => action('cancel')}>{pendingAction === 'cancel' ? 'Cancelling…' : maintenance ? 'Cancel' : syncing ? (state?.sync_mode === 'replace' ? 'Cancel replacement' : 'Cancel import') : 'Cancel setup'}</Button> : <>
-            {state && (state.enabled || dependency.action === 'check') && <PortalTooltip text="Verify browser-use and Chrome without installing or changing logins" position="above" multiline>
-              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' || state.step === 'check' ? 'Checking…' : 'Check browser'}</Button>
+          {running ? <Button variant="outline" size="sm" disabled={busy} onClick={() => action('cancel')}>{pendingAction === 'cancel' ? uiText("Cancelling…") : maintenance ? uiText("Cancel") : syncing ? (state?.sync_mode === 'replace' ? uiText("Cancel replacement") : uiText("Cancel import")) : uiText("Cancel setup")}</Button> : <>
+            {state && (state.enabled || dependency.action === 'check') && <PortalTooltip text={uiText("Verify browser-use and Chrome without installing or changing logins")} position="above" multiline>
+              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('check')}><Wrench size={14} />{pendingAction === 'check' || state.step === 'check' ? uiText("Checking…") : uiText("Check browser")}</Button>
             </PortalTooltip>}
-            {state?.enabled && <PortalTooltip text="Use original Chrome connection for new calls" position="above" multiline>
-              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('disable')}><Power size={14} />{pendingAction === 'disable' ? 'Disabling…' : 'Disable'}</Button>
+            {state?.enabled && <PortalTooltip text={uiText("Use original Chrome connection for new calls")} position="above" multiline>
+              <Button variant="outline" size="sm" disabled={blocked} onClick={() => action('disable')}><Power size={14} />{pendingAction === 'disable' ? uiText("Disabling…") : uiText("Disable")}</Button>
             </PortalTooltip>}
-            {canReplace && <PortalTooltip text="Asks for confirmation, then copies personal Chrome Cookies over Haish Browser" position="above" multiline>
-              <Button variant="outline" size="sm" disabled={blocked} onClick={() => setConfirmReplace(true)}><RefreshCw size={14} />Replace logins</Button>
+            {canReplace && <PortalTooltip text={uiText("Asks for confirmation, then copies personal Chrome Cookies over Haish Browser")} position="above" multiline>
+              <Button variant="outline" size="sm" disabled={blocked} onClick={() => setConfirmReplace(true)}><RefreshCw size={14} />{uiText("Replace logins")}</Button>
             </PortalTooltip>}
-            {state && dependency.action && dependency.action !== 'check' && <Button size="sm" disabled={primaryDisabled} onClick={() => action(dependency.action)}>{busy && <LoaderCircle size={14} className="settings-spin" />}{busy ? 'Starting…' : dependency.label}</Button>}
-            {!state && <Button size="sm" disabled>Checking…</Button>}
+            {state && dependency.action && dependency.action !== 'check' && <Button size="sm" disabled={primaryDisabled} onClick={() => action(dependency.action)}>{busy && <LoaderCircle size={14} className="settings-spin" />}{busy ? uiText("Starting…") : uiText(dependency.label)}</Button>}
+            {!state && <Button size="sm" disabled>{uiText("Checking…")}</Button>}
           </>}
         </div>
       </div>
     </section>
-    {error && <ErrorState variant="inline" detail={error} />}
-    <AnimateDialog open={Boolean(confirmReplace && canReplace)} danger title="Replace Haish Browser logins"
-      description="Copy the current personal Chrome Cookies over the Haish Browser profile. Existing Haish logins and open pages may be lost; refresh pages afterwards."
+    {error && <ErrorState variant="inline" detail={uiText(error)} />}
+    <AnimateDialog open={Boolean(confirmReplace && canReplace)} danger title={uiText("Replace Haish Browser logins")}
+      description={uiText("Copy the current personal Chrome Cookies over the Haish Browser profile. Existing Haish logins and open pages may be lost; refresh pages afterwards.")}
       onClose={() => setConfirmReplace(false)}
       onOpenAutoFocus={() => { replaceTriggerRef.current = document.activeElement; }}
       onCloseAutoFocus={event => { event.preventDefault(); if (replaceTriggerRef.current?.isConnected) replaceTriggerRef.current.focus(); }}>
       <div className="haish-dialog-actions">
-        <button type="button" onClick={() => setConfirmReplace(false)}>Cancel</button>
-        <button type="button" className="primary" onClick={() => { setConfirmReplace(false); action('replace_logins'); }}>Replace logins</button>
+        <button type="button" onClick={() => setConfirmReplace(false)}>{uiText("Cancel")}</button>
+        <button type="button" className="primary" onClick={() => { setConfirmReplace(false); action('replace_logins'); }}>{uiText("Replace logins")}</button>
       </div>
     </AnimateDialog>
     <Collapsible className="browser-settings-details">
-      <CollapsibleTrigger asChild><Button variant="ghost" size="sm"><Info size={14} />Details<ChevronRight size={14} className="browser-details-chevron" /></Button></CollapsibleTrigger>
+      <CollapsibleTrigger asChild><PlainButton variant="ghost" size="sm"><Info size={14} />{uiText("Details")}<ChevronRight size={14} className="browser-details-chevron" /></PlainButton></CollapsibleTrigger>
       <CollapsibleContent><div className="browser-details-content">
         <dl className="browser-details-list">
-          {state && <div><dt>Runtime</dt><dd><span>browser-use {state.required_version} · Chrome</span></dd></div>}
-          <div><dt>Imported</dt><dd>Cookies only · site data stays in Chrome</dd></div>
-          <div><dt>Updates</dt><dd>Manual · Replace logins re-copies Chrome Cookies</dd></div>
-          {hasBrowserImportSummary(state) && <><div><dt>Last sync</dt><dd>{formatBrowserSyncTime(state?.last_operation?.at || state?.last_sync)}</dd></div><div><dt>Cookies</dt><dd>{formatBrowserCookieCount(state)}</dd></div></>}
+          {state && <div><dt>{uiText("Runtime")}</dt><dd><span>browser-use {state.required_version} · Chrome</span></dd></div>}
+          <div><dt>{uiText("Imported")}</dt><dd>{uiText("Cookies only · site data stays in Chrome")}</dd></div>
+          <div><dt>{uiText("Updates")}</dt><dd>{uiText("Manual · Replace logins re-copies Chrome Cookies")}</dd></div>
+          {hasBrowserImportSummary(state) && <><div><dt>{uiText("Last sync")}</dt><dd>{formatBrowserSyncTime(state?.last_operation?.at || state?.last_sync)}</dd></div><div><dt>{uiText("Cookies")}</dt><dd>{formatBrowserCookieCount(state)}</dd></div></>}
         </dl>
       </div></CollapsibleContent>
     </Collapsible>

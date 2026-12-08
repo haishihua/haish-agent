@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat, useLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { CircleFadingArrowUp, LoaderCircle } from 'lucide-react';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
@@ -21,7 +22,7 @@ function currentVersionLabel(state) {
 // 其余状态都不是按钮，是一行安静的提示。
 function updateEntryLabel(state) {
   if (state?.status === 'available') {
-    return state.availableVersion ? `Update to v${state.availableVersion}` : 'Update available';
+    return state.availableVersion ? uiFormat('Update to v{version}', { version: state.availableVersion }) : 'Update available';
   }
   if (state?.status === 'error' && state.canInstall) return 'Retry install';
   return '';
@@ -30,7 +31,7 @@ function updateEntryLabel(state) {
 // 「弱提示」：一行字说清「现在是什么版本、对没对过版本」——装了没装、是不是最新都在这里看。
 function updateHintText(state, canCheck) {
   const current = currentVersionLabel(state);
-  const withCurrent = (text) => (current ? `${current} · ${text}` : text);
+  const withCurrent = (text) => (current ? `${current} · ${uiText(text)}` : uiText(text));
   if (!state) return canCheck ? withCurrent('Check for updates') : 'Updates unavailable';
   switch (state.status) {
     case 'idle':
@@ -56,10 +57,10 @@ function updateTooltipText(state, canCheck) {
     case 'checking':
       return 'Checking for updates';
     case 'not-available':
-      return state.currentVersion ? `You're on v${state.currentVersion} · click to check again` : "You're up to date";
+      return state.currentVersion ? uiFormat("You're on v{version} · click to check again", { version: state.currentVersion }) : "You're up to date";
     case 'available':
       return state.availableVersion
-        ? `Download and install v${state.availableVersion}`
+        ? uiFormat('Download and install v{version}', { version: state.availableVersion })
         : 'Download and install the update';
     case 'downloading':
       return 'Downloading update';
@@ -67,7 +68,7 @@ function updateTooltipText(state, canCheck) {
       return state.isPackaged ? 'Install updates manually from the release page' : 'Updates are only available in installed builds';
     case 'error':
       if (!state.message) return 'Update failed · click to try again';
-      return state.canInstall ? `${state.message} · click to retry install` : `${state.message} · click to try again`;
+      return state.canInstall ? `${state.message} · ${uiText('click to retry install')}` : `${state.message} · ${uiText('click to try again')}`;
     default:
       return state.message || 'Check for updates';
   }
@@ -77,16 +78,16 @@ function notifyUpdateState(onToast, state) {
   if (!onToast || !state) return;
   switch (state.status) {
     case 'not-available':
-      onToast('success', state.currentVersion ? `Up to date · v${state.currentVersion}` : 'Up to date');
+      onToast('success', state.currentVersion ? uiFormat('Up to date · v{version}', { version: state.currentVersion }) : uiText("Up to date"));
       break;
     case 'downloaded':
-      onToast('info', state.availableVersion ? `Installing v${state.availableVersion}…` : 'Installing update…');
+      onToast('info', state.availableVersion ? uiFormat('Installing v{version}…', { version: state.availableVersion }) : uiText("Installing update…"));
       break;
     case 'unsupported':
       onToast('info', updateTooltipText(state, false));
       break;
     case 'error':
-      onToast('error', state.message || 'Update failed');
+      onToast('error', state.message || uiText("Update failed"));
       break;
     default:
       break;
@@ -94,6 +95,7 @@ function notifyUpdateState(onToast, state) {
 }
 
 export function AppUpdateFooter({ onToast }) {
+  useLocale();
   const [updateState, setUpdateState] = React.useState(null);
   const [updateBusy, setUpdateBusy] = React.useState(false);
   const desktop = getDesktopUpdateApi();
@@ -202,14 +204,14 @@ export function AppUpdateFooter({ onToast }) {
   // 所以点了之后（updateBusy）后台一广播 checking 就切出灰卡；没点过的启动静默对版本仍然只动那行字。
   const jobProgress = updateJobProgress(updateState, { userInitiated: updateBusy });
   if (jobProgress) {
-    return <div className="app-update-footer"><JobProgress {...jobProgress} /></div>;
+    return <div className="app-update-footer"><JobProgress {...jobProgress} title={uiText(jobProgress.title)} stages={jobProgress.stages.map(stage => ({ ...stage, name: uiText(stage.name) }))} /></div>;
   }
 
   const quiet = !entryLabel;
-  const label = entryLabel || updateHintText(updateState, canCheck);
+  const label = uiText(entryLabel || updateHintText(updateState, canCheck));
   const tooltipText = updateState?.status === 'available' && desktop?.platform === 'linux'
-    ? `${updateTooltipText(updateState, canCheck)} · system authentication required`
-    : updateTooltipText(updateState, canCheck);
+    ? `${uiText(updateTooltipText(updateState, canCheck))} · ${uiText('system authentication required')}`
+    : uiText(updateTooltipText(updateState, canCheck));
   const UpdateIcon = loading ? LoaderCircle : CircleFadingArrowUp;
 
   return (

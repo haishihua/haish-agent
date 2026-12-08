@@ -1,3 +1,4 @@
+import { translate as uiText, uiFormat } from '../../../shared/lib/locale.js';
 import { reconcileSettings, copySettingsResponse, hasSettingsVersion } from '../../../shared/lib/settings-sync.js';
 import { setImageProviderEnabled, setVisionProviderEnabled } from '../model/llm-settings.js';
 import { withoutStoredSkillInventory } from '../model/live-tools-settings.js';
@@ -14,7 +15,6 @@ export function createSettingsHandlers(ctx) {
     beginLlmSettingsWrite,
     SETTINGS_RECORDS_STORAGE_KEY,
     WEB_SEARCH_PROVIDER_OPTIONS,
-    activeTab,
     skillConversationId,
     invalidateSkillInventory,
     beginToolsSettingsSave,
@@ -34,7 +34,6 @@ export function createSettingsHandlers(ctx) {
     normalizeWorkflowSettings,
     parseResponseMessage,
     payloadForCustomWorkflow,
-    setActiveTab,
     setAgentCatalog,
     setAgentSettingsDraft,
     setSettingsMode,
@@ -52,7 +51,7 @@ export function createSettingsHandlers(ctx) {
   const skillContextQuery = skillConversationId === undefined ? '' : `?conversation_id=${encodeURIComponent(skillConversationId || '')}`;
 
   function handleToggleSettings() {
-    if (activeTab !== 'dashboard') setActiveTab('dashboard');
+    // Settings overlays the current page; leave its navigation intact on exit.
     // Section and subtab selections live in AppShell, so a Settings remount
     // restores the last page. First entry still uses AppShell's default tab.
     setSettingsMode((enabled) => !enabled);
@@ -62,7 +61,7 @@ export function createSettingsHandlers(ctx) {
     const finish = beginLlmSettingsWrite(llmSettingsDraft);
     try {
       const response = await apiFetch(`${API_BASE}${path}`, init, { json: false });
-      if (!response.ok) throw new Error(await parseResponseMessage(response, `${failureMessage}: ${response.status}`));
+      if (!response.ok) throw new Error(await parseResponseMessage(response, uiFormat('{message}: {status}', { message: uiText(failureMessage), status: response.status })));
       finish(await response.json());
     } finally {
       finish();
@@ -85,7 +84,7 @@ export function createSettingsHandlers(ctx) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(buildMemorySettingsPayload(settingsRecordsDraft)),
         }, { json: false });
-        if (!response.ok) throw new Error(await parseResponseMessage(response, `memory settings save failed: ${response.status}`));
+        if (!response.ok) throw new Error(await parseResponseMessage(response, uiFormat('memory settings save failed: {status}', { status: response.status })));
         const payload = await response.json();
         setSettingsRecordsDraft(prev => applyMemorySettingsPayloadToRecords(prev, payload));
         // 保存后由服务端存的测试结果接手，会话内的临时状态清空。
@@ -117,7 +116,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify(toolsPayload),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `settings save failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('settings save failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       const payload = await response.json();
@@ -171,8 +170,8 @@ export function createSettingsHandlers(ctx) {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(nextDraft),
-      }, `${scope} provider update failed`);
-      showToast('success', `${scope} provider ${enabled ? 'enabled' : 'disabled'}`);
+      }, uiFormat('{scope} provider update failed', { scope: uiText(scope) }));
+      showToast('success', uiFormat(enabled ? '{scope} provider enabled' : '{scope} provider disabled', { scope: uiText(scope) }));
       return true;
     } catch (error) {
       showToast('error', String(error?.message || error));
@@ -191,7 +190,7 @@ export function createSettingsHandlers(ctx) {
   async function fetchAgentSettingsPayload() {
     const response = await apiFetch(`${API_BASE}/api/settings/agents`, { method: 'GET' }, { json: false });
     if (!response.ok) {
-      const message = await parseResponseMessage(response, `agent settings fetch failed: ${response.status}`);
+      const message = await parseResponseMessage(response, uiFormat('agent settings fetch failed: {status}', { status: response.status }));
       throw new Error(message);
     }
     return response.json();
@@ -232,7 +231,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify({ enabled }),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `agent settings save failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('agent settings save failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyAgentSettingsPayload(await response.json());
@@ -268,7 +267,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify(payload),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `agent save failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('agent save failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyAgentSettingsPayload(await response.json());
@@ -297,7 +296,7 @@ export function createSettingsHandlers(ctx) {
         method: 'DELETE',
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `agent delete failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('agent delete failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyAgentSettingsPayload(await response.json());
@@ -319,7 +318,7 @@ export function createSettingsHandlers(ctx) {
   async function fetchWorkflowSettingsPayload() {
     const response = await apiFetch(`${API_BASE}/api/settings/workflows`, { method: 'GET' }, { json: false });
     if (!response.ok) {
-      const message = await parseResponseMessage(response, `workflow settings fetch failed: ${response.status}`);
+      const message = await parseResponseMessage(response, uiFormat('workflow settings fetch failed: {status}', { status: response.status }));
       throw new Error(message);
     }
     return response.json();
@@ -339,7 +338,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify(payload),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `workflow settings save failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('workflow settings save failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyWorkflowSettingsPayload(await response.json());
@@ -377,7 +376,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify(payload),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `workflow save failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('workflow save failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyWorkflowSettingsPayload(await response.json());
@@ -402,7 +401,7 @@ export function createSettingsHandlers(ctx) {
         method: 'DELETE',
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `workflow delete failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('workflow delete failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       applyWorkflowSettingsPayload(await response.json());
@@ -431,7 +430,7 @@ export function createSettingsHandlers(ctx) {
         })),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `llm test failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('llm test failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       await response.json();
@@ -454,11 +453,11 @@ export function createSettingsHandlers(ctx) {
         }),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `web search provider test failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('web search provider test failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       await response.json();
-      showToast('success', `${providerLabel} API key test passed`);
+      showToast('success', uiFormat('{name} API key test passed', { name: providerLabel }));
       return true;
     } catch (error) {
       showToast('error', String(error?.message || error));
@@ -503,11 +502,11 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify(payload),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `${label} connection test failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('{name} connection test failed: {status}', { name: label, status: response.status }));
         throw new Error(message);
       }
       const result = await response.json();
-      const message = String(result?.message || `${label} connection verified.`);
+      const message = String(result?.message || uiFormat('{name} connection verified.', { name: label }));
       setStatus('success', message, 'testing');
       showToast('success', message);
       return true;
@@ -525,7 +524,7 @@ export function createSettingsHandlers(ctx) {
       const response = await apiFetch(`${API_BASE}/api/settings/tools/skills/install${skillContextQuery}${skillContextQuery ? '&' : '?'}scope=${encodeURIComponent(scope)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file,
       }, { json: false });
-      if (!response.ok) throw new Error(await parseResponseMessage(response, `Skill install failed (${response.status})`));
+      if (!response.ok) throw new Error(await parseResponseMessage(response, uiFormat('Skill install failed ({status})', { status: response.status })));
       const payload = await response.json();
       setSettingsRecordsDraft(prev => applyToolsSettingsPayloadToRecords(prev, copySettingsResponse(payload, { skills: payload.skills })));
       showToast('success', 'Skill installed');
@@ -549,7 +548,7 @@ export function createSettingsHandlers(ctx) {
         body: JSON.stringify({ enabled }),
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `skill update failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('skill update failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       const payload = await response.json();
@@ -573,7 +572,7 @@ export function createSettingsHandlers(ctx) {
         method: 'DELETE',
       }, { json: false });
       if (!response.ok) {
-        const message = await parseResponseMessage(response, `skill uninstall failed: ${response.status}`);
+        const message = await parseResponseMessage(response, uiFormat('skill uninstall failed: {status}', { status: response.status }));
         throw new Error(message);
       }
       const payload = await response.json();

@@ -1,4 +1,5 @@
 import React from 'react';
+import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import { autoUpdate, flip, FloatingFocusManager, FloatingPortal, inline, offset, shift, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
 import { QuoteBlock, SelectionToolbar } from '../../../shared/ui/agent-elements/Quote.jsx';
 import { annotationError, annotationRange, annotationRectFitsRow, annotationText, captureAnnotationSelection, findAnnotationRange } from '../model/message-annotations.js';
@@ -12,6 +13,7 @@ import './message-annotations.css';
 
 /** Selection is snapshotted before focus moves into the comment editor. */
 export const MessageAnnotations = React.forwardRef(function MessageAnnotations({ listRef, items, drafts, onSave, onSaved, onError, onNavigate }, ref) {
+  useLocale();
   const [selection, setSelection] = React.useState(null);
   const [editor, setEditor] = React.useState(null);
   const [comment, setComment] = React.useState('');
@@ -42,7 +44,7 @@ export const MessageAnnotations = React.forwardRef(function MessageAnnotations({
   }, [anchorTo, listRef, refs, onNavigate]);
   const jump = React.useCallback((item) => {
     const range = findAnnotationRange(listRef.current, item);
-    if (!range) { onError('The quoted text could not be located in this conversation.'); return; }
+    if (!range) { onError(uiText('The quoted text could not be located in this conversation.')); return; }
     onError('');
     onNavigate?.();
     scrollToConversationMatch(listRef.current, range);
@@ -221,10 +223,10 @@ export const MessageAnnotations = React.forwardRef(function MessageAnnotations({
       onClick={() => drafts.some((draft) => draft.id === item.id) ? edit(item) : jump(item)}>{index}</button>)}
     {(selection || editor) && <FloatingFocusManager context={context} modal={false} disabled={!editor} initialFocus={inputRef} returnFocus>
       <div ref={refs.setFloating} style={floatingStyles} className="haish-annotation-floating" {...getFloatingProps()}
-        role={editor ? 'dialog' : undefined} aria-label={editor ? 'Comment on selected text' : undefined}>
+        role={editor ? 'dialog' : undefined} aria-label={editor ? uiText('Comment on selected text') : undefined}>
         {editor ? <div className="haish-annotation-editor">
           <QuoteBlock item={{ ...editor, comment: '' }} preview />
-          <textarea ref={inputRef} value={comment} maxLength={2000} rows={2} placeholder="Add an optional comment…" aria-label="Optional comment"
+          <textarea ref={inputRef} value={comment} maxLength={2000} rows={2} placeholder={uiText('Add an optional comment…')} aria-label={uiText('Optional comment')}
             onChange={(event) => setComment(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
@@ -233,8 +235,8 @@ export const MessageAnnotations = React.forwardRef(function MessageAnnotations({
               if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); save(); }
             }} />
           <div className="haish-annotation-editor-actions">
-            <button type="button" onClick={close}>Cancel</button>
-            <button type="button" onClick={save}>{drafts.some((item) => item.id === editor.id) ? 'Save comment' : 'Add to chat'}</button>
+            <button type="button" onClick={close}>{uiText('Cancel')}</button>
+            <button type="button" onClick={save}>{uiText(drafts.some((item) => item.id === editor.id) ? 'Save comment' : 'Add to chat')}</button>
           </div>
         </div> : <SelectionToolbar onComment={begin} />}
       </div>

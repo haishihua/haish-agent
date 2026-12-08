@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
 import { ErrorState } from '../../../../shared/ui/agent-elements/ErrorState.jsx';
 import { AppIcon } from '../../../../shared/ui/AppIcon.jsx';
@@ -12,6 +13,7 @@ import { WorkflowTemplateTextarea, WorkflowVariableSelect } from '../WorkflowFor
 
 // output 节点的属性面板：文本 / 结构化 JSON 两种回包形态，映射表按行编辑。
 export function OutputNodeFields({ selectedNode, availableVariables, isEditable, updateNode }) {
+  useUiLocale();
   const outputMode = selectedNode.output_mode || (selectedNode.output_mapping ? 'json_object' : 'text');
   const outputEntries = workflowOutputMappingEntries(selectedNode);
   const [fieldError, setFieldError] = React.useState('');
@@ -28,11 +30,11 @@ export function OutputNodeFields({ selectedNode, availableVariables, isEditable,
   };
   return (
     <>
-        <WorkflowDetailSelect label="Response type" icon="format"
+        <WorkflowDetailSelect label={uiText("Response type")} icon="format"
           value={outputMode}
           options={[
-            { id: 'text', label: 'Text' },
-            { id: 'json_object', label: 'Structured JSON' },
+            { id: 'text', label: uiText("Text") },
+            { id: 'json_object', label: uiText("Structured JSON") },
           ]}
           onChange={(mode) => {
             if (mode === 'json_object') {
@@ -49,7 +51,7 @@ export function OutputNodeFields({ selectedNode, availableVariables, isEditable,
           disabled={!isEditable}
         />
       {outputMode === 'json_object' ? (
-        <WorkflowDetailSection key={selectedNode.id} title="Outputs" icon="git-branch" collapsible
+        <WorkflowDetailSection key={selectedNode.id} title={uiText("Outputs")} icon="git-branch" collapsible
           className="workflow-output-mapping workflow-detail-mapping"
           action={isEditable ? (
               <button
@@ -60,25 +62,25 @@ export function OutputNodeFields({ selectedNode, availableVariables, isEditable,
                   { key: (() => { let n = outputEntries.length + 1; while (outputEntries.some((entry) => entry.key === `field_${n}`)) n += 1; return `field_${n}`; })(), value: '', type: 'string' },
                 ])}
               >
-                <AppIcon name="plus" size={14} />Add Field
+                <AppIcon name="plus" size={14} />{uiText("Add Field")}
               </button>
             ) : null}>
-          {fieldError ? <ErrorState variant="inline" detail={fieldError} /> : null}
-          <div className="workflow-output-mapping-table" aria-label="output">
+          {fieldError ? <ErrorState variant="inline" detail={uiText(fieldError)} /> : null}
+          <div className="workflow-output-mapping-table" aria-label={uiText('output')}>
             <div className="workflow-output-mapping-row is-header">
-              <span>Name</span>
-              <span>Type</span>
-              <span>Value</span>
+              <span>{uiText("Name")}</span>
+              <span>{uiText("Type")}</span>
+              <span>{uiText("Value")}</span>
               <span className="workflow-output-mapping-action-col" aria-hidden="true" />
             </div>
             {outputEntries.map((entry, index) => (
               <div className="workflow-output-mapping-row" key={index}>
                 <input
                   className="workflow-output-mapping-name"
-                  aria-label="Output field name"
+                  aria-label={uiText("Output field name")}
                   value={entry.key}
                   disabled={!isEditable}
-                  placeholder="field name"
+                  placeholder={uiText("field name")}
                   onChange={(event) => {
                     const key = event.target.value;
                     const next = outputEntries.map((item, itemIndex) => (
@@ -126,7 +128,7 @@ export function OutputNodeFields({ selectedNode, availableVariables, isEditable,
                   <button
                     type="button"
                     className="workflow-json-delete workflow-output-mapping-delete"
-                    aria-label={`delete ${entry.key || 'field'}`}
+                    aria-label={`${uiText('Delete')} ${entry.key || uiText('Field')}`}
                     onClick={() => updateOutputEntries(outputEntries.filter((_, itemIndex) => itemIndex !== index))}
                   >
                     <AppIcon name="delete" size={14} />
@@ -139,9 +141,9 @@ export function OutputNodeFields({ selectedNode, availableVariables, isEditable,
           </div>
         </WorkflowDetailSection>
       ) : (
-        <WorkflowDetailSection key={selectedNode.id} title="Outputs" icon="git-branch" collapsible>
+        <WorkflowDetailSection key={selectedNode.id} title={uiText("Outputs")} icon="git-branch" collapsible>
           <WorkflowTemplateTextarea
-            title="Final text"
+            title={uiText("Final text")}
             unframed
             value={selectedNode.output || '{{input.message}}'}
             variables={availableVariables}

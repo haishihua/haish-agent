@@ -1,9 +1,11 @@
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Search, ChevronUp, ChevronDown, X } from 'lucide-react';
 import { collectConversationMatches, conversationMatchPositions, scrollToConversationMatch } from '../model/conversation-search.js';
 import { HIGHLIGHT_NAMES, clearHighlights, setHighlight } from '../../../shared/lib/css-highlights.js';
 
 export function ConversationSearch({ scrollRef, onSearchChange, loading = false }) {
+  useUiLocale();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [index, setIndex] = React.useState(0);
@@ -100,26 +102,26 @@ export function ConversationSearch({ scrollRef, onSearchChange, loading = false 
     {open && <div className="haish-conversation-search-panel">
       <div className="haish-search-field">
         <Search size={17} aria-hidden="true" className="haish-search-leading-icon" />
-        <input ref={inputRef} autoFocus aria-label="Find in conversation" placeholder="Find in conversation" value={query}
+        <input ref={inputRef} autoFocus aria-label={uiText("Find in conversation")} placeholder={uiText("Find in conversation")} value={query}
           onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Enter') { event.preventDefault(); step(event.shiftKey ? -1 : 1); }
           }} />
-        {query.trim() && <small className="haish-search-count" aria-live="polite">{loading ? 'Searching…' : hits.length ? `${Math.min(index + 1, hits.length)} / ${hits.length}` : '0 matches'}</small>}
-        <button type="button" disabled={!hits.length} aria-label="Previous match" onClick={() => step(-1)}><ChevronUp size={16} /></button>
-        <button type="button" disabled={!hits.length} aria-label="Next match" onClick={() => step(1)}><ChevronDown size={16} /></button>
-        <button type="button" aria-label="Close search" title="Close search" onClick={close}><X size={16} /></button>
+        {query.trim() && <small className="haish-search-count" aria-live="polite">{loading ? uiText("Searching…") : hits.length ? `${Math.min(index + 1, hits.length)} / ${hits.length}` : uiText("0 matches")}</small>}
+        <button type="button" disabled={!hits.length} aria-label={uiText("Previous match")} onClick={() => step(-1)}><ChevronUp size={16} /></button>
+        <button type="button" disabled={!hits.length} aria-label={uiText("Next match")} onClick={() => step(1)}><ChevronDown size={16} /></button>
+        <button type="button" aria-label={uiText("Close search")} title={uiText("Close search")} onClick={close}><X size={16} /></button>
       </div>
-      {active ? <button type="button" className="haish-search-match-preview" aria-label="Jump to match" onClick={() => scrollToConversationMatch(scrollRef.current, active.range)}>{active.before}<mark>{active.match}</mark>{active.after}</button> : query.trim() && <p>{loading ? 'Loading earlier steps…' : 'No matches in loaded messages'}</p>}
+      {active ? <button type="button" className="haish-search-match-preview" aria-label={uiText("Jump to match")} onClick={() => scrollToConversationMatch(scrollRef.current, active.range)}>{active.before}<mark>{active.match}</mark>{active.after}</button> : query.trim() && <p>{loading ? uiText("Loading earlier steps…") : uiText("No matches in loaded messages")}</p>}
     </div>}
-    {open && query.trim() && hits.length > 0 && <div className="haish-search-hit-track" role="group" aria-label="Search match locations">
+    {open && query.trim() && hits.length > 0 && <div className="haish-search-hit-track" role="group" aria-label={uiText("Search match locations")}>
       {positions.map((position, hitIndex) => position !== null && <button
         key={hitIndex}
         type="button"
         className={`haish-search-hit-marker${hits[hitIndex] === active ? ' is-active' : ''}`}
         style={{ top: `${position}%` }}
-        aria-label={`Jump to match ${hitIndex + 1} of ${hits.length}`}
+        aria-label={uiFormat('Jump to match {index} of {count}', { index: hitIndex + 1, count: hits.length })}
         aria-current={hits[hitIndex] === active ? 'true' : undefined}
         tabIndex={hits[hitIndex] === active ? 0 : -1}
         onClick={() => { setIndex(hitIndex); scrollToConversationMatch(scrollRef.current, hits[hitIndex].range); }}

@@ -1,7 +1,7 @@
 import { createQuestAck } from '../../../core/quest-ack.js';
 import { taskSummaryToRuntimeTask } from '../../../core/task-runtime.js';
 import { activeTaskKeys, latestActiveTaskRecord } from '../model/active-task.js';
-import { createDeployRequest, deployRequestConfigError } from '../model/deploy-request.js';
+import { createDeployRequest } from '../model/deploy-request.js';
 import { createImageUploader } from '../model/image-upload.js';
 import { resetRuntimeAfterStop, resolveStopRollback } from '../model/stop-rollback.js';
 
@@ -311,6 +311,8 @@ export function createDeployHandlers(ctx) {
     if (request.pendingTask) return request.pendingTask;
     const pendingTask = {
       id: crypto.randomUUID(),
+      localSubmission: true,
+      createdAt: Date.now(),
       title: request.displayText || request.text,
       attachment: request.attachment || null,
       imageAttachments: request.imageAttachments || [],
@@ -350,14 +352,16 @@ export function createDeployHandlers(ctx) {
     return pendingTask;
   }
 
-  function failPendingDeploy(request) {
+  function failPendingDeploy(request, error) {
     const targetConversationId = request?.runtimeConversationId || request?.targetConversationId;
     const pendingTask = request?.pendingTask;
     if (!targetConversationId || !pendingTask) return;
     const pendingKey = pendingTask.taskId || pendingTask.id;
     updateTaskRuntimeState((state) => {
       if (state.submission?.requestId !== pendingKey) return state;
-      return { ...state, submission: null };
+      return { ...state, submission: null, ...(error ? { pendingTask: {
+        ...pendingTask, localSubmission: false, conversationId: targetConversationId, status: 'failed', error: String(error?.message || error), completedAt: Date.now(),
+      } } : {}) };
     }, targetConversationId);
   }
 
@@ -375,16 +379,8 @@ export function createDeployHandlers(ctx) {
     return !targetConversationId || activeConversationId === targetConversationId;
   }
 
-  function requestConfigError(request) {
-    // 只有 bot 模式才去读工作流目录：chat 模式没有工作流可查，不必付一次全量归一。
-    const workflows = request.executionMode === 'bot' ? normalizeWorkflowSettings(workflowSettingsDraft) : null;
-    return deployRequestConfigError(request, { workflows, providerOptions: ctx.providerOptions });
-  }
-
   function startDeploy(request, deployConvId, seedDetail = null) {
     if (request.preflightSignal?.aborted) throw new Error('Retry was stopped. Your changes have not been sent.');
-    const error = requestConfigError(request);
-    if (error) { showToast('error', error); return false; }
     if (!deployConvId) return;
     const stoppingRuntime = getRuntime(deployConvId);
     if (stoppingRuntime?.stopPromise) {
@@ -488,7 +484,7 @@ export function createDeployHandlers(ctx) {
       // The failure belongs to the conversation that owns this pendingTask,
       // not whichever conversation is currently shown.
       const deployRuntime = getRuntime(deployConvId);
-      if (!deployRuntime || deployRuntime.runGeneration !== submissionGeneration || (deployRuntime.activeRunId && deployRuntime.activeRunId !== pendingTask.id)) {
+      if (!deployRuntime || (deployRuntime.runGeneration !== submissionGeneration && deployRuntime.activeRunId !== pendingTask.id) || (deployRuntime.activeRunId && deployRuntime.activeRunId !== pendingTask.id)) {
         return;
       }
       if (deployRuntime.abortRequested || error?.name === 'AbortError') {
@@ -510,12 +506,7 @@ export function createDeployHandlers(ctx) {
         }), deployConvId);
         updateTaskRuntimeState((state) => ({ ...state, activeTaskId: null }), deployConvId);
       } else {
-        const pendingTaskId = pendingTask.taskId || pendingTask.id || null;
-        updateTaskRuntimeState((state) => {
-          if (state.submission?.requestId !== pendingTaskId) return state;
-          return { ...state, submission: null };
-        }, deployConvId);
-        if (pendingTaskId) flushRuntimeTasksToWorkspace(deployConvId);
+        failPendingDeploy({ ...request, runtimeConversationId: deployConvId, pendingTask }, error);
       }
       showToast('error', ownedTaskId ? errorMessage : `Failed to create task. ${errorMessage}`);
       setRuntimeBusy(false, deployConvId);
@@ -600,8 +591,6 @@ export function createDeployHandlers(ctx) {
           return false;
         });
     }
-    const configError = requestConfigError(request);
-    if (configError) { showToast('error', configError); return false; }
     // First send on a local draft: create the server conversation, insert the
     // sidebar record, then continue the normal deploy path.
     if (draftConversationRef.current) {

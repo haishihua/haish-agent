@@ -1,3 +1,4 @@
+import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
 import { workflowNodeIcon } from '../../../core/workflow-catalog.js';
@@ -17,6 +18,7 @@ const NODE_DETAILS = {
 
 // The existing detail CSS classes are shared by every node; canvas cards are unaffected.
 export function WorkflowNodeHeading({ node, agentOptions = [] }) {
+  useUiLocale();
   const [type, fallback] = NODE_DETAILS[node.type] || ['Node', 'Configure this workflow node.'];
   const agent = node.type === 'agent' ? agentOptions.find((item) => item.id === node.agent_id) : null;
   return (
@@ -25,22 +27,23 @@ export function WorkflowNodeHeading({ node, agentOptions = [] }) {
       <div className="workflow-agent-heading-copy">
         <div className="workflow-agent-heading-title">
           <strong>{node.label || node.id}</strong>
-          {(node.label || node.id) !== type ? <span className="workflow-agent-badge">{type}</span> : null}
+          {(node.label || node.id) !== type ? <span className="workflow-agent-badge">{uiText(type)}</span> : null}
         </div>
-        <p>{node.description || agent?.description || fallback}</p>
+        <p>{node.description || agent?.description || uiText(fallback)}</p>
       </div>
     </div>
   );
 }
 
 export function WorkflowDetailSelect({ label, icon, value, options, disabled, onChange, placeholder }) {
+  useUiLocale();
   const selected = options.find((item) => item.id === value);
   const labelId = React.useId();
   return (
     <div className={`workflow-detail-select settings-field${disabled ? ' is-readonly' : ''}`}>
-      <span className="workflow-detail-select-label" id={labelId}>{icon ? <AppIcon name={icon} size={16} /> : null}<span className="workflow-detail-select-text">{label}</span></span>
+      <span className="workflow-detail-select-label" id={labelId}>{icon ? <AppIcon name={icon} size={16} /> : null}<span className="workflow-detail-select-text">{uiText(label)}</span></span>
       <div className="workflow-detail-select-value" role="group" aria-labelledby={labelId}>
-        {disabled ? <span className="workflow-detail-select-static">{selected?.label || value || 'Not set'}</span>
+        {disabled ? <span className="workflow-detail-select-static">{selected?.label || value || uiText("Not set")}</span>
           : <SettingsMenuSelect className="workflow-menu-select" placeholder={placeholder} value={value} options={options} onChange={onChange} />}
       </div>
     </div>
@@ -48,12 +51,13 @@ export function WorkflowDetailSelect({ label, icon, value, options, disabled, on
 }
 
 export function WorkflowDetailSection({ title, icon = 'layers', meta, action, children, className = '', collapsible = false, defaultExpanded = true, expanded, onExpandedChange }) {
+  useUiLocale();
   const [localExpanded, setLocalExpanded] = React.useState(defaultExpanded);
   const bodyId = React.useId();
   const isExpanded = expanded ?? localExpanded;
   const heading = <>
-    <AppIcon name={icon} size={17} /><strong>{title}</strong>
-    {meta ? <span className={`workflow-agent-section-meta${meta === 'Read only' ? ' workflow-detail-readonly-badge' : ''}`}>{meta}</span> : null}
+    <AppIcon name={icon} size={17} /><strong>{uiText(title)}</strong>
+    {meta ? <span className={`workflow-agent-section-meta${meta === 'Read only' ? ' workflow-detail-readonly-badge' : ''}`}>{uiText(meta)}</span> : null}
     {collapsible ? <svg className="workflow-section-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}
   </>;
   return (
@@ -82,6 +86,7 @@ export function workflowDetailFieldIcon(field) {
 }
 
 export function WorkflowDetailFields({ title, fields, icon = 'layers', className = '' }) {
+  useUiLocale();
   if (!fields.length) return null;
   return (
     <WorkflowDetailSection title={title} icon={icon} meta="Read only" className={className} collapsible defaultExpanded={title !== 'Outputs'}>
@@ -93,11 +98,11 @@ export function WorkflowDetailFields({ title, fields, icon = 'layers', className
               <span className="workflow-agent-row-icon"><AppIcon name={workflowDetailFieldIcon(field)} size={18} /></span>
               <div className="workflow-agent-output-copy">
                 <div className="workflow-detail-field-heading">
-                  <strong>{field.label || field.id || field.key || 'Field'}</strong>
+                  <strong>{uiText(field.label || field.id || field.key || 'Field')}</strong>
                   <span className={`workflow-io-type is-${type}`}>{type}</span>
-                  {field.required ? <span className="workflow-io-required">required</span> : null}
+                  {field.required ? <span className="workflow-io-required">{uiText("required")}</span> : null}
                 </div>
-                {field.description ? <span>{field.description}</span> : null}
+                {field.description ? <span>{uiText(field.description)}</span> : null}
               </div>
             </div>
           );

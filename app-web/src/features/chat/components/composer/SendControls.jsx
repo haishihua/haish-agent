@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLocale } from '../../../../shared/lib/locale.js';
 import './submission-loading.css';
 import { ArrowUp, LoaderCircle, Square } from 'lucide-react';
 import { PortalTooltip } from '../../../../shared/ui/PortalTooltip.jsx';
@@ -16,6 +17,7 @@ import { resolveSendGate } from '../../model/send-gate.js';
  * 差异（图标、aria 文案、tooltip 挂载），判据改动永远只有一处。
  */
 export function SendControls({ sendState, onStopPress, onStopKey }) {
+  const { t } = useLocale();
   const {
     submitPending,
     stopError,
@@ -41,13 +43,13 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
     <>
       {submitPending || waitingForSend || goalPending || runtimeInputPending ? (
         <MetalActionEffect active={sendBeamActive}>
-          <button type="button" className="chat-send is-submitting" disabled aria-busy="true" aria-label="Submitting">
+          <button type="button" className="chat-send is-submitting" disabled aria-busy="true" aria-label={t('Submitting')}>
             <LoaderCircle className="chat-send-icon submission-icon-loading" strokeWidth={2} aria-hidden="true" />
           </button>
         </MetalActionEffect>
       ) : stopError ? (
         <MetalActionEffect active={sendBeamActive}>
-          <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label="Stop again">
+          <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label={t('Stop again')}>
             <Square className="chat-send-icon chat-stop-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />
           </button>
         </MetalActionEffect>
@@ -56,21 +58,21 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
         // so Stop and Send never appear side by side. Sending clears the
         // draft and the button flips back to Stop.
         <MetalActionEffect active={sendBeamActive}>
-          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={goal ? 'Run Goal Loop' : 'Add instruction'}>
+          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={t(goal ? 'Run Goal Loop' : 'Add instruction')}>
             <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />
           </button>
         </MetalActionEffect>
       ) : running ? (
         <MetalActionEffect active={sendBeamActive}>
-          <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label="Stop">
+          <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label={t('Stop')}>
             <Square className="chat-send-icon chat-stop-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />
           </button>
         </MetalActionEffect>
       ) : (
-        <PortalTooltip text={sendGate.blockedReason} position="above">
+        <PortalTooltip text={t(sendGate.blockedReason)} position="above">
           <span className="chat-send-tooltip-trigger" tabIndex={sendGate.blockedReason ? 0 : undefined}>
             <MetalActionEffect active={sendBeamActive}>
-              <button type="submit" className="chat-send" disabled={!sendGate.canSend} aria-busy={waitingForSend} aria-label={goal ? 'Run Goal Loop' : 'Send'}>
+              <button type="submit" className="chat-send" disabled={!sendGate.canSend} aria-busy={waitingForSend} aria-label={t(goal ? 'Run Goal Loop' : 'Send')}>
                 <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />
               </button>
             </MetalActionEffect>

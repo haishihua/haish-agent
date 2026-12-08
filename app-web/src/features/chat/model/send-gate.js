@@ -7,10 +7,9 @@
  *
  * 主发送（runtimeInput = false）和运行中纠偏（runtimeInput = true）的条件确实不同，
  * 但那是语义差异、不是 UI 差异，所以也收在这里，而不是留给调用方各写一遍：
- * - 主发送会新建一次 run config：要等配置同步完成（configReady）、Agent 必须可用
- *   （selectionDisabled）、模型路由必须可执行（modelConfigError）。
- * - 运行中纠偏复用已经在跑的那条任务，不写配置也不换 Agent，上面三条不参与；
- *   它多出来的是「上一笔纠偏还在飞」（runtimeInputPending）。
+ * - 普通发送携带点击时的配置，由服务端校验；不等待偏好配置保存。
+ * - Goal 命令保留配置就绪门禁。
+ * - 运行中纠偏复用当前任务，只额外检查上一笔纠偏是否仍在途。
  * 组件层只保留界面差异（图标、aria 文案、tooltip 的挂载）。
  */
 const AGENT_DISABLED_REASON = 'This Agent is disabled. Select an enabled Agent before starting.';
@@ -28,12 +27,11 @@ export function resolveSendGate({
   runtimeInputPending = false,
 } = {}) {
   // 只敲了 /goal、还没写任务描述时不会真的调模型，所以这一下不校验模型路由。
-  const needsModelRoute = !goal || goal.prompt;
+  const needsModelRoute = Boolean(goal?.prompt);
   const blockedReason = (needsModelRoute && modelConfigError)
-    || (selectionDisabled ? AGENT_DISABLED_REASON : '');
-  // blockedReason 已经含「Agent 不可用」和「模型路由不可执行」两个门槛，
-  // 主发送的禁用态直接复用它：文案和禁用同源，才不会一边有提示一边还能点。
+    || (goal && selectionDisabled ? AGENT_DISABLED_REASON : '');
+  // 普通发送不被配置持久化阻塞；Goal 仍使用专用的配置预检。
   const blocked = disabled || waitingForSend || goalPending || !canSubmitPayload
-    || (runtimeInput ? runtimeInputPending : (!configReady || Boolean(blockedReason)));
+    || (runtimeInput ? runtimeInputPending : (Boolean(goal) && (!configReady || Boolean(blockedReason))));
   return { canSend: !blocked, blockedReason };
 }

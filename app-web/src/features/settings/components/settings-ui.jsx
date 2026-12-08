@@ -1,3 +1,4 @@
+import { useLocale } from '../../../shared/lib/locale.js';
 import tavilyLogo from '@lobehub/icons-static-svg/icons/tavily.svg?inline';
 import exaLogo from '@lobehub/icons-static-svg/icons/exa.svg?inline';
 import serpapiLogo from '../../../../assets/ui/icons/serpapi.svg?inline';
@@ -5,6 +6,7 @@ import braveLogo from '../../../../assets/ui/icons/brave.svg?inline';
 import parallelLogo from '../../../../assets/ui/icons/parallel.svg?inline';
 import firecrawlLogo from '../../../../assets/ui/icons/firecrawl.svg?inline';
 import qdrantLogo from '../../../../assets/ui/icons/qdrant.svg?inline';
+import { SettingsGlassButton } from './SettingsGlass.jsx';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
 import { AgentAvatar } from '../../../shared/ui/AgentAvatar.jsx';
@@ -80,19 +82,21 @@ export function SettingsTooltipIconButton({
   className = '',
   iconSize = 15,
 }) {
+  const { t } = useLocale();
   const button = (
-    <button
+    <SettingsGlassButton
       type={type}
-      className={`settings-tooltip-icon-button${danger ? ' danger' : ''}${className ? ` ${className}` : ''}`}
-      aria-label={label}
+      className={`settings-glass-editor-action${icon === 'close' || icon === 'delete' ? ' is-icon' : ''}${danger ? ' is-danger' : ''}${className ? ` ${className}` : ''}`}
+      aria-label={t(label)}
       onClick={onClick}
       onMouseDown={onMouseDown}
       disabled={disabled}
     >
       <AppIcon name={icon} size={iconSize} />
-    </button>
+      {icon !== 'close' && icon !== 'delete' && <span>{t(label)}</span>}
+    </SettingsGlassButton>
   );
-  return <PortalTooltip text={label} position="above">{button}</PortalTooltip>;
+  return <PortalTooltip text={t(label)} position="above">{button}</PortalTooltip>;
 }
 
 // 下拉菜单永远向下展开（方向保持一致）；但触发控件靠近表单底部时可用空间不足，

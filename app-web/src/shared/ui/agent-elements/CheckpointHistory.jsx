@@ -8,6 +8,7 @@
 //   2. 保留官方的 current / ahead 样式能力，但接入方仅在有可靠状态时传入 currentId；
 //   3. 标题可关：放进工具卡时行标题已经写了 “Listed checkpoints”，这里就不再重复一层 caption。
 import React from 'react';
+import { translate as uiText, useLocale } from '../../lib/locale.js';
 import './checkpoint-history.css';
 
 export function CheckpointHistory({
@@ -17,6 +18,7 @@ export function CheckpointHistory({
   className = '',
   ...rest
 }) {
+  useLocale();
   const currentIndex = checkpoints.findIndex((checkpoint) => checkpoint.id === currentId);
   return (
     <div
@@ -24,7 +26,7 @@ export function CheckpointHistory({
       className={['aui-checkpoint-history', className].filter(Boolean).join(' ')}
       {...rest}
     >
-      {caption ? <span className="aui-checkpoint-caption">{caption}</span> : null}
+      {caption ? <span className="aui-checkpoint-caption">{uiText(caption)}</span> : null}
       {checkpoints.map((checkpoint, index) => {
         const current = currentIndex >= 0 && checkpoint.id === currentId;
         const ahead = currentIndex >= 0 && index > currentIndex;
@@ -43,10 +45,10 @@ export function CheckpointHistory({
             <span className="aui-checkpoint-main">
               <span className="aui-checkpoint-label">{checkpoint.label}</span>
               <span className="aui-checkpoint-meta">
-                {checkpoint.at ? `${checkpoint.at} · ` : ''}{checkpoint.files || 0} {checkpoint.files === 1 ? 'file' : 'files'}
+                {checkpoint.at ? `${checkpoint.at} · ` : ''}{checkpoint.files || 0} {uiText(checkpoint.files === 1 ? 'file' : 'files')}
               </span>
             </span>
-            {current ? <span className="aui-checkpoint-current">current</span> : null}
+            {current ? <span className="aui-checkpoint-current">{uiText('current')}</span> : null}
           </div>
         );
       })}

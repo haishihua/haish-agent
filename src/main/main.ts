@@ -461,6 +461,9 @@ async function resolveInsideProject(projectId: string, relativePath = ''): Promi
   return candidate;
 }
 
+import { detectWorkspaceEnvironment } from '../shared/execution-environment.js';
+import { subsystemPreview } from './environment-files.js';
+
 ipcMain.handle('project:pick-directory', async (event): Promise<DirectoryPickResult> => {
   // 绑父窗口：macOS 上无父窗口的 NSOpenPanel 走 beginWithCompletionHandler 开独立面板，
   // 应用不在前台时面板起不来，Electron 就用 v8::Undefined 把这个 promise 拒掉
@@ -496,6 +499,7 @@ ipcMain.handle('project:pick-directory', async (event): Promise<DirectoryPickRes
     id: crypto.randomUUID(),
     name: projectNameFromPath(rootPath),
     rootPath,
+    environment: detectWorkspaceEnvironment(rootPath),
     createdAt: new Date().toISOString(),
   };
   await writeProjects([...projects, project]);
@@ -669,6 +673,8 @@ ipcMain.handle('clipboard:write-image', (_event, dataUrl: string): boolean => {
 });
 
 ipcMain.handle('fs:list-directory', async (_event, projectId: string, relativePath = ''): Promise<FileEntry[]> => {
+  const preview = await subsystemPreview(await resolveProjectRoot(projectId), relativePath, 'list');
+  if (preview !== null) return preview;
   const target = await resolveInsideProject(projectId, relativePath);
   const entries = await fs.readdir(target, { withFileTypes: true });
   const rows = await Promise.all(
@@ -689,6 +695,8 @@ ipcMain.handle('fs:list-directory', async (_event, projectId: string, relativePa
 });
 
 ipcMain.handle('fs:read-file', async (_event, projectId: string, relativePath: string): Promise<ReadFileResult> => {
+  const preview = await subsystemPreview(await resolveProjectRoot(projectId), relativePath, 'read');
+  if (preview !== null) return preview;
   const target = await resolveInsideProject(projectId, relativePath);
   const stats = await fs.stat(target);
   if (!stats.isFile()) {

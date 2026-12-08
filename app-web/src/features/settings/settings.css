@@ -38,6 +38,7 @@
   @import "tailwindcss/utilities.css" source(none);
 }
 @source "../../shared/ui/settings-elements";
+@source "../../shared/ui/liquid-glass";
 @source "./components/*.jsx";
 .settings-theme {
   --settings-background: #191b20; --settings-foreground: #dee1e7; --settings-card: #222429;
@@ -72,6 +73,9 @@
   .settings-nav-modern { min-height: 0; overflow: auto; padding: 26px 14px; background: var(--app-sidebar-highlight-background), var(--app-sidebar-background); border-right: 1px solid #ffffff0b; }
   .settings-nav-title { display: flex; align-items: center; gap: 10px; margin: 0 13px 31px; font-size: 17px; font-weight: 600; }
   .settings-nav-title svg { color: #96a0b3; }
+  .settings-back-glass { flex: 0 0 auto; margin: -6px -5px -6px -10px; }
+  .settings-back-glass .settings-back-button { border: 0; background: transparent; color: inherit; }
+  .settings-back-glass svg { color: inherit; }
   .settings-nav-group { width: 100%; display: flex; justify-content: space-between; padding: 10px 12px; margin: 3px 0 5px; color: #91a0b7; font-size: 12px; background: transparent; }
   .settings-nav-group.is-current { color: #dce3f1; }
   .settings-nav-group[data-state="open"] svg { transform: rotate(90deg); }
@@ -116,6 +120,7 @@
   }
   .settings-row-modern.is-selected { background: #1c2f52; }
   .settings-row-main { display: flex; align-items: center; justify-content: flex-start; flex: 1; min-width: 0; height: auto; min-height: 63px; padding: 12px; gap: 12px; background: transparent; text-align: left; white-space: normal; }
+  .settings-row-modern > .settings-row-main:hover { background: transparent; }
   .settings-row-main [data-slot="item-content"] { min-width: 0; gap: 4px; }
   .settings-row-main [data-slot="item-title"] { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
   .settings-row-main [data-slot="item-description"] { margin: 0; color: #a0a6b1; font-size: 12px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }

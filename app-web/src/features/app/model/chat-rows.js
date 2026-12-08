@@ -40,7 +40,7 @@ export function buildChatRows({
   // 在时间线上照旧渲染；被它顶掉的那一轮必须在同一刻让位。编辑 / 重发刚被接下时旧行
   // 还留在上面（编辑框正悬在那一行上），新的运行态却在下面另起一轮——看起来就是输入框
   // 错位。空壳（本地取消、服务端一个字都没收到）不渲染，也不顶掉任何一轮。
-  const pendingTurn = taskRuntimeState.pendingTask;
+  const pendingTurn = taskRuntimeState.submission?.payload || taskRuntimeState.pendingTask;
   const pendingStatus = pendingTurn ? normalizeTaskStatus(pendingTurn.status) : '';
   const pendingError = String(pendingTurn?.error || '').trim();
   const pendingTurnVisible = Boolean(pendingTurn
@@ -88,7 +88,7 @@ export function buildChatRows({
         images: Array.isArray(task.imageAttachments) ? task.imageAttachments : [],
       });
     }
-    if (!(task.inherited && status === 'cancelled') && (answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
+    if (!task.localSubmission && !(task.inherited && status === 'cancelled') && (answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
       const progressLines = progress
         ? progress.split('\n').map((line) => line.trim()).filter(Boolean)
         : [];
@@ -161,7 +161,7 @@ export function buildChatRows({
       completedAt: pendingTurn.completedAt,
       images: Array.isArray(pendingTurn.imageAttachments) ? pendingTurn.imageAttachments : [],
     });
-    if (pendingError || pendingStatus === 'failed' || pendingStatus === 'cancelled' || isLiveTaskStatus(pendingStatus)) {
+    if (!pendingTurn.localSubmission && (pendingError || pendingStatus === 'failed' || pendingStatus === 'cancelled' || isLiveTaskStatus(pendingStatus))) {
       const pendingStreaming = isTaskLive(pendingTurn)
         && !settled.has(String(pendingTurn.taskId || pendingTurn.id || ''));
       rows.push({
