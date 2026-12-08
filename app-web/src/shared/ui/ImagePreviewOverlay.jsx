@@ -1,13 +1,13 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { PortalTooltip } from './PortalTooltip.jsx';
+import { imagePreviewFit } from '../lib/image-preview-sizing.js';
 
 /**
  * 通用图片预览浮层（聊天附件、Markdown 插图、生图卡共用）。
  *
- * 尺寸模型：默认 contain——等比缩放尽量填满可用区域（小图允许放大），对齐
- * 主流 lightbox（GPT / react-photo-view / PhotoSwipe）的行为：预览首先保证“大”，
- * 像素级 1:1 只是缩放条上的一个档位。宽高一起给死，避免 flex 只压一边把图拉变形。
+ * 尺寸模型：大图等比缩小至可用区域，小图保持原始尺寸，不自动放大。
+ * 宽高一起给死，避免 flex 只压一边把图拉变形。
  *
  * 交互：滚轮以指针位置为锚点缩放；按住拖拽平移；+/- 按钮步进；Esc / 点背景关闭。
  */
@@ -27,11 +27,11 @@ function blobToDataUrl(blob) {
 }
 
 export function ImagePreviewOverlay({ image, onClose }) {
-  // scale 是相对 1:1 尺寸的倍数；offset 是拖拽平移量（CSS px）。
+  // scale 是相对默认适配尺寸的倍数；offset 是拖拽平移量（CSS px）。
   const [scale, setScale] = React.useState(1);
   const [offset, setOffset] = React.useState({ x: 0, y: 0 });
   const [copied, setCopied] = React.useState(false);
-  // 预览图的 contain 尺寸（填满可用区域；null 表示还没量到）。
+  // 预览图的默认适配尺寸（null 表示还没量到）。
   const [box, setBox] = React.useState(null);
   const [loadFailed, setLoadFailed] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
@@ -50,7 +50,7 @@ export function ImagePreviewOverlay({ image, onClose }) {
     if (!stageRect?.width || !stageRect?.height) return;
     // Use the actual clipping area, not viewport CSS maxima: flex layout and
     // container constraints can make the stage smaller than those maxima.
-    const fit = Math.min(stageRect.width / naturalWidth, stageRect.height / naturalHeight);
+    const fit = imagePreviewFit(naturalWidth, naturalHeight, stageRect.width, stageRect.height);
     const width = naturalWidth * fit;
     const height = naturalHeight * fit;
     // 同样的输入不重复写 state：ref 回调 / resize 会反复调到这里，不拦一下会
@@ -231,8 +231,7 @@ export function ImagePreviewOverlay({ image, onClose }) {
     link.remove();
   }
 
-  // 缩放条百分比按原图像素数算：scale=1 且图被放大填满时如实显示（如 199%），
-  // 缩到像素级 1:1 时显示 100%。
+  // 缩放条百分比相对原图尺寸，默认适配大图时可能小于 100%。
   const readout = Math.round(scale * (box?.fit ?? 1) * 100);
 
   return createPortal(
@@ -306,11 +305,11 @@ export function ImagePreviewOverlay({ image, onClose }) {
       </div>
       <div className="image-preview-zoom" aria-label="Image zoom controls">
         <button type="button" onClick={() => adjustScale(-0.25)} aria-label="Zoom out">-</button>
-        {/* 双击百分比回到 1:1（自动收小的图也回自动收小状态）。 */}
+        {/* 点击百分比恢复默认适配尺寸。 */}
         <span
           role="button"
           tabIndex={0}
-          title={box ? `原图 ${box.naturalWidth} × ${box.naturalHeight} px — 双击回到 100%` : undefined}
+          title={box ? `原图 ${box.naturalWidth} × ${box.naturalHeight} px — 点击恢复默认大小` : undefined}
           onClick={() => zoomAt(1, null)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {

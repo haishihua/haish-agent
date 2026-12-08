@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { imagePreviewFit } from '../../src/shared/lib/image-preview-sizing.js';
 
 const overlaySource = fs.readFileSync(
   new URL('../../src/shared/ui/ImagePreviewOverlay.jsx', import.meta.url),
@@ -16,14 +17,12 @@ const panel = fs.readFileSync(
 );
 const css = fs.readFileSync(new URL('../../styles/chat.css', import.meta.url), 'utf8');
 
-// 预览浮层的尺寸模型是对齐主流 lightbox（GPT / react-photo-view / PhotoSwipe）的
-// contain：等比缩放尽量填满可用区域，小图允许放大。此前"1 图像像素 = 1 物理像素、
-// 只缩不放"在 Retina 上会把预览压得只有竞品的一半大，用户看起来就是"糊"。
-
-test('image preview fills the stage by default (contain, up or down)', () => {
-  // fit 不再夹在 1：小图放大填满，大图缩小放下，预览首先要"大"。
-  assert.doesNotMatch(overlaySource, /Math\.min\(1,/);
-  assert.match(overlaySource, /const fit = Math\.min\(stageRect\.width \/ naturalWidth, stageRect\.height \/ naturalHeight\);/);
+test('image preview fits large images without enlarging small images', () => {
+  assert.equal(imagePreviewFit(200, 160, 1274, 1020), 1);
+  assert.equal(imagePreviewFit(2000, 1000, 1000, 800), 0.5);
+  assert.equal(imagePreviewFit(1000, 2000, 1000, 800), 0.4);
+  assert.equal(imagePreviewFit(1000, 1000, 0, 800), 0);
+  assert.match(overlaySource, /const fit = imagePreviewFit\(naturalWidth, naturalHeight, stageRect\.width, stageRect\.height\);/);
   // devicePixelRatio 不再参与布局：contain 与 dpr 无关。
   assert.doesNotMatch(overlaySource, /devicePixelRatio/);
   // 按实际裁剪区计算，并在容器变化时重新量；浮层不受聊天祖先裁剪。
@@ -90,10 +89,11 @@ test('image preview stage and image caps stay in sync', () => {
 });
 
 test('zoom readout reports the scale relative to original pixels', () => {
-  // 百分比按原图像素数算：小图放大填满时如实显示放大倍数，1:1 像素时是 100%。
+  // 百分比按原图尺寸计算：小图默认 100%，大图适配后可能小于 100%。
   assert.match(overlaySource, /const readout = Math\.round\(scale \* \(box\?\.fit \?\? 1\) \* 100\);/);
   // tooltip 里给出原图像素，方便怀疑"糊"时自查。
   assert.match(overlaySource, /原图 \$\{box\.naturalWidth\} × \$\{box\.naturalHeight\} px/);
-  // 点击百分比回 contain（scale=1）。
+  // 点击百分比恢复默认适配大小（scale=1），提示与实际行为一致。
+  assert.match(overlaySource, /点击恢复默认大小/);
   assert.match(overlaySource, /onClick=\{\(\) => zoomAt\(1, null\)\}/);
 });
