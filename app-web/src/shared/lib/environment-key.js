@@ -1,3 +1,7 @@
+export function needsEnvironmentAction(status) {
+  return status === 'unavailable' || status === 'error';
+}
+
 export function environmentKey(project) {
   if (project?.environment?.target?.kind === 'wsl') {
     return String(project.environment.target.instance || '').toLowerCase();

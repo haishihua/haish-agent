@@ -5,7 +5,7 @@ import { JobProgress } from './agent-elements/JobProgress.jsx';
 import { AnimateDialog } from './AnimateDialog.jsx';
 import { CircleFadingArrowUp } from 'lucide-react';
 import { translate as t, useLocale } from '../lib/locale.js';
-import { environmentKey } from '../lib/environment-key.js';
+import { environmentKey, needsEnvironmentAction } from '../lib/environment-key.js';
 
 const EnvironmentContext = React.createContext(null);
 export function EnvironmentProvider({ activeProject, onToast, children }) {
@@ -127,7 +127,7 @@ export function useEnvironment(project) {
 }
 export function EnvironmentIcon({ project }) {
   const { key, status, open } = useEnvironment(project);
-  if (!key || status.status === 'ready') return null;
+  if (!key || !needsEnvironmentAction(status.status)) return null;
   return <button type="button" className="conversation-icon-btn environment-install-icon" aria-label={t('Prepare WSL environment')}
     title={t('Prepare WSL environment')} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); event.preventDefault(); open(); }}>
     <CircleFadingArrowUp size={16} aria-hidden="true" />
