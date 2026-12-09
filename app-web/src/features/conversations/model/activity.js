@@ -1,3 +1,4 @@
+import { isConversationDeleted } from './deleted-conversations.js';
 import { isTaskLive, isTaskSettled } from '../../../core/run-status.js';
 import { taskCompletionNoticeKey } from '../../../core/task-completion-notices.js';
 import { compareConversationOrder, mergeConversationTasks } from './workspace-state.js';
@@ -28,7 +29,7 @@ export function activityEntries(projects, notices = {}, mode = 'chat', workspace
       if (!conversations.has(conversation.id) && ((conversation.tasks || []).some(isTaskLive)
         || mode === 'chat')) conversations.set(conversation.id, conversation);
     }
-    return [...conversations.values()].flatMap((summary) => {
+    return [...conversations.values()].filter((conversation) => !isConversationDeleted(conversation.id)).flatMap((summary) => {
       const live = current.get(summary.id);
       const conversation = live ? { ...summary, ...live, tasks: mergeConversationTasks(summary.tasks, live.tasks) } : summary;
       const tasks = (conversation.tasks || []).flatMap((task) => {

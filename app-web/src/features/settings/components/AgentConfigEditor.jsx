@@ -11,7 +11,7 @@ import {
   groupPresetTools,
   toggleAgentToolGroup,
 } from '../../../core/agent-settings.js';
-import { FieldRow, SettingsMenuSelect, SettingsToggleRow } from './SettingsPrimitives.jsx';
+import { FieldRow, SettingsMenuSelect } from './SettingsPrimitives.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { API_BASE } from '../../../shared/api/base.js';
 import { apiFetch, parseResponseMessage } from '../../../shared/api/client.js';
@@ -270,7 +270,6 @@ export function AgentConfigEditor({ selectedId, settings, onSettingsChange, read
           header="base profile"
         />
       </FieldRow>
-      <SettingsToggleRow label={uiText("Enable agent")} checked={current.enabled !== false} onCheckedChange={enabled => update({ enabled })} disabled={readOnly} />
       <FieldRow label={uiText("Additional instructions")}>
         <Textarea className="settings-glass-textarea" value={current.system_prompt || ''} onChange={(event) => update({ system_prompt: event.target.value })} disabled={readOnly} />
       </FieldRow>

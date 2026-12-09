@@ -8,13 +8,16 @@ test('ordinary sends do not wait for preference persistence or client route vali
   assert.equal(resolveSendGate({ canSubmitPayload: true, configReady: false, modelConfigError: 'Missing model', selectionDisabled: true }).canSend, true);
 });
 
-test('local acceptance renders just the normal user message before server acknowledgement', () => {
+test('local acceptance immediately renders the user message and assistant thinking before server acknowledgement', () => {
   const state = { taskOrder: [], tasksById: {}, submission: { requestId: 'local', payload: {
     id: 'local', title: 'Hello', localSubmission: true, createdAt: 1,
   } } };
   const rows = buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(), conversationId: 'chat',
     currentConversation: {}, settledRuntimeTaskIds: new Set(), taskRuntimeState: state });
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].role, 'agent');
+  assert.equal(rows[1].streaming, true);
+  assert.equal(rows[1].text, '');
   assert.equal(rows[0].role, 'user');
   assert.equal(rows[0].text, 'Hello');
 });

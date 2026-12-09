@@ -1,3 +1,5 @@
+import { GlassButton } from '../../../shared/ui/liquid-glass/glass-button';
+import './chat-provider-glass.css';
 import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { useProviderModels } from '../../../shared/lib/useProviderModels.js';
 import React from 'react';
@@ -913,9 +915,9 @@ export function ChatComposer({
       </div>
       </div>
       <ImagePreviewOverlay image={localPreviewImage} onClose={closeLocalPreview} />
-      {onAddProvider && <button type="button" className="chat-add-provider" onClick={onAddProvider}>
+      {onAddProvider && <div className="chat-provider-glass"><GlassButton type="button" size="sm" material="tinted" pull={false} className="chat-add-provider" onClick={onAddProvider}>
         <span aria-hidden="true">＋</span> {uiText("Add a model provider")}
-      </button>}
+      </GlassButton></div>}
     </form>
   );
 }

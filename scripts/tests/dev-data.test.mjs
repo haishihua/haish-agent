@@ -24,7 +24,10 @@ test('dev runtime does not inherit workdir, env-file or MCP overrides', () => {
   assert.match(code, /!isolatedWindowsDev && process\.env\.HAISH_LOCAL_RUNTIME_ENV_FILE/);
   assert.match(code, /HOME: devHome, USERPROFILE: devHome/);
   assert.match(code, /HAISH_ISOLATED_BROWSER_RUNTIME: '1'/);
-  assert.match(code, /UV_TOOL_DIR: path\.join\(devTools, 'tools'\)/);
-  assert.match(code, /UV_TOOL_BIN_DIR: path\.join\(devTools, 'bin'\)/);
+  assert.match(code, /UV_TOOL_DIR: path\.join\(browserTools, 'tools'\)/);
+  assert.match(code, /UV_TOOL_BIN_DIR: path\.join\(browserTools, 'bin'\)/);
+  assert.match(code, /path\.join\(paths.userDataPath, 'browser-use'\)/);
+  assert.match(code, /HAISH_BROWSER_CHANNEL: 'dev'/);
+  assert.match(code, /HAISH_BROWSER_INSTANCE: browserInstance/);
   assert.match(code, /ensureRuntimeMcpConfig\(runtimeRepo, workdir, paths\.isPackaged\)/);
 });

@@ -5,6 +5,7 @@
 // 与 restore 的往返：删会话之后要接管到下一个会话，切换动作属于 restore，
 // 由主文件注入 selectConversation（调用时 restore 已经装配好）。
 
+import { markConversationDeleted } from '../../model/deleted-conversations.js';
 import { environmentKey } from '../../../../shared/lib/environment-key.js';
 
 export function createConversationCrudHandlers(deps) {
@@ -470,7 +471,7 @@ export function createConversationCrudHandlers(deps) {
 
   async function handleDeleteConversation(projectId, nextConversationId) {
     const project = workspaceState.projects.find((item) => item.id === projectId);
-    if (!project) return;
+    if (!project) throw new Error('Conversation project is not loaded. Please refresh and try again.');
     const conversationToDelete = project.conversations.find((conversation) => conversation.id === nextConversationId) || null;
     await stopConversationRuntimeBeforeDelete(nextConversationId, conversationToDelete);
     const response = await apiFetch(`${API_BASE}/api/conversations/${nextConversationId}`, {
@@ -479,27 +480,11 @@ export function createConversationCrudHandlers(deps) {
     if (!response.ok && response.status !== 404) {
       throw new Error(`conversation delete failed: ${response.status}`);
     }
+    markConversationDeleted(nextConversationId);
     const executionMode = project.executionMode;
     const fallbackConversation = project.conversations.find((conversation) => (
       conversation.id !== nextConversationId && conversation.executionMode === executionMode
     ));
-    if (!fallbackConversation) {
-      const detail = await createConversationInProject(project, undefined, executionMode);
-      setWorkspaceState((state) => normalizeWorkspaceOrdering({
-        ...state,
-        projects: state.projects.map((item) => item.id === projectId ? {
-          ...item,
-          conversations: item.conversations.filter((conversation) => conversation.id !== nextConversationId),
-        } : item),
-      }));
-      // Keep the replacement in its project even if deletion completed in the
-      // background. Navigation during DELETE or creation owns the selection.
-      setWorkspaceState((state) => workspaceStateWithConversationDetail(state, detail, false));
-      if (conversationIdRef.current === nextConversationId) {
-        await activateConversationDetail(detail, { restoreLatest: false });
-      }
-      return;
-    }
     setWorkspaceState((state) => normalizeWorkspaceOrdering({
       ...state,
       projects: state.projects.map((item) => item.id === projectId ? {
@@ -508,7 +493,8 @@ export function createConversationCrudHandlers(deps) {
       } : item),
     }));
     if (nextConversationId === conversationIdRef.current) {
-      await selectConversation(projectId, fallbackConversation.id);
+      if (fallbackConversation) await selectConversation(projectId, fallbackConversation.id);
+      else openDraftConversation(projectId, project);
     }
   }
 

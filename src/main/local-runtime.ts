@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import net from 'node:net';
 import { processAlive } from './process-liveness.js';
 import os from 'node:os';
@@ -174,9 +175,10 @@ function runtimeEnv(paths: RuntimePaths, runtimeRepo: string, workdir: string): 
     ? (process.env.HAISH_MCP_CONFIG || userEnv.HAISH_MCP_CONFIG)
     : userEnv.HAISH_MCP_CONFIG;
   const devHome = path.join(paths.userDataPath, 'home');
-  const devTools = path.join(paths.userDataPath, 'browser-tools');
+  const browserTools = path.join(paths.userDataPath, 'browser-use');
+  const browserInstance = createHash('sha256').update(path.resolve(paths.userDataPath)).digest('hex').slice(0, 16);
   if (isolatedWindowsDev) fs.mkdirSync(devHome, { recursive: true });
-  if (!paths.isPackaged) fs.mkdirSync(path.join(devTools, 'bin'), { recursive: true });
+  if (!paths.isPackaged) fs.mkdirSync(path.join(browserTools, 'bin'), { recursive: true });
   return {
     ...inheritedEnv,
     ...(!explicitMcpConfig ? { HAISH_MCP_CONFIG: ensureRuntimeMcpConfig(runtimeRepo, workdir, paths.isPackaged) } : {}),
@@ -184,9 +186,12 @@ function runtimeEnv(paths: RuntimePaths, runtimeRepo: string, workdir: string): 
     ...(isolatedWindowsDev ? { HOME: devHome, USERPROFILE: devHome } : {}),
     ...(!paths.isPackaged ? {
       HAISH_ENVIRONMENT_BUNDLE: path.join(PROJECT_ROOT, 'build', 'runtime', 'haish-agent-core', 'wsl-worker'),
+      // Development must not share production's tools or mutable browser resources.
+      HAISH_BROWSER_CHANNEL: 'dev',
+      HAISH_BROWSER_INSTANCE: browserInstance,
       HAISH_ISOLATED_BROWSER_RUNTIME: '1',
-      UV_TOOL_DIR: path.join(devTools, 'tools'),
-      UV_TOOL_BIN_DIR: path.join(devTools, 'bin'),
+      UV_TOOL_DIR: path.join(browserTools, 'tools'),
+      UV_TOOL_BIN_DIR: path.join(browserTools, 'bin'),
     } : {}),
     HAISH_APP_HOME: workdir,
     HAISH_APP_WORKDIR: workdir,
@@ -349,7 +354,7 @@ async function tryReuseExistingRuntime(paths: RuntimePaths): Promise<LocalRuntim
   const record = readPidRecord(workdir);
   // The marker is bound to the process that actually received the isolated env.
   try {
-    const marker = JSON.parse(fs.readFileSync(path.join(workdir, 'browser-runtime-isolated-v1'), 'utf8'));
+    const marker = JSON.parse(fs.readFileSync(path.join(workdir, 'browser-runtime-isolated-v2'), 'utf8'));
     if (!record || marker.pid !== record.pid || marker.port !== record.port) return null;
   } catch {
     return null;
@@ -464,7 +469,7 @@ export async function startLocalRuntime(paths: RuntimePaths): Promise<LocalRunti
     if (spawnedPid !== undefined) {
       writePidRecord(workdir, spawnedPid, port);
       if (!paths.isPackaged) {
-        fs.writeFileSync(path.join(workdir, 'browser-runtime-isolated-v1'), JSON.stringify({ pid: spawnedPid, port }));
+        fs.writeFileSync(path.join(workdir, 'browser-runtime-isolated-v2'), JSON.stringify({ pid: spawnedPid, port }));
       }
     }
 

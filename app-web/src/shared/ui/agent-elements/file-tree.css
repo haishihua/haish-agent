@@ -66,14 +66,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 500;
 }
 
 /* mono text-[11px] tracking-tight：等宽字体换成本文同一套，字号跟着正文（11px 在气泡里太小）。 */
 .aui-file-tree-totals {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 13px;
+  line-height: 20px;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -200,7 +205,8 @@
   box-sizing: border-box;
   max-height: calc(100vh - 16px);
   overflow: auto;
-  padding: 7px 10px;
+  padding: 0;
+  overscroll-behavior: contain;
   border: 1px solid rgb(255 255 255 / 10%);
   border-radius: 10px;
   background: rgb(28 28 32 / 96%);
@@ -212,6 +218,39 @@
   white-space: normal;
   user-select: text;
   animation: aui-file-tree-enter 120ms ease-out both;
+}
+
+.aui-file-tree-tip {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(150 158 178 / 35%) transparent;
+}
+.aui-file-tree-tip::-webkit-scrollbar,
+.aui-file-tree-tip *::-webkit-scrollbar { width: 6px; height: 6px; }
+.aui-file-tree-tip::-webkit-scrollbar-track,
+.aui-file-tree-tip *::-webkit-scrollbar-track { background: transparent; }
+.aui-file-tree-tip::-webkit-scrollbar-thumb,
+.aui-file-tree-tip *::-webkit-scrollbar-thumb {
+  background: rgb(150 158 178 / 30%);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+.aui-file-tree-tip::-webkit-scrollbar-thumb:hover,
+.aui-file-tree-tip *::-webkit-scrollbar-thumb:hover { background-color: rgb(170 180 200 / 50%); }
+.aui-file-tree-tip::-webkit-scrollbar-corner,
+.aui-file-tree-tip *::-webkit-scrollbar-corner { background: transparent; }
+
+.aui-file-tree-diff-empty { margin: 0; padding: 12px; color: #969aa7; }
+.aui-file-tree-tip > .aui-file-tree-tip-path { padding: 10px 12px; }
+.aui-file-tree-tip .haish-tool-elements { min-width: 0; }
+.aui-file-tree-tip .haish-tool-elements [data-slot='code-diff'] {
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.aui-file-tree-tip .haish-tool-elements + .haish-tool-elements {
+  border-top: 1px solid rgb(255 255 255 / 10%);
 }
 
 .aui-file-tree-tip-path {

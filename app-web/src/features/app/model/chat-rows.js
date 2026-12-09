@@ -161,8 +161,8 @@ export function buildChatRows({
       completedAt: pendingTurn.completedAt,
       images: Array.isArray(pendingTurn.imageAttachments) ? pendingTurn.imageAttachments : [],
     });
-    if (!pendingTurn.localSubmission && (pendingError || pendingStatus === 'failed' || pendingStatus === 'cancelled' || isLiveTaskStatus(pendingStatus))) {
-      const pendingStreaming = isTaskLive(pendingTurn)
+    if (pendingError || pendingStatus === 'failed' || pendingStatus === 'cancelled' || isLiveTaskStatus(pendingStatus)) {
+      const pendingStreaming = (pendingTurn.localSubmission || isTaskLive(pendingTurn))
         && !settled.has(String(pendingTurn.taskId || pendingTurn.id || ''));
       rows.push({
         id: `${pendingTurn.id || 'pending'}-agent`,

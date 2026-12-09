@@ -104,13 +104,17 @@ export function collectChangedFiles(task) {
     const path = targetPathOf(entry, toolName, response);
     if (!path) continue;
     const delta = lineDeltaOf(response);
+    const artifacts = toolPlainObject(response.artifacts);
+    const data = toolPlainObject(response.data);
+    const diff = String(artifacts.diff || data.diff || artifacts.unified_diff || '');
     const existing = files.get(path);
     if (existing) {
       existing.additions += delta.additions;
       existing.deletions += delta.deletions;
+      if (diff) (existing.diffs ||= []).push(diff);
       continue;
     }
-    files.set(path, { path, additions: delta.additions, deletions: delta.deletions });
+    files.set(path, { path, additions: delta.additions, deletions: delta.deletions, ...(diff ? { diffs: [diff] } : {}) });
   }
   return [...files.values()];
 }
@@ -159,6 +163,7 @@ export function fileTreeNodes(files) {
       if (!path) return null;
       return {
         path,
+        ...(file.diffs?.length ? { diffs: file.diffs } : {}),
         additions: Math.max(Number(file.additions) || 0, 0),
         deletions: Math.max(Number(file.deletions) || 0, 0),
       };
@@ -186,6 +191,7 @@ export function fileTreeNodes(files) {
     for (const file of folder.files) {
       nodes.push({
         path: file.path,
+        ...(file.diffs?.length ? { diffs: file.diffs } : {}),
         name: file.name,
         depth: 1,
         kind: 'file',
@@ -197,6 +203,7 @@ export function fileTreeNodes(files) {
   for (const file of loose) {
     nodes.push({
       path: file.path,
+      ...(file.diffs?.length ? { diffs: file.diffs } : {}),
       name: file.name,
       depth: 0,
       kind: 'file',

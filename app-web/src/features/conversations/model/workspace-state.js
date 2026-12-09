@@ -1,3 +1,4 @@
+import { isConversationDeleted } from './deleted-conversations.js';
 import { isTaskLive, isTaskSettled } from '../../../core/run-status.js';
 import {
   mergeChatImageRefs,
@@ -402,7 +403,7 @@ export function normalizeWorkspaceOrdering(state) {
     .map((project) => withDefaultExpansion(project))
     .map((project) => ({
       ...project,
-      conversations: [...project.conversations].sort(compareConversationOrder),
+      conversations: project.conversations.filter((conversation) => !isConversationDeleted(conversation.id)).sort(compareConversationOrder),
     }))
     .sort((a, b) => {
         const aPinned = Boolean(a.pinned);
@@ -512,7 +513,7 @@ export function buildWorkspaceStateFromProjects(
       hiddenModes: previousProject?.hiddenModes || [],
       pinned: Boolean(detail.pinned),
       sortOrder: typeof detail.sort_order === 'number' ? detail.sort_order : 0,
-      conversations: (detail.conversations || []).map((conversation) => {
+      conversations: (detail.conversations || []).filter((conversation) => !isConversationDeleted(conversation.conversation_id)).map((conversation) => {
         if (conversation.execution_mode !== executionMode) {
           throw new Error('Project and conversation execution_mode mismatch.');
         }
@@ -591,6 +592,7 @@ export function workspaceStateWithConversationDetail(
   activate = true,
   mapTask,
 ) {
+  if (isConversationDeleted(detail?.conversation_id)) return state;
   const workspacePath = String(detail?.workspace_path || '').trim();
   const projectId = detail?.project_id;
   if (!projectId) throw new Error('Conversation project_id is required.');

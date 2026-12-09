@@ -12,7 +12,7 @@ import { SettingsGlassInput as Input } from './SettingsGlass.jsx';
 import { Textarea } from '../../../shared/ui/settings-elements/ui/textarea.tsx';
 import { ItemGroup } from '../../../shared/ui/settings-elements/ui/item.tsx';
 import { SheetFooter } from '../../../shared/ui/settings-elements/ui/sheet.tsx';
-import { FieldRow, SettingsMenuSelect, SettingsRow, SettingsSearch, SettingsSheet, SettingsToggleRow, SettingsDeleteDialog } from './SettingsPrimitives.jsx';
+import { FieldRow, SettingsMenuSelect, SettingsRow, SettingsSearch, SettingsSheet, SettingsDeleteDialog } from './SettingsPrimitives.jsx';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../../../shared/ui/settings-elements/ui/alert-dialog.tsx';
 import { HOOK_EVENTS, hookFromDraft } from '../model/hooks-settings.js';
 
@@ -95,7 +95,6 @@ export function HooksConfigEditor({ conversationId, onToast }) {
         <FieldRow label={uiText("Command arguments")}><Textarea rows={5} value={draft.argvText} onChange={event => update({ argvText: event.target.value })} disabled={busy} spellCheck={false} /></FieldRow>
         {draft.event.startsWith('tool.') && <FieldRow label={uiText("Tool pattern")}><Input value={draft.tool_pattern} onChange={event => update({ tool_pattern: event.target.value })} disabled={busy} /></FieldRow>}
         <FieldRow label={uiText("Timeout (seconds)")}><Input className="hooks-timeout-input" type="number" min="0.1" step="any" value={draft.timeout_seconds} onChange={event => update({ timeout_seconds: event.target.value })} disabled={busy} /></FieldRow>
-        <SettingsToggleRow label={uiText("Enabled")} checked={draft.enabled} onCheckedChange={enabled => update({ enabled })} disabled={busy} />
       </div></div><SheetFooter><Button variant="outline" disabled={busy} onClick={close}>{uiText("Cancel")}</Button><Button disabled={busy} onClick={() => run(async () => {
         const hook = hookFromDraft(draft);
         if (state.hooks.some(row => row.id === hook.id && row.id !== draft.originalId)) throw new Error('A Hook with this name already exists.');

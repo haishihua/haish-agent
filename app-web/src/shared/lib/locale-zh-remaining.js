@@ -1,5 +1,7 @@
 // Application UI only; user content and execution payloads remain untouched.
 export const zhRemaining = {
+  'No diff preview available': '暂无差异预览',
+  '{count} file changed': '{count} 个文件已更改', '{count} files changed': '{count} 个文件已更改',
   'Context: {used} / {total}': '上下文：{used} / {total}',
   'Over limit': '已超出上限',
   'Stop the active task and wait for teardown before switching Agent.': '请先停止当前任务，待清理完成后再切换智能体。',

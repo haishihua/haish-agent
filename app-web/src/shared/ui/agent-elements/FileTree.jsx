@@ -11,16 +11,18 @@
 //   1. 整棵树默认收起，头部箭头提示状态，点击头部收放；
 //   2. 目录行能收放（官方声明目录行不折叠），chevron 展开时朝下、收起时朝右；
 //   3. 行悬停亮出一张跟住这行的路径卡（只有路径本身，可选中等一下再收），不再用会飘、不能选中的原生 title。
+import { uiFormat, useLocale } from '../../lib/locale.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, FileIcon, FolderIcon } from 'lucide-react';
+import { DiffDetail } from './ToolDetails.jsx';
 import './file-tree.css';
 
 // 悬停多久才亮出路径卡：太灵敏会跟着鼠标一路闪。
-const TIP_SHOW_DELAY = 140;
+const TIP_SHOW_DELAY = 200;
 // 移开后再等这么久才收，留出读完路径、选中复制的时间。
-const TIP_HIDE_DELAY = 480;
-const TIP_WIDTH = 384;
+const TIP_HIDE_DELAY = 200;
+const TIP_WIDTH = 720;
 
 function FileTreeRow({ node, index, hidden, expanded, onToggle, onTip, onTipEnd }) {
   // 缩进跟官方一致：最外层也有 0.25rem，每深一层加 0.85rem。
@@ -76,6 +78,7 @@ export function FileTree({
   className = '',
   ...rest
 }) {
+  useLocale();
   const rows = Array.isArray(nodes) ? nodes : [];
   const fileCount = rows.filter((node) => node.kind !== 'folder').length;
   const rowsId = useId();
@@ -85,6 +88,45 @@ export function FileTree({
   const showTimer = useRef(0);
   const hideTimer = useRef(0);
   const tipRef = useRef(null);
+  const pointerRef = useRef(null);
+
+  // Keep the card open while the pointer travels toward its facing edge.
+  // This safe triangle bridges the gap without delaying intentional dismissal.
+  useEffect(() => {
+    if (!tip) return undefined;
+    const move = (event) => {
+      const previous = pointerRef.current;
+      pointerRef.current = { x: event.clientX, y: event.clientY, origin: previous?.origin };
+      const card = tipRef.current;
+      if (!card || !previous) return;
+      if (card.contains(event.target)) {
+        window.clearTimeout(hideTimer.current);
+        return;
+      }
+      const rect = card.getBoundingClientRect();
+      const x = event.clientX;
+      const y = event.clientY;
+      const distance = (point) => Math.hypot(Math.max(rect.left - point.x, 0, point.x - rect.right), Math.max(rect.top - point.y, 0, point.y - rect.bottom));
+      const towardCard = distance({ x, y }) < distance(previous);
+      const origin = pointerRef.current.origin || previous;
+      const vertical = origin.y < rect.top || origin.y > rect.bottom;
+      const a = vertical ? { x: rect.left - 12, y: origin.y < rect.top ? rect.top : rect.bottom }
+        : { x: origin.x < rect.left ? rect.left : rect.right, y: rect.top - 12 };
+      const b = vertical ? { x: rect.right + 12, y: a.y } : { x: a.x, y: rect.bottom + 12 };
+      const cross = (p, q, r) => (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y);
+      const point = { x, y };
+      const signs = [cross(point, origin, a), cross(point, a, b), cross(point, b, origin)];
+      const inCorridor = !(signs.some(value => value < 0) && signs.some(value => value > 0));
+      pointerRef.current.origin = origin;
+      if (towardCard && inCorridor) window.clearTimeout(hideTimer.current);
+      else if (!event.target.closest?.('.aui-file-tree-row.is-file')) {
+        window.clearTimeout(hideTimer.current);
+        hideTimer.current = window.setTimeout(() => setTip(null), TIP_HIDE_DELAY);
+      }
+    };
+    document.addEventListener('pointermove', move);
+    return () => document.removeEventListener('pointermove', move);
+  }, [tip]);
 
   // 先测量实际卡片高度，再限制在视口内；侧边放不下时避开整棵文件树。
   useLayoutEffect(() => {
@@ -125,7 +167,8 @@ export function FileTree({
   // 路径卡是 fixed 定位的：页面一滚就收，别让它停在别的文件上（「提示没跟住文件」）。
   useEffect(() => {
     if (!tip) return undefined;
-    const hide = () => {
+    const hide = (event) => {
+      if (event?.type === 'scroll' && tipRef.current?.contains(event.target)) return;
       window.clearTimeout(showTimer.current);
       window.clearTimeout(hideTimer.current);
       setTip(null);
@@ -152,15 +195,20 @@ export function FileTree({
   const scheduleTip = (node, element) => {
     window.clearTimeout(hideTimer.current);
     window.clearTimeout(showTimer.current);
+    if (node.kind === 'folder') {
+      hideTimer.current = window.setTimeout(() => setTip(null), TIP_HIDE_DELAY);
+      return;
+    }
     showTimer.current = window.setTimeout(() => {
       if (!element?.isConnected) return;
       const rect = element.getBoundingClientRect();
       const tree = (element.closest('[data-slot="file-tree"]') || element).getBoundingClientRect();
       const rightSpace = window.innerWidth - tree.right - 16;
       const leftSpace = tree.left - 16;
-      const side = rightSpace >= 160 ? 'right' : leftSpace >= 160 ? 'left' : 'outside';
+      const side = rightSpace >= 480 ? 'right' : leftSpace >= 480 ? 'left' : 'outside';
       const availableWidth = side === 'right' ? rightSpace : side === 'left' ? leftSpace : window.innerWidth - 16;
       setTip({
+        node,
         path: node.path || node.name,
         row: { left: rect.left, top: rect.top },
         tree: { left: tree.left, right: tree.right, top: tree.top, bottom: tree.bottom },
@@ -169,12 +217,16 @@ export function FileTree({
       });
     }, TIP_SHOW_DELAY);
   };
-  const scheduleTipHide = () => {
+  const scheduleTipHide = (event) => {
+    if (tipRef.current) pointerRef.current = { x: event.clientX, y: event.clientY, origin: { x: event.clientX, y: event.clientY } };
     window.clearTimeout(showTimer.current);
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setTip(null), TIP_HIDE_DELAY);
   };
-  const keepTip = () => window.clearTimeout(hideTimer.current);
+  const keepTip = () => {
+    window.clearTimeout(showTimer.current);
+    window.clearTimeout(hideTimer.current);
+  };
   const toggleTree = () => {
     dropTip();
     setOpen((value) => !value);
@@ -204,7 +256,7 @@ export function FileTree({
         onClick={toggleTree}
       >
         <ChevronDown className="aui-file-tree-chevron aui-file-tree-header-chevron" size={12} strokeWidth={2} aria-hidden="true" />
-        <span className="aui-file-tree-summary">{fileCount === 1 ? '1 file changed' : `${fileCount} files changed`}</span>
+        <span className="aui-file-tree-summary">{uiFormat(fileCount === 1 ? '{count} file changed' : '{count} files changed', { count: fileCount })}</span>
         <span className="aui-file-tree-totals">
           <span className="aui-file-tree-added">+{additions}</span>
           {' '}
@@ -231,12 +283,19 @@ export function FileTree({
           <div
             ref={tipRef}
             className="aui-file-tree-tip"
-            role="tooltip"
+            onKeyDown={(event) => { if (event.key === 'Escape') dropTip(); }}
+            tabIndex={0}
+            aria-label={tip.path}
+            role="region"
             style={{ width: tip.width, maxWidth: 'calc(100vw - 16px)', visibility: 'hidden' }}
             onMouseEnter={keepTip}
             onMouseLeave={scheduleTipHide}
           >
-            <code className="aui-file-tree-tip-path">{tip.path}</code>
+            {tip.node.diffs?.length ? tip.node.diffs.map((diff, index) => (
+              <DiffDetail key={index} view={{ path: tip.path, body: diff,
+                added: diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).length,
+                removed: diff.split('\n').filter(line => line.startsWith('-') && !line.startsWith('---')).length }} />
+            )) : <><code className="aui-file-tree-tip-path">{tip.path}</code><p className="aui-file-tree-diff-empty">{uiFormat('No diff preview available', {})}</p></>}
           </div>,
           document.body,
         )

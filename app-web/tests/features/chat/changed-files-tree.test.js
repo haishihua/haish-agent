@@ -108,7 +108,8 @@ test('tool calls stay usable when the event log is not projected yet, and diff t
       },
     }],
   });
-  assert.deepEqual(files, [{ path: 'app-web/styles/generated.css', additions: 2, deletions: 0 }]);
+  assert.deepEqual(files, [{ path: 'app-web/styles/generated.css', additions: 2, deletions: 0, diffs: ['@@ -0,0 +1,2 @@\n+a\n+b\n'] }]);
+  assert.deepEqual(fileTreeNodes(files).find(node => node.kind === 'file').diffs, files[0].diffs);
 });
 
 test('the tree groups files under their folder and keeps first-touch order', () => {

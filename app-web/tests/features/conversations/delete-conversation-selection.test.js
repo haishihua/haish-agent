@@ -31,6 +31,11 @@ function harness({ selected = 'b', sibling = false } = {}) {
     API_BASE: 'http://runtime', workspaceState: state, conversationId: selected,
     conversationIdRef, viewModeRef, buildApiHeaders: () => ({}),
     apiFetch: (url, options) => { requests.push({ url, options }); return options.method === 'DELETE' ? deletion.promise : creation.promise; },
+    openDraftConversation: (projectId) => {
+      activations.push('draft');
+      conversationIdRef.current = 'draft';
+      state = { ...state, activeProjectId: projectId, activeConversationId: 'draft' };
+    },
     stopConversationRuntimeBeforeDelete: async () => {},
     normalizeWorkspaceOrdering: (value) => value, workspaceStateWithConversationDetail,
     setWorkspaceState: (update) => { state = update(state); },
@@ -58,37 +63,33 @@ function harness({ selected = 'b', sibling = false } = {}) {
   return { handlers: createConversationHandlers(ctx), deletion, requests, activations, switchToB, resolveCreation, state: () => state };
 }
 
-for (const race of ['already-background', 'during-delete', 'during-create']) {
-  test(`deleting the last conversation ${race} records a replacement without taking selection from B`, async () => {
+for (const race of ['already-background', 'during-delete']) {
+  test(`deleting the last conversation ${race} leaves the project empty without taking selection from B`, async () => {
     const h = harness({ selected: race === 'already-background' ? 'b' : 'a' });
     const deleting = h.handlers.handleDeleteConversation('pa', 'a');
     await tick();
     if (race === 'during-delete') h.switchToB('workflow');
     h.deletion.resolve({ ok: true });
     await tick();
-    assert.equal(h.requests[1].options.method, 'POST');
-    assert.deepEqual(JSON.parse(h.requests[1].options.body), { execution_mode: 'chat', project_id: 'pa' }, 'replacement keeps project mode and backend-owned automatic title');
-    if (race === 'during-create') h.switchToB();
-    h.resolveCreation();
+    assert.equal(h.requests.length, 1, 'delete never creates a persisted replacement');
     await deleting;
     assert.deepEqual(h.activations, []);
     assert.equal(h.state().activeConversationId, 'b');
     assert.equal(h.state().activeProjectId, 'pb');
-    assert.deepEqual(h.state().projects.find((p) => p.id === 'pa').conversations.map((c) => c.id), ['replacement']);
+    assert.deepEqual(h.state().projects.find((p) => p.id === 'pa').conversations, []);
   });
 }
 
-test('deleting the still-selected last conversation activates its recorded replacement', async () => {
+test('deleting the still-selected last conversation opens a local draft without POST', async () => {
   const h = harness({ selected: 'a' });
   const deleting = h.handlers.handleDeleteConversation('pa', 'a');
   await tick();
   h.deletion.resolve({ ok: true });
-  await tick();
-  h.resolveCreation();
   await deleting;
-  assert.deepEqual(h.activations, ['replacement']);
-  assert.equal(h.state().activeConversationId, 'replacement');
-  assert.equal(h.state().projects.find((p) => p.id === 'pa').conversations.length, 1);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(h.activations, ['draft']);
+  assert.equal(h.state().activeConversationId, 'draft');
+  assert.equal(h.state().projects.find((p) => p.id === 'pa').conversations.length, 0);
 });
 
 for (const switchDuringDelete of [false, true]) {
