@@ -56,7 +56,7 @@ async function checkRows() {
       id: 'old-quote', source_message_id: 'saved-0', text: 'Historical', comment: 'Keep this', start: 0, end: 10, prefix: '', suffix: '',
     }] }] : [];
     render(<ChatPanel conversationId="streaming-regression" messages={[...history, ...comments, latest]} running={latest.streaming}
-      providerOptions={[{ id: 'fixture', provider: 'fixture', defaultModelId: model, modelOptions: [model] }]}
+      providerOptions={[{ id: `fixture-${model}`, provider: 'fixture', defaultModelId: model, modelOptions: [model] }]}
       onForkMessage={(message) => { calls.push(['fork', committedVersion, message.id]); return true; }}
       onRetryTask={async (taskId, runConfig) => { const savedConfig = await runConfig.ensureSaved({ background: true }); calls.push(['retry', committedVersion, taskId, { modelId: savedConfig.model_id }]); return true; }}
       onEditMessage={async (taskId, text, config) => { const savedConfig = await config.ensureSaved({ background: false }); calls.push(['edit', committedVersion, taskId, text, { modelId: savedConfig.model_id }]); return true; }} />);
@@ -84,9 +84,11 @@ async function checkRows() {
     await tick();
   }
   check(historyReads === commentBaseline, 'Equivalent comment snapshots also keep all historical answer bodies cached');
-  document.querySelector('[aria-label="Branch into new chat"]').click();
+  const fork = document.querySelector('[aria-label="Branch into new chat"]');
+  const selectedId = fork.closest('[data-message-id]').dataset.messageId;
+  fork.click();
   await tick();
-  check(JSON.stringify(calls.at(-1)) === JSON.stringify(['fork', version, history[0].id]), 'Memoized fork uses the latest handler and the selected message');
+  check(JSON.stringify(calls.at(-1)) === JSON.stringify(['fork', version, selectedId]), 'Memoized fork uses the latest handler and the selected message');
 
   latest = { ...latest, status: 'failed', streaming: false, text: 'Offline failure' };
   version += 1;
@@ -279,7 +281,7 @@ async function checkEarlierSteps(mode) {
     check(list.scrollTop > 160 && messages[8].traceHydrated, 'Visible older steps load without requiring a scroll to the absolute top');
   } else {
     // 步骤/工具内容不进搜索：搜索既不扫步骤正文，也不为“找步骤”把步骤行展开；
-    // 但消息正文（包括早期轮次）照旧可搜——搜索打开时整条历史都挂载。
+    // 消息正文（包括窗口之外的早期轮次）仍然可搜。
     check(document.querySelector('.haish-search-count')?.textContent === '0 matches'
       && !document.querySelector('.chat-timeline-text'),
     'Search leaves execution steps out and does not force them open');
@@ -301,7 +303,7 @@ async function checkPagingRecovery() {
   let fail = true;
   let pending = true;
   const draw = () => render(<ChatPanel conversationId="paging-recovery"
-    messages={[{ id: 'recovery', role: 'agent', text: 'Earlier answer', status: 'done', traceHydrated: !pending }]}
+    messages={[{ id: 'recovery', taskId: 'recovery', role: 'agent', text: 'Earlier answer', status: 'done', traceHydrated: !pending }]}
     earlierTaskRuntimesPending={pending} onLoadEarlierTasks={async () => {
       calls += 1;
       if (fail) throw new Error('Offline');
@@ -322,7 +324,7 @@ async function checkPagingRecovery() {
   const completions = new Map();
   const hydrate = (id) => new Promise((resolve) => completions.set(id, resolve));
   const show = (id, pending = true) => render(<ChatPanel conversationId={id}
-    messages={[{ id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
+    messages={[{ id, taskId: id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
     earlierTaskRuntimesPending={pending} onLoadEarlierTasks={hydrate} />);
   show('slow-conversation');
   await tick();
@@ -341,7 +343,7 @@ async function checkPagingRecovery() {
 
   const returningRequests = [];
   const showReturning = (id, pending = true) => render(<ChatPanel conversationId={id}
-    messages={[{ id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
+    messages={[{ id, taskId: id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
     earlierTaskRuntimesPending={pending}
     onLoadEarlierTasks={() => new Promise((resolve) => returningRequests.push(resolve))} />);
   showReturning('returning-conversation');
@@ -361,7 +363,6 @@ async function checkPagingRecovery() {
 (async () => {
   try {
     await document.fonts.ready;
-    // 历史步骤分页/搜索先跑：它和行内容的记忆化无关，避免被下面那条既有失败挡住。
     for (const mode of ['top', 'visible', 'search']) await checkEarlierSteps(mode);
     await checkRows();
     await checkAnnotationWork();

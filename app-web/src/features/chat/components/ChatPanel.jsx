@@ -16,7 +16,7 @@ import { useChatHookRuns } from '../../hooks/useHookRuns.js';
 import { ImagePreviewOverlay } from '../../../shared/ui/ImagePreviewOverlay.jsx';
 import { ChatDaySeparator } from './DaySeparator.jsx';
 import { withDaySeparators } from '../model/day-separators.js';
-import { CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_TRIGGER_PX, growRowWindow, recallRowWindow, rememberRowWindow, rowWindowCovering, shouldGrowRowWindow, visiblePendingTaskIdsIn, windowRows } from '../model/chat-row-window.js';
+import { CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_TRIGGER_PX, messageWindow, recallRowWindow, rememberRowWindow, shiftMessageWindow, visiblePendingTaskIdsIn, windowAround } from '../model/chat-row-window.js';
 import { ScrollToBottomButton } from '../../../shared/ui/ScrollToBottomButton.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
 import { MessageQueue } from '../../../shared/ui/agent-elements/MessageQueue.jsx';
@@ -25,10 +25,6 @@ import { ChatComposer } from './ChatComposer.jsx';
 import { petActivityFromMessages } from '../../../core/pet-state.js';
 // 回拉执行记录的对象是「视口里那些还没补水的行」，不再按 scrollTop 阈值预取：
 // 用距离触发的分页会把最新一页当成下一批，见 model/chat-row-window.js。
-// 跳转落点要能居中：窗口若刚好只盖住目标行，它永远贴在顶部，scrollTop 只能是 0。
-// 一次多带几行上文，目标才有可滚动的上方空间；目标很靠上时窗口仍会盖到会话开头，
-// 但这只发生在一次显式跳转，不会随滚动反复扩窗。
-const MAP_JUMP_CONTEXT_ROWS = 8;
 
 // 一个会话的行组。rows 是某一刻的“活”快照（连批注编号、禁用态、回调一起），整组渲染成
 // 一个 flex 列。离开的会话那一组会带着 hidden 留在原地——同一个组件、同一个 key，
@@ -38,7 +34,8 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
   const runsForRow = useChatHookRuns(group.conversationId, group.rows, hidden);
   return (
     <div className="chat-row-group" hidden={hidden} aria-hidden={hidden ? 'true' : undefined}
-      data-row-group={group.conversationId}>
+      data-row-group={group.conversationId}
+      style={{ paddingTop: group.above, paddingBottom: group.below, flexShrink: 0 }}>
       {group.rows.map((row) => (row.kind === 'day' ? (
         <ChatDaySeparator key={row.id} label={row.label} />
       ) : (
@@ -119,19 +116,6 @@ export function ChatPanel({
   const followUpTaskId = running ? (petTask?.taskId || petTask?.task_id || petTask?.id || latestTaskId) : null;
   const followUps = useFollowUpQueue(followUpTaskId, onToast, petTask?.eventLog);
   const [searchActive, setSearchActive] = React.useState(false);
-  const [searchExpandedConversation, setSearchExpandedConversation] = React.useState(null);
-  const searchExpanded = searchExpandedConversation === conversationId;
-  const searchContextRef = React.useRef(null);
-  const handleSearchChange = React.useCallback((active) => {
-    const context = searchContextRef.current;
-    if (context && (active || context.expanded)) {
-      // Keep the searched history mounted after clearing/closing. Shrinking
-      // back to the tail would remove the message the reader just found.
-      setRowWindow((count) => Math.max(count, context.rowCount));
-      if (active) setSearchExpandedConversation(context.conversationId);
-    }
-    setSearchActive(active);
-  }, []);
   const [sendScrollKey, setSendScrollKey] = React.useState(0);
   const selectAnnotationMessages = React.useMemo(() => createAnnotationMessageSelector(), []);
   const annotationMessages = selectAnnotationMessages(messages, conversationId);
@@ -142,14 +126,14 @@ export function ChatPanel({
   // 会话详情里的日期头：只在消息自身的 created_at 跨天处出现（见 model/day-separators.js）。
   // 只给渲染用——批注、↑ 历史回填、「最后一轮才能重试/编辑」这些判据继续拿原样的 messages。
   const listRows = React.useMemo(() => withDaySeparators(messages), [messages]);
-  // 首屏只渲染最近 N 行，向上滚到接近顶部再按页补（见 model/chat-row-window.js）。
+  // 从最新一页打开，向上或向下移动窗口时回收另一端的行。
   // 全量 listRows 继续喂给批注、「最后一轮才能重试/编辑」这些判据，只有渲染被窗口化。
-  const [rowWindow, setRowWindow] = React.useState(CHAT_ROW_WINDOW_INITIAL);
+  const [rowWindow, setRowWindow] = React.useState({ firstId: null, count: CHAT_ROW_WINDOW_INITIAL });
   const [keptGroup, setKeptGroup] = React.useState(null);
   const rowWindowMemoryRef = React.useRef(new Map());
   const liveGroupRef = React.useRef(null);
   const rowAnchorRef = React.useRef(null);
-  // 已经排队、还没提交的那一页的目标行数（见 growEarlierRows）。
+  // 已经排队、还没提交的窗口移动方向，0 表示空闲。
   const pendingGrowthRef = React.useRef(0);
   // 切会话：把上一个会话当时渲染的那组行留在原地（hidden）。那一组带着窗口里的 DOM 和
   // 已经解析好的正文，切回来直接复用；否则每次切回都要把整个窗口重新解析一遍。
@@ -163,27 +147,21 @@ export function ChatPanel({
     liveGroupRef.current = null;
     rememberRowWindow(rowWindowMemoryRef.current, leavingGroup.conversationId, leavingGroup.count);
     setKeptGroup(leavingGroup);
-    setRowWindow(recallRowWindow(rowWindowMemoryRef.current, conversationId));
+    setRowWindow({ firstId: null, count: recallRowWindow(rowWindowMemoryRef.current, conversationId) });
   }
-  // 搜索要看到全部正文，窗口在这一刻让位（和窗口化之前一致：搜索不丢历史）。
-  const windowedRows = React.useMemo(
-    () => (searchActive ? listRows : windowRows(listRows, rowWindow)),
-    [listRows, rowWindow, searchActive],
-  );
-  React.useLayoutEffect(() => {
-    searchContextRef.current = { conversationId, rowCount: listRows.length, expanded: searchExpanded };
-  }, [conversationId, listRows.length, searchExpanded]);
-  // Keep measured history visible after search; restoring content-visibility
-  // estimates here would shift the reader even though all rows are retained.
-  const retainSearchLayout = searchActive || searchExpanded;
-  const hasEarlierRows = !searchActive && windowedRows.length < listRows.length;
+  const range = React.useMemo(() => messageWindow(listRows, rowWindow.firstId, rowWindow.count), [listRows, rowWindow]);
+  const windowedRows = React.useMemo(() => listRows.slice(range.start, range.end), [listRows, range]);
+  const hasEarlierRows = range.start > 0;
+  const hasLaterRows = range.end < listRows.length;
   const annotationUiRef = React.useRef(null);
   const scrollNavigationRef = React.useRef(null);
-  // 分页只跟着「人真的在往上翻」走：初次布局、补页后的锚点校正、流式重排都会
-  // 产生 scroll 事件，不能把它们当成用户已经翻到历史顶部。
+  // 初次布局、锚点校正和流式重排也会产生 scroll 事件，只在用户滚动时预取相邻行。
   const scrollIntentAtRef = React.useRef(-Infinity);
   const navigationIntentAtRef = React.useRef(-Infinity);
-  const markScrollIntent = React.useCallback(() => { scrollIntentAtRef.current = performance.now(); }, []);
+  const markScrollIntent = React.useCallback(() => {
+    scrollIntentAtRef.current = performance.now();
+    navigationIntentAtRef.current = -Infinity;
+  }, []);
   const stopFollowingLatest = React.useCallback(() => {
     navigationIntentAtRef.current = performance.now();
     scrollNavigationRef.current?.stopFollowing();
@@ -194,40 +172,35 @@ export function ChatPanel({
     navigationIntentAtRef.current = -Infinity;
   }, [conversationId]);
   const mapEntries = React.useMemo(() => conversationMapEntries(messages, chatImagePreviewUrl), [messages]);
-  const revealMapTurn = React.useCallback((id) => {
-    stopFollowingLatest();
-    const index = listRows.findIndex((row) => String(row.id) === id);
+  const pendingRevealRef = React.useRef(null);
+  // Navigation can target any message. Mount only its neighbours, then locate
+  // the exact selection in the committed DOM. Streaming keeps callbacks stable.
+  const viewRef = React.useRef(null);
+  React.useLayoutEffect(() => { viewRef.current = { listRows, range, conversationId }; });
+  const revealMapTurn = React.useCallback((id, action) => {
+    const view = viewRef.current;
+    const index = view.listRows.findIndex((row) => row.id === id || row.messageId === id);
     if (index < 0) return;
+    stopFollowingLatest();
     rowAnchorRef.current = null;
     pendingGrowthRef.current = 0;
-    const cover = Math.max(0, index - MAP_JUMP_CONTEXT_ROWS);
-    setRowWindow((count) => Math.max(count, rowWindowCovering(cover, listRows.length)));
-  }, [listRows, stopFollowingLatest]);
-  // 批注列表拿的是全量批注，但被引用正文所在的行可能落在窗口外（窗口只盖尾部）。
-  // 跳转/编辑都要在 DOM 里找到那段原文，所以先把窗口一次补到盖住目标行，提交后再跳；
-  // 窗口化之前所有行都在，不存在这一步。
-  const pendingAnnotationRef = React.useRef(null);
-  const runAnnotationAction = React.useCallback((item, action) => {
-    // Release follow before expanding the row window, not after its resize.
-    stopFollowingLatest();
-    const sourceId = item?.source_message_id;
-    const index = listRows.findIndex((row) => row.messageId === sourceId || row.id === sourceId);
-    const needed = index >= 0 ? rowWindowCovering(index, listRows.length) : 0;
-    if (needed > rowWindow) {
-      pendingAnnotationRef.current = () => action(item);
-      setRowWindow(needed);
+    if (index >= view.range.start && index < view.range.end) {
+      action?.();
       return;
     }
-    action(item);
-  }, [listRows, rowWindow, stopFollowingLatest]);
+    pendingRevealRef.current = { action, conversationId: view.conversationId };
+    setRowWindow(windowAround(view.listRows, index));
+  }, [stopFollowingLatest]);
+  const runAnnotationAction = React.useCallback((item, action) => {
+    revealMapTurn(item.source_message_id, () => action(item));
+  }, [revealMapTurn]);
   const jumpToAnnotation = React.useCallback((item) => runAnnotationAction(item, (target) => annotationUiRef.current?.jump(target)), [runAnnotationAction]);
   const editAnnotation = React.useCallback((item) => runAnnotationAction(item, (target) => annotationUiRef.current?.edit(target)), [runAnnotationAction]);
   React.useLayoutEffect(() => {
-    const pending = pendingAnnotationRef.current;
-    if (!pending) return;
-    pendingAnnotationRef.current = null;
-    pending();
-  }, [rowWindow]);
+    const pending = pendingRevealRef.current;
+    pendingRevealRef.current = null;
+    if (pending?.conversationId === conversationId) pending?.action?.();
+  }, [rowWindow, conversationId]);
   const saveAnnotation = (item) => {
     const exists = annotationSnapshots.some((draft) => draft.id === item.id);
     const next = exists ? annotationSnapshots.map((draft) => draft.id === item.id ? item : draft) : [...annotationSnapshots, item];
@@ -284,7 +257,7 @@ export function ChatPanel({
     // Capture the originating handler before awaiting. The visible panel can
     // switch conversations while this operation remains owned by the old one.
     const onRetry = rowActionRef.current.onRetryTask;
-    return onRetry?.(message.taskId, { ensureSaved: current.ensureSaved });
+    return onRetry?.(message.taskId, { ensureSaved: current.ensureSaved, inputId: message.inputId });
   }, []);
   const editMessage = React.useCallback(async (text, message) => {
     const current = composerRunConfigRef.current;
@@ -294,7 +267,7 @@ export function ChatPanel({
     // Claim the edit in its source runtime before waiting for configuration,
     // just like Retry, so Stop can cancel it and navigation cannot retarget it.
     const onEdit = rowActionRef.current.onEditMessage;
-    return onEdit?.(message.taskId, text, { ensureSaved: current.ensureSaved });
+    return onEdit?.(message.taskId, text, { ensureSaved: current.ensureSaved, inputId: message.inputId });
   }, []);
 
   // 批注校验要赶在送出发文之前跑，并把批注快照一起交给 onSend。
@@ -336,15 +309,19 @@ export function ChatPanel({
       .find((row) => row.getClientRects().length && row.getBoundingClientRect().bottom > viewportTop + 1);
     if (node) rowAnchorRef.current = { node, offset: node.getBoundingClientRect().top - viewportTop };
   }, []);
-  const growEarlierRows = React.useCallback(() => {
-    // 一次滚动可能连发好几个事件（上一页还没提交）：只放一页在路上，其余等提交后再说。
-    if (pendingGrowthRef.current) return;
-    const target = growRowWindow(rowWindow, listRows.length);
-    if (target <= rowWindow) return;
-    pendingGrowthRef.current = target;
+  const moveWindow = React.useCallback((direction) => {
+    if (pendingGrowthRef.current || (direction < 0 ? !hasEarlierRows : !hasLaterRows)) return;
+    pendingGrowthRef.current = direction;
     captureRowAnchor();
-    setRowWindow(target);
-  }, [captureRowAnchor, listRows.length, rowWindow]);
+    setRowWindow(shiftMessageWindow(listRows, range, direction));
+  }, [captureRowAnchor, hasEarlierRows, hasLaterRows, listRows, range]);
+  const growEarlierRows = React.useCallback(() => moveWindow(-1), [moveWindow]);
+  const showLatest = React.useCallback(() => {
+    pendingRevealRef.current = null;
+    rowAnchorRef.current = null;
+    setRowWindow({ firstId: null, count: CHAT_ROW_WINDOW_INITIAL });
+    setSendScrollKey((key) => key + 1);
+  }, []);
   React.useLayoutEffect(() => {
     pendingGrowthRef.current = 0;
   }, [rowWindow]);
@@ -381,8 +358,8 @@ export function ChatPanel({
     if (loading) return;
     const element = listRef.current;
     // 窗口比视口还矮时继续补：内容撑不满就没有滚动条，“滚到顶补一页”永远触发不了。
-    if (element && hasEarlierRows && element.scrollHeight <= element.clientHeight + CHAT_ROW_WINDOW_TRIGGER_PX) growEarlierRows();
-  }, [loading, hasEarlierRows, windowedRows.length, growEarlierRows]);
+    if (element && hasEarlierRows && !hasLaterRows && element.scrollHeight - range.above <= element.clientHeight + CHAT_ROW_WINDOW_TRIGGER_PX) growEarlierRows();
+  }, [loading, hasEarlierRows, hasLaterRows, range.above, windowedRows.length, growEarlierRows]);
   // Completion is not progress: a restore can legitimately return no records
   // (e.g. its activation/ownership guard changed). Only a different pending
   // page may auto-load again, never the loading flag toggling back to false.
@@ -459,10 +436,32 @@ export function ChatPanel({
     const now = performance.now();
     const userScrolling = now - scrollIntentAtRef.current < 700;
     const navigating = now - navigationIntentAtRef.current < 2500;
-    // 行窗口：滚到接近列表顶先补一页行，再谈执行记录分页。地图跳转自己已经把
-    // 窗口补到目标行了，跳转落点校正期间再补页只会把落点推走。
-    if (hasEarlierRows && !navigating && shouldGrowRowWindow(element.scrollTop, CHAT_ROW_WINDOW_TRIGGER_PX)) {
-      if (userScrolling || searchActive) growEarlierRows();
+    const top = element.scrollTop - range.above;
+    const bottom = element.scrollHeight - element.scrollTop - element.clientHeight - range.below;
+    // A rapid fling or rail drag can skip the buffer completely. Seek directly
+    // into the estimated space instead of mounting each intervening page.
+    if (pendingGrowthRef.current) return;
+    // Dragging the scrollbar to the end means the end of the last answer,
+    // which may itself span several viewports. Re-enable follow at the tail.
+    if (range.below && bottom + range.below <= 2) return showLatest();
+    if (top < -element.clientHeight || bottom < -element.clientHeight) {
+      const index = top < 0
+        ? Math.floor(range.start * element.scrollTop / range.above)
+        : range.end + Math.floor((listRows.length - range.end) * -bottom / range.below);
+      const target = Math.min(listRows.length - 1, Math.max(0, index));
+      const row = listRows[target];
+      if (row) revealMapTurn(row.id, () => {
+        const group = element.querySelector('.chat-row-group:not([hidden])');
+        const offset = target - viewRef.current.range.start;
+        if (target === 0) element.scrollTop = 0;
+        else group?.children[offset]?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+      return;
+    }
+    // Let the new window settle before choosing which traces to fetch.
+    if (userScrolling && !navigating) {
+      if (hasEarlierRows && top <= CHAT_ROW_WINDOW_TRIGGER_PX) return moveWindow(-1);
+      if (hasLaterRows && bottom <= CHAT_ROW_WINDOW_TRIGGER_PX) return moveWindow(1);
     }
     if (!earlierTasksPending || earlierTaskRuntimesLoading || earlierTasksError) return;
     const viewport = element.getBoundingClientRect();
@@ -473,7 +472,7 @@ export function ChatPanel({
     // （搜索也不再拿最新一页去扫队列，见 model/chat-row-window.js 的说明。）
     if (!visiblePendingTaskIds.length) return;
     loadEarlierTasks(visiblePendingTaskIds);
-  }, [hasEarlierRows, growEarlierRows, earlierTasksPending, earlierTaskRuntimesLoading, earlierTasksError, searchActive, loadEarlierTasks, loading]);
+  }, [hasEarlierRows, hasLaterRows, range, listRows, revealMapTurn, moveWindow, showLatest, earlierTasksPending, earlierTaskRuntimesLoading, earlierTasksError, loadEarlierTasks, loading]);
   React.useEffect(() => {
     // Re-check after each render, even if row count/scrollTop did not change: the
     // loader below only fires for rows that are actually in the viewport, so the
@@ -481,10 +480,16 @@ export function ChatPanel({
     const frame = requestAnimationFrame(handleListScroll);
     return () => cancelAnimationFrame(frame);
   }, [handleListScroll, messages, conversationId]);
+  const loadStepPage = React.useCallback((id, tasks, page) => (
+    earlierTasksContextRef.current.onLoadEarlierTasks(id, tasks, page)
+  ), []);
   const liveGroup = React.useMemo(() => ({
     conversationId,
+    onLoadEarlierTasks: loadStepPage,
     rows: windowedRows,
-    count: rowWindow,
+    count: rowWindow.count,
+    above: range.above,
+    below: range.below,
     annotationNumbers,
     actionsDisabled: running || submitPending || taskActionsPending || Boolean(stopError),
     lastTaskId: latestTaskId || messages.at(-1)?.taskId,
@@ -494,7 +499,7 @@ export function ChatPanel({
     onEditMessage: editMessage,
     onPreviewImage: openImagePreview,
     onAnnotationJump: jumpToAnnotation,
-  }), [conversationId, windowedRows, rowWindow, annotationNumbers, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, openImagePreview, jumpToAnnotation]);
+  }), [loadStepPage, conversationId, windowedRows, rowWindow, range, annotationNumbers, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, openImagePreview, jumpToAnnotation]);
   // 下一次会话切换时，这一份就是被留在原地的那个分组。
   liveGroupRef.current = liveGroup;
   const composerInputRef = React.useRef(null);
@@ -511,22 +516,24 @@ export function ChatPanel({
         <HistoryLoadIndicator key={`history:${conversationId || 'draft'}`} scrollRef={listRef}
           resetKey={conversationId} enabled={!loading && messages.length > 0}
           onRefresh={async () => {
-            if (hasEarlierRows) growEarlierRows();
             const element = listRef.current;
-            if (!element) return;
+            // A wheel gesture may already have moved the window before release.
+            if (!element || element.scrollTop > 1) return;
+            if (hasEarlierRows) return growEarlierRows();
             const ids = visiblePendingTaskIdsIn(element, element.getBoundingClientRect(), taskIdByRowIdRef.current);
             if (ids.length) await loadEarlierTasks(ids);
           }} />
         {/* key 在本层兄弟之间必须唯一：搜索面板和导轨都按会话重置，但同一个
             会话 id 会撞成同一个 key，React 的 key 映射会漏删旧节点——切换会话后
             搜索面板会留下一个没有事件处理器的僵尸 DOM（看着开着，却点不动、打不了字）。 */}
-        <ConversationSearch key={`search:${conversationId || 'draft'}`} scrollRef={listRef} onSearchChange={handleSearchChange}
-          loading={Boolean(earlierTaskRuntimesLoading)} />
+        <ConversationSearch key={`search:${conversationId || 'draft'}`} scrollRef={listRef} onSearchChange={setSearchActive}
+          messages={messages} onReveal={revealMapTurn} loading={loading} />
         {/* 导轨的跳转/拖拽是显式导航：先让「跟随最新」松手，否则它会和轨道抢 scrollTop。 */}
         {!loading && <ConversationMap key={`map:${conversationId || 'draft'}`} scrollRef={listRef} entries={mapEntries}
           onNavigate={stopFollowingLatest} onReveal={revealMapTurn} />}
-        <div ref={listRef} className={`chat-message-list${retainSearchLayout ? ' is-searching' : ''}`} onScroll={handleListScroll}
+        <div ref={listRef} className="chat-message-list" onScroll={handleListScroll}
           aria-busy={earlierTaskRuntimesLoading ? 'true' : undefined}
+          onPointerDown={(event) => { if (event.target === event.currentTarget) markScrollIntent(); }}
           onWheel={markScrollIntent} onTouchMove={markScrollIntent} onKeyDown={markScrollIntent}>
           {showEarlierTasksError ? (
             <div className="chat-earlier-tasks" role="status">
@@ -552,7 +559,8 @@ export function ChatPanel({
           <ApprovalInline conversationId={conversationId} />
         </div>
         {!loading && messages.length > 0 ? (
-          <ScrollToBottomButton ref={scrollNavigationRef} scrollRef={listRef} autoFollow={!searchActive} resetKey={`${conversationId || ''}:${sendScrollKey}`} />
+          <ScrollToBottomButton ref={scrollNavigationRef} scrollRef={listRef} autoFollow={!searchActive && !hasLaterRows}
+            onLatest={showLatest} hasLaterRows={hasLaterRows} resetKey={`${conversationId || ''}:${sendScrollKey}`} />
         ) : null}
       </div>
       {draftProjectSelector}
@@ -572,7 +580,7 @@ export function ChatPanel({
         onGoalCommand={onGoalCommand}
         onToast={onToast}
         onStop={onStop}
-        onSent={() => setSendScrollKey((value) => value + 1)}
+        onSent={showLatest}
         activeTaskText={activeTaskText}
         petRunState={petRunState}
         petActivityState={petActivityFromMessages(messages, petTask?.taskId || petTask?.task_id || petTask?.id, petRunState)}

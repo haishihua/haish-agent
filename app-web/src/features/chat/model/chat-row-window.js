@@ -1,52 +1,39 @@
-// 会话正文的行窗口：首屏只渲染最近 N 行，向上滚到接近列表顶再按页往前补。
-//
-// 挂载那一刻的成本（Markdown 解析 + 代码高亮）只跟「渲染了多少行」有关，跟屏幕
-// 上能看到多少无关：长会话一次性铺全量，屏幕上只有最后一屏有用，屏幕外的部分是
-// 白付的。窗口把这份成本改成按页支付——首批 + 每次向上滚一页。批注、↑ 历史回填、
-//「最后一轮才能重试/编辑」这些判据仍然拿全量 messages，只有渲染被窗口化。
+// 首屏渲染最近的消息。向两端翻页时保留重叠的行，超过上限便回收远端 DOM。
+// 搜索、批注、↑ 历史回填和重试/编辑的判断仍然用完整的 messages。
 export const CHAT_ROW_WINDOW_INITIAL = 24;
-export const CHAT_ROW_WINDOW_PAGE = 24;
+export const CHAT_ROW_WINDOW_PAGE = 12;
+export const CHAT_ROW_WINDOW_LIMIT = 72;
+// Only unmounted rows need a height estimate. Mounted bubbles retain their real,
+// variable heights (including images and expanded execution steps).
+const ESTIMATED_ROW_HEIGHT = 160;
+
+export function messageWindow(rows, firstId, count) {
+  const size = Math.min(rows.length, count, CHAT_ROW_WINDOW_LIMIT);
+  const index = firstId == null ? -1 : rows.findIndex((row) => row.id === firstId);
+  const start = Math.min(rows.length - size, index < 0 ? rows.length : index);
+  const end = start + size;
+  const estimate = rows.length > CHAT_ROW_WINDOW_LIMIT ? ESTIMATED_ROW_HEIGHT : 0;
+  return { start, end, above: start * estimate, below: (rows.length - end) * estimate };
+}
+
+export function windowAround(rows, index, count = CHAT_ROW_WINDOW_INITIAL) {
+  const size = Math.min(rows.length, count, CHAT_ROW_WINDOW_LIMIT);
+  const start = Math.min(rows.length - size, Math.max(0, index - Math.floor(size / 2)));
+  return { firstId: start + size < rows.length ? rows[start].id : null, count };
+}
+
+export function shiftMessageWindow(rows, { start, end }, direction) {
+  const earlier = direction < 0;
+  const nextStart = earlier ? Math.max(0, start - CHAT_ROW_WINDOW_PAGE) : start;
+  const nextEnd = earlier ? end : Math.min(rows.length, end + CHAT_ROW_WINDOW_PAGE);
+  const count = Math.min(nextEnd - nextStart, CHAT_ROW_WINDOW_LIMIT);
+  const first = earlier ? nextStart : nextEnd - count;
+  return { firstId: first + count < rows.length ? rows[first].id : null, count };
+}
 // 离列表顶还有这么多像素就开始补页：等滚到 0 再补，用户会先看到一片空白。
 export const CHAT_ROW_WINDOW_TRIGGER_PX = 400;
-// 记住最近几个会话各自渲染到第几行：切回来接着看，而不是又退回最近 24 行。
+// 记住最近几个会话各自的窗口大小，切回来仍定位到最新消息。
 export const CHAT_ROW_WINDOW_MEMORY = 4;
-
-/** 窗口行数是计数，不是索引：负数、小数、Infinity 都收拢成合法值（Infinity = 全部）。 */
-export function clampRowWindow(count, total) {
-  const limit = Array.isArray(total) ? total.length : Number(total);
-  const size = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
-  const requested = Number(count);
-  if (!Number.isFinite(requested)) return size;
-  return Math.min(Math.max(0, Math.floor(requested)), size);
-}
-
-/** 取最后 count 行（最新的一批）；窗口盖住全量时原样返回，避免白白复制数组。 */
-export function windowRows(rows, count) {
-  const list = Array.isArray(rows) ? rows : [];
-  const size = clampRowWindow(count, list);
-  return size >= list.length ? list : list.slice(list.length - size);
-}
-
-export function growRowWindow(count, total) {
-  const size = clampRowWindow(count, total);
-  return Math.min(size + CHAT_ROW_WINDOW_PAGE, Array.isArray(total) ? total.length : Math.max(size, Number(total) || size));
-}
-
-// 批注、搜索命中这类「跳到某一行」的目标可能落在窗口外：窗口只盖尾部，所以一次补到
-// 盖住目标行即可（index 是 0 基行号，从尾部往前数）。找不到就维持原窗口。
-export function rowWindowCovering(index, total) {
-  const limit = Array.isArray(total) ? total.length : Number(total);
-  const line = Number(index);
-  if (!Number.isFinite(line) || line < 0) return clampRowWindow(total, total);
-  return clampRowWindow(Math.ceil(limit) - Math.floor(line), limit);
-}
-
-export function shouldGrowRowWindow(scrollTop, triggerPx = CHAT_ROW_WINDOW_TRIGGER_PX) {
-  const top = Number(scrollTop);
-  const trigger = Number(triggerPx);
-  if (!Number.isFinite(top) || !Number.isFinite(trigger)) return false;
-  return top <= trigger;
-}
 
 // 视口里那几行「执行记录还没回拉」的任务（行上有 data-trace-pending）。
 //

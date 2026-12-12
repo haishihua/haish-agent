@@ -141,7 +141,11 @@ test('streaming follows the bottom but preserves even a small upward scroll', ()
   assert.equal(element.scrollTop, 100, 'subsequent layout frames keep the old quote in view');
   const latestBody = source.match(/const scrollToLatest = \(\) => \{([\s\S]*?)\n {2}\};/)[1];
   element.scrollTo = ({ top }) => { element.scrollTop = top; };
-  new Function('followLatestRef', 'scrollRef', latestBody)(followLatestRef, { current: element });
+  let requestedTail = false;
+  new Function('followLatestRef', 'scrollRef', 'onLatest', latestBody)(
+    followLatestRef, { current: element }, () => { requestedTail = true; },
+  );
+  assert.equal(requestedTail, true, 'the virtualized list is asked to mount the tail');
   listeners.get('scroll')(); flush();
   element.scrollHeight += growth;
   resize(); flush();

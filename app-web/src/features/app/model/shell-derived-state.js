@@ -1,5 +1,6 @@
 import { normalizeWorkflowSettings } from '../../../core/workflow-catalog.js';
 import { runtimeTaskToQuest } from '../../../core/task-runtime.js';
+import { isTaskLive } from '../../../core/run-status.js';
 import { pendingTaskToQuest } from '../../../core/pending-task.js';
 import { pendingTaskRuntimeIds } from '../../../core/task-runtime-paging.js';
 
@@ -29,6 +30,35 @@ export function questsFromRuntimeState(taskRuntimeState) {
   return localTurn
     ? [...confirmedTasks, pendingTaskToQuest(localTurn)]
     : confirmedTasks;
+}
+
+// Only the directory consumes this projection. Streamed text and token timestamps
+// go straight to the chat rows. Always publish the full task when it settles.
+function samePanelTask(a, b) {
+  if (a === b) return true;
+  return isTaskLive(a) && isTaskLive(b)
+    && a.conversationId === b.conversationId && a.taskId === b.taskId
+    && a.pendingTaskId === b.pendingTaskId && a.executionMode === b.executionMode
+    && a.title === b.title && a.description === b.description && a.createdAt === b.createdAt
+    && a.status === b.status && a.stage === b.stage && a.loopIndex === b.loopIndex
+    && a.workflowRun === b.workflowRun && a.error === b.error
+    && a.provider === b.provider && a.requestedProvider === b.requestedProvider
+    && a.userMessageId === b.userMessageId && a.assistantMessageId === b.assistantMessageId;
+}
+
+export function createPanelQuestSelector() {
+  let previous;
+  let quests;
+  return (state) => {
+    if (!previous || previous.taskOrder.length !== state.taskOrder.length
+      || previous.pendingTask !== state.pendingTask || previous.submission?.payload !== state.submission?.payload
+      || state.taskOrder.some((id, index) => id !== previous.taskOrder[index]
+        || !samePanelTask(previous.tasksById[id], state.tasksById[id]))) {
+      quests = questsFromRuntimeState(state);
+    }
+    previous = state;
+    return quests;
+  };
 }
 
 /** 页面上正在跑的那一条任务：优先 active，其次 pending（还没接下时没有运行态），最后是最新一条。 */

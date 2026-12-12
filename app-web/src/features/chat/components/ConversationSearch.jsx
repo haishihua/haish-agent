@@ -1,87 +1,103 @@
-import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Search, ChevronUp, ChevronDown, X } from 'lucide-react';
-import { collectConversationMatches, conversationMatchPositions, scrollToConversationMatch } from '../model/conversation-search.js';
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import { HIGHLIGHT_NAMES, clearHighlights, setHighlight } from '../../../shared/lib/css-highlights.js';
+import { collectConversationMatches, scrollToConversationMatch, searchMarkers, searchMessages } from '../model/conversation-search.js';
 
-export function ConversationSearch({ scrollRef, onSearchChange, loading = false }) {
+export function ConversationSearch({ scrollRef, messages, onReveal, onSearchChange, loading = false }) {
   useUiLocale();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [index, setIndex] = React.useState(0);
-  const [hits, setHits] = React.useState([]);
-  const collectedQueryRef = React.useRef('');
-  const [positions, setPositions] = React.useState([]);
-  React.useEffect(() => {
-    const searching = open && Boolean(query.trim());
-    onSearchChange(searching);
-    if (!searching) { setHits([]); return undefined; }
-    const container = scrollRef.current;
-    let frame;
-    const refresh = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        collectedQueryRef.current = query;
-        setHits(collectConversationMatches(container, query));
-      });
-    };
-    refresh();
-    const observer = new MutationObserver(refresh);
-    if (container) observer.observe(container, { childList: true, characterData: true, subtree: true });
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [open, query, scrollRef, onSearchChange]);
-  React.useEffect(() => () => onSearchChange(false), [onSearchChange]);
-  const active = open && collectedQueryRef.current === query ? hits[Math.min(index, hits.length - 1)] : undefined;
-  React.useLayoutEffect(() => {
-    const container = scrollRef.current;
-    if (!open || !hits.length || !container) { setPositions([]); return undefined; }
-    let frame;
-    const measure = () => setPositions(conversationMatchPositions(container, hits));
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    };
-    measure();
-    const observer = new ResizeObserver(schedule);
-    observer.observe(container);
-    // Images, expanded tools and wrapping can change content height without
-    // resizing the fixed-height scroll viewport.
-    for (const message of container.children) observer.observe(message);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [open, hits, scrollRef]);
-  React.useEffect(() => {
-    if (!hits.length) return undefined;
-    setHighlight(HIGHLIGHT_NAMES.conversationMatches, hits.map((hit) => hit.range));
-    // 只收自己那张：当前选中的高亮由下面那个 effect 自己管。
-    return () => clearHighlights([HIGHLIGHT_NAMES.conversationMatches]);
-  }, [hits]);
-  // A refreshed Range is not a navigation request. Streaming/DOM updates can
-  // rebuild hits while the reader is scrolling, so jump only for a new query
-  // or an explicitly selected match, not for every new hit object.
-  const navigationRef = React.useRef(null);
-  React.useEffect(() => {
-    if (!open || !query.trim()) { navigationRef.current = null; return; }
-    if (!active) return;
-    const key = `${query}:${Math.min(index, hits.length - 1)}`;
-    if (navigationRef.current === key) return;
-    navigationRef.current = key;
-    scrollToConversationMatch(scrollRef.current, active.range);
-  }, [open, query, index, hits.length, active, scrollRef]);
-  React.useEffect(() => {
-    if (!active) return undefined;
-    setHighlight(HIGHLIGHT_NAMES.conversationActiveMatch, [active.range], { priority: 1 });
-    return () => clearHighlights([HIGHLIGHT_NAMES.conversationActiveMatch]);
-  }, [active]);
-  const step = (delta) => {
-    if (!hits.length) return;
-    const next = (Math.min(index, hits.length - 1) + delta + hits.length) % hits.length;
-    setIndex(next);
-    // A single-result Next/Enter is still an explicit request to return to it.
-    scrollToConversationMatch(scrollRef.current, hits[next].range);
-  };
   const containerRef = React.useRef(null);
   const inputRef = React.useRef(null);
   const previousFocusRef = React.useRef(null);
+  const needle = open ? query.trim() : '';
+  const hits = React.useMemo(() => searchMessages(messages, needle), [messages, needle]);
+  const selected = Math.min(index, hits.length - 1);
+  const active = hits[selected];
+  const markers = React.useMemo(() => searchMarkers(hits, selected), [hits, selected]);
+  React.useEffect(() => {
+    onSearchChange(Boolean(needle));
+  }, [needle, onSearchChange]);
+  React.useEffect(() => () => onSearchChange(false), [onSearchChange]);
+
+  // A window change replaces DOM ranges, but never constitutes a new jump.
+  const activeId = active?.id;
+  const occurrence = active?.occurrence;
+  React.useEffect(() => {
+    const container = scrollRef.current;
+    if (!needle || !container || !activeId) return undefined;
+    let frame;
+    const highlight = () => {
+      frame = null;
+      const visible = collectConversationMatches(container, needle);
+      const current = visible.find((hit) => hit.id === activeId && hit.occurrence === occurrence);
+      setHighlight(HIGHLIGHT_NAMES.conversationMatches, visible.map((hit) => hit.range));
+      setHighlight(HIGHLIGHT_NAMES.conversationActiveMatch, current ? [current.range] : [], { priority: 1 });
+    };
+    const observer = new MutationObserver(() => { frame ??= requestAnimationFrame(highlight); });
+    observer.observe(container, { childList: true, characterData: true, subtree: true });
+    highlight();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      clearHighlights([HIGHLIGHT_NAMES.conversationMatches, HIGHLIGHT_NAMES.conversationActiveMatch]);
+    };
+  }, [scrollRef, needle, activeId, occurrence]);
+
+  const navigation = React.useRef(null);
+  React.useLayoutEffect(() => () => navigation.current?.abort(), [needle]);
+  const jump = React.useCallback((hit) => {
+    navigation.current?.abort();
+    const controller = new AbortController();
+    navigation.current = controller;
+    const { signal } = controller;
+    onReveal(hit.id, () => {
+      if (signal.aborted) return;
+      const container = scrollRef.current;
+      const row = [...container.querySelectorAll('.chat-row-group:not([hidden]) [data-message-id]')]
+        .find((node) => node.dataset.messageId === hit.id);
+      if (!row) return;
+      // The first measurement can precede lazy Markdown layout and trace
+      // hydration. Correct a displaced hit only until the reader takes over.
+      const align = () => {
+        const match = collectConversationMatches(row, needle)[hit.occurrence];
+        if (match) scrollToConversationMatch(container, match.range);
+        else row.scrollIntoView({ block: 'center', behavior: 'instant' });
+      };
+      align();
+      const observer = new ResizeObserver(align);
+      observer.observe(row.closest('.chat-row-group'));
+      // Deferred code can replace its placeholder without changing row height.
+      const content = new MutationObserver(align);
+      content.observe(row, { childList: true, subtree: true });
+      const cancel = () => controller.abort();
+      for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        document.addEventListener(event, cancel, { capture: true, passive: true, signal });
+      }
+      const timeout = setTimeout(cancel, 800);
+      signal.addEventListener('abort', () => {
+        clearTimeout(timeout);
+        observer.disconnect();
+        content.disconnect();
+      });
+    });
+  }, [needle, onReveal, scrollRef]);
+  const navigatedQuery = React.useRef('');
+  React.useEffect(() => {
+    if (!needle) navigatedQuery.current = '';
+    if (!active || navigatedQuery.current === needle) return;
+    navigatedQuery.current = needle;
+    jump(active);
+  }, [active, needle, jump]);
+  const choose = (next) => {
+    setIndex(next);
+    jump(hits[next]);
+  };
+  const step = (delta) => {
+    if (hits.length) choose((selected + delta + hits.length) % hits.length);
+  };
   React.useEffect(() => {
     const handleFind = (event) => {
       if (event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'f') return;
@@ -105,26 +121,26 @@ export function ConversationSearch({ scrollRef, onSearchChange, loading = false 
         <input ref={inputRef} autoFocus aria-label={uiText("Find in conversation")} placeholder={uiText("Find in conversation")} value={query}
           onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (event.isComposing || event.nativeEvent.isComposing) return;
             if (event.key === 'Enter') { event.preventDefault(); step(event.shiftKey ? -1 : 1); }
           }} />
-        {query.trim() && <small className="haish-search-count" aria-live="polite">{loading ? uiText("Searching…") : hits.length ? `${Math.min(index + 1, hits.length)} / ${hits.length}` : uiText("0 matches")}</small>}
+        {needle && <small className="haish-search-count" aria-live="polite">{loading ? uiText("Searching…") : hits.length ? `${selected + 1} / ${hits.length}` : uiText("0 matches")}</small>}
         <button type="button" disabled={!hits.length} aria-label={uiText("Previous match")} onClick={() => step(-1)}><ChevronUp size={16} /></button>
         <button type="button" disabled={!hits.length} aria-label={uiText("Next match")} onClick={() => step(1)}><ChevronDown size={16} /></button>
         <button type="button" aria-label={uiText("Close search")} title={uiText("Close search")} onClick={close}><X size={16} /></button>
       </div>
-      {active ? <button type="button" className="haish-search-match-preview" aria-label={uiText("Jump to match")} onClick={() => scrollToConversationMatch(scrollRef.current, active.range)}>{active.before}<mark>{active.match}</mark>{active.after}</button> : query.trim() && <p>{loading ? uiText("Loading earlier steps…") : uiText("No matches in loaded messages")}</p>}
+      {active ? <button type="button" className="haish-search-match-preview" aria-label={uiText("Jump to match")} onClick={() => jump(active)}>{active.before}<mark>{active.match}</mark>{active.after}</button> : needle && <p>{loading ? uiText("Loading earlier steps…") : uiText("No matches in loaded messages")}</p>}
     </div>}
-    {open && query.trim() && hits.length > 0 && <div className="haish-search-hit-track" role="group" aria-label={uiText("Search match locations")}>
-      {positions.map((position, hitIndex) => position !== null && <button
+    {active && <div className="haish-search-hit-track" role="group" aria-label={uiText("Search match locations")}>
+      {markers.map((hitIndex) => <button
         key={hitIndex}
         type="button"
-        className={`haish-search-hit-marker${hits[hitIndex] === active ? ' is-active' : ''}`}
-        style={{ top: `${position}%` }}
+        className={`haish-search-hit-marker${hitIndex === selected ? ' is-active' : ''}`}
+        style={{ top: `${hits[hitIndex].position}%` }}
         aria-label={uiFormat('Jump to match {index} of {count}', { index: hitIndex + 1, count: hits.length })}
-        aria-current={hits[hitIndex] === active ? 'true' : undefined}
-        tabIndex={hits[hitIndex] === active ? 0 : -1}
-        onClick={() => { setIndex(hitIndex); scrollToConversationMatch(scrollRef.current, hits[hitIndex].range); }}
+        aria-current={hitIndex === selected ? 'true' : undefined}
+        tabIndex={hitIndex === selected ? 0 : -1}
+        onClick={() => choose(hitIndex)}
       />)}
     </div>}
   </div>;

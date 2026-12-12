@@ -78,7 +78,6 @@
 .haish-search-match-preview:hover { background: #3a3a3a; }
 .haish-search-match-preview:focus-visible { outline: 1px solid #efbf64; }
 .haish-conversation-search-panel mark { padding: 0 2px; background: #efbf64; color: #241b0e; border-radius: 3px; }
-.chat-message-list.is-searching .chat-message-row { content-visibility: visible; }
 ::highlight(conversation-matches) { background-color: #efbf64; color: #241b0e; }
 ::highlight(conversation-active-match) { background-color: #ff9f32; color: #241b0e; }
 .haish-search-hit-track { position: absolute; right: calc(var(--chat-scrollbar-width, 10px) + 2px); top: 12px; bottom: 12px; width: 10px; border-radius: 5px; background: rgba(166, 181, 202, 0.08); }

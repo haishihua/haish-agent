@@ -153,6 +153,7 @@ async function main() {
 
   for (let page = 0; page < TURNS && document.querySelector('.chat-earlier-rows'); page += 1) {
     const before = rows().length;
+    listNode().dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true }));
     listNode().scrollTop = 0;
     listNode().dispatchEvent(new Event('scroll', { bubbles: true }));
     await waitFor(() => rows().length > before || !document.querySelector('.chat-earlier-rows'));
@@ -302,6 +303,21 @@ async function main() {
   render(panel('gamma', [...tail, { id: 'gamma-next', role: 'agent', status: 'running', text: 'More streaming output '.repeat(100) }]));
   for (let frame = 0; frame < 6; frame += 1) await tick();
   check(scrolledToBottom(), 'returning to latest restores automatic follow for new output');
+
+  const long = [...conversation('older'), ...conversation('recent')];
+  long.at(-1).text = 'Long answer. '.repeat(1500);
+  render(panel('long', long));
+  await tick(); await tick();
+  const viewport = listNode();
+  viewport.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  viewport.scrollTop = 0;
+  await waitFor(() => rows()[0]?.dataset.messageId === long[0].id);
+  await tick();
+  check(viewport.scrollTop <= 1 && visibleInList(rows()[0]), 'dragging to the top reveals the first message');
+  viewport.scrollTop = viewport.scrollHeight;
+  await waitFor(() => rows().at(-1)?.dataset.messageId === long.at(-1).id);
+  for (let frame = 0; frame < 4; frame += 1) await tick();
+  check(rows().length === CHAT_ROW_WINDOW_INITIAL && scrolledToBottom(), 'dragging to the bottom reaches the end of a multi-screen answer');
   window.localStorage.clear();
   check(window.__pageErrors.length === 0, `no page errors (${window.__pageErrors.join(' | ')})`);
 }

@@ -33,7 +33,7 @@ import { buildChatRows } from './model/chat-rows.js';
 import {
   activeTaskTextFor,
   pendingEarlierTaskRuntimeIdsFor,
-  questsFromRuntimeState,
+  createPanelQuestSelector,
   runtimeCurrentTaskFor,
   workflowOptionsFromDraft,
 } from './model/shell-derived-state.js';
@@ -589,7 +589,8 @@ export function AppShell() {
     workspaceState, conversationId, conversationIdRef, directorySelectionApiRef, draftConversationRef,
     conversationReady, settingsMode, viewMode, replaceWorkspaceModeFromProjects: runtimeWorkspace.modeFromProjects, setWorkspaceState,
   });
-  const quests = useMemo(() => questsFromRuntimeState(taskRuntimeState), [taskRuntimeState]);
+  const selectPanelQuests = useMemo(createPanelQuestSelector, []);
+  const quests = useMemo(() => selectPanelQuests(taskRuntimeState), [selectPanelQuests, taskRuntimeState]);
 
   // 下一次任务开始时才重读 agent/skill 目录（不在后台抢当前选择）。
   const handleDeploy = React.useCallback((...args) => { setAgentRetry((attempt) => attempt + 1); return deployTask(...args); }, [deployTask]);

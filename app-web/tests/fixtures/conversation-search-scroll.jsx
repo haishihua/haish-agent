@@ -25,6 +25,7 @@ let messages = Array.from({ length: 100 }, (_, index) => ({
   role: 'agent', status: 'done', text: `Historical message ${index}. ${index === 10 || index === 45 ? 'needle-match' : 'Reading context'}.`,
   traceTimeline: index === 10 ? [{ id: 'trace-text', kind: 'text', text: 'trace-needle in execution history' }] : [],
 }));
+messages[37].text = 'Look at `exact**literal**` twice.\n\n```js\n' + 'const x = 1;\n'.repeat(80) + 'exact**literal**\n```';
 const root = createRoot(document.getElementById('root'));
 const draw = (id = 'search-scroll') => flushSync(() => root.render(
   <AppTooltipProvider><ChatPanel conversationId={id} messages={messages} providerOptions={[]} /></AppTooltipProvider>,
@@ -52,7 +53,8 @@ async function main() {
   find(); await tick(); query('needle-match');
   await wait(() => document.querySelector('.haish-search-count')?.textContent === '1 / 2');
   await tick();
-  check(list().querySelectorAll('.chat-message-row').length === 100, 'search loads old messages outside initial window');
+  check(list().querySelector('[data-message-id="row-10"]') && list().querySelectorAll('.chat-message-row').length < 100,
+    'search mounts the old match without rendering all messages');
   const first = top();
   document.querySelector('[aria-label="Next match"]').click(); await tick();
   check(top() > first + 100, 'next match navigates deliberately');
@@ -66,7 +68,8 @@ async function main() {
   check(sameTop(reading), 'new output and refreshed hit ranges do not pull the reader back');
   close(); await tick(); await tick();
   check(sameTop(reading), 'X closes search without jumping to bottom');
-  check(list().querySelectorAll('.chat-message-row').length === 100, 'found history remains mounted after close');
+  check(list().querySelector('[data-message-id="row-10"]') && list().querySelectorAll('.chat-message-row').length < 100,
+    'the window containing the match stays bounded after close');
   check(!CSS.highlights.has('conversation-matches'), 'closing removes search highlights');
   mutateLatest(); await tick();
   check(sameTop(reading), 'after closing new output preserves the reading position');
@@ -81,6 +84,20 @@ async function main() {
     'execution steps are not searchable');
   check(!document.querySelector('.chat-timeline-text'), 'search does not force execution steps open');
   check(sameTop(beforeClear), 'searching a step term does not move the reading position');
+  query('exact**literal**');
+  const activeRange = () => [...(CSS.highlights.get('conversation-active-match') || [])][0];
+  await wait(() => document.querySelector('.haish-search-count')?.textContent === '1 / 2'
+    && activeRange()?.toString() === 'exact**literal**');
+  document.querySelector('[aria-label="Next match"]').click();
+  await wait(() => {
+    const range = activeRange();
+    const code = range?.startContainer.parentElement.closest('[data-streamdown="code-block-body"]');
+    if (!code || !code.scrollTop) return false;
+    const hit = range.getBoundingClientRect();
+    return hit.top >= Math.max(code.getBoundingClientRect().top, list().getBoundingClientRect().top)
+      && hit.bottom <= Math.min(code.getBoundingClientRect().bottom, list().getBoundingClientRect().bottom);
+  });
+  check(activeRange().toString() === 'exact**literal**', 'next hit in the same message scrolls inside the long code block');
   query(''); await tick(); await tick();
 
   document.querySelector('[aria-label="Scroll to latest message"]').click(); await tick();

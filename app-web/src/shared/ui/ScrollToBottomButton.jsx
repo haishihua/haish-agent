@@ -3,7 +3,7 @@ import React from 'react';
 // Allow fractional scroll offsets without hiding a genuinely available action.
 const SHOW_THRESHOLD = 2;
 
-export const ScrollToBottomButton = React.forwardRef(function ScrollToBottomButton({ scrollRef, className = '', autoFollow = false, resetKey = '' }, ref) {
+export const ScrollToBottomButton = React.forwardRef(function ScrollToBottomButton({ scrollRef, className = '', autoFollow = false, resetKey = '', onLatest, hasLaterRows = false }, ref) {
   const [visible, setVisible] = React.useState(false);
   const frameRef = React.useRef(null);
   const followLatestRef = React.useRef(true);
@@ -104,18 +104,20 @@ export const ScrollToBottomButton = React.forwardRef(function ScrollToBottomButt
 
   const scrollToLatest = () => {
     followLatestRef.current = true;
+    onLatest?.();
     // Smooth scrolling emits intermediate scroll events that incorrectly disable follow.
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'instant' });
   };
 
+  const show = visible || hasLaterRows;
   return (
     <button
       type="button"
-      className={`scroll-to-bottom-button${visible ? ' is-visible' : ''}${className ? ` ${className}` : ''}`}
+      className={`scroll-to-bottom-button${show ? ' is-visible' : ''}${className ? ` ${className}` : ''}`}
       onClick={scrollToLatest}
       aria-label="Scroll to latest message"
-      aria-hidden={!visible}
-      tabIndex={visible ? 0 : -1}
+      aria-hidden={!show}
+      tabIndex={show ? 0 : -1}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 4v15M6 13l6 6 6-6" />
