@@ -112,8 +112,7 @@ export function AppShell() {
   }, []);
   const [taskRuntimeState, setTaskRuntimeState] = useState(() => createEmptyTaskRuntimeState());
   const [workspaceState, setWorkspaceState] = useState(() => createEmptyWorkspaceState());
-  // 打开应用后先做一次性加载（服务端项目/会话同步）。加载完成前侧边栏只展示
-  // Haish logo 图标（闪烁动画），不渲染本地缓存里可能过期的项目/会话。
+  // 首次项目和会话同步完成前只显示启动页，避免展示过期的本地缓存。
   const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [viewMode, setViewMode] = useState('chat');
@@ -856,13 +855,8 @@ export function AppShell() {
     handleDeleteConversation, handleRenameConversation, handlePinConversation, handlePinProject,
     handleReorderConversations, handleReorderProjects,
   });
-  // 一次性加载（项目/会话同步）完成前：整屏只显示居中的 Haish logo。
-  if (workspaceLoading) {
-    return <AppSplash logoSrc="assets/ui/penguin_logo_user.png" />;
-  }
-
   const scheduleRuntime = createScheduledRuntimeHandlers({ applyScheduledEvent, ensureConversationRuntime, restoreLatestTaskRuntime, flushRuntimeTasksToWorkspace, getRuntime, setRuntimeBusy, isTaskActuallyActive });
-  return (
+  const mainView = workspaceLoading ? null : (
     <AppShellView
       schedules={{
         configSync, conversationId, materializeDraftConversationForSend, conversationIdRef, scheduleRuntime,
@@ -919,5 +913,11 @@ export function AppShell() {
         setSelectedWorkflowId, botRunConfigStorageKey,
       }}
     />
+  );
+  return (
+    <>
+      <AppSplash loading={workspaceLoading} logoSrc="assets/ui/penguin_logo_user.png" />
+      {mainView}
+    </>
   );
 }

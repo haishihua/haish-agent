@@ -21,87 +21,53 @@
     content: none;
 }
 
-/* 一次性加载（项目/会话同步）完成前：整屏只显示居中的 Haish logo，
-   不渲染顶栏/侧边栏等其他任何 UI（参考设计稿）。加载动效用两层：
-   1) logo 底部金色光晕呼吸（box-shadow 变大变小）；
-   2) logo 外圈周期性扩散渐隐的细光环（声呐 ping）。logo 本身保持静止。 */
 .app-shell-loading {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
     background: #05060b;
 }
 
-.app-shell-loading .app-splash {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-/* 光环脉冲：每 2.4s 从 logo 边缘向外扩散一圈渐隐的细环 */
-.app-shell-loading .app-splash::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: 16px;
-    border: 1px solid rgba(239, 191, 100, 0.55);
-    opacity: 0;
-    pointer-events: none;
-    animation: app-splash-ping 2.4s cubic-bezier(0.22, 0.45, 0.35, 1) infinite;
-}
-
-/* 呼吸光晕由独立图层承载，避免在 img 上动画阴影导致 logo 被合成层柔化。 */
-.app-shell-loading .app-splash::after {
-    content: '';
-    position: absolute;
-    inset: 6px;
-    z-index: 0;
-    border-radius: 12px;
-    pointer-events: none;
-    animation: app-splash-glow 2.4s ease-in-out infinite;
-}
-
-.app-shell-loading .app-splash-logo {
-    position: relative;
-    z-index: 1;
+.app-splash-logo {
     display: block;
     width: 64px;
     height: 64px;
-    border-radius: 16px;
     object-fit: contain;
     image-rendering: auto;
-    filter: none;
-    box-shadow: none;
-    transform: none;
+    animation: app-splash-breathe 1.8s ease-in-out infinite;
+    /* 跳过曲线起点最缓的一段，启动很快时也能看到渐亮。 */
+    animation-delay: -200ms;
 }
 
-/* 呼吸光晕：只改变 logo 后方独立图层的阴影，图片本身始终静止且清晰。 */
-@keyframes app-splash-glow {
+@keyframes app-splash-breathe {
     0%, 100% {
-        box-shadow:
-            0 0 16px rgba(239, 191, 100, 0.12),
-            0 0 40px rgba(239, 191, 100, 0.08);
-        opacity: 0.72;
+        filter: brightness(0.58)
+            drop-shadow(0 0 9px rgba(255, 255, 255, 0.03))
+            drop-shadow(0 0 18px rgba(255, 255, 255, 0.02));
     }
     50% {
-        box-shadow:
-            0 0 36px rgba(239, 191, 100, 0.36),
-            0 0 80px rgba(239, 191, 100, 0.22);
-        opacity: 1;
+        filter: brightness(1.12)
+            drop-shadow(0 0 12px rgba(255, 255, 255, 0.30))
+            drop-shadow(0 0 24px rgba(255, 255, 255, 0.22));
     }
 }
 
-@keyframes app-splash-ping {
-    0% {
-        transform: scale(1);
-        opacity: 0.5;
-    }
-    70%, 100% {
-        transform: scale(3.6);
-        opacity: 0;
-    }
+.app-shell-loading.is-leaving {
+    pointer-events: none;
+    opacity: 0;
+    animation: app-splash-fade-out 280ms ease-out;
+}
+
+@keyframes app-splash-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-splash-logo { animation: none; }
+    .app-shell-loading.is-leaving { animation-duration: 1ms; }
 }
 
 .app-update-footer {
