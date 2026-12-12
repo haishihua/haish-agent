@@ -257,7 +257,7 @@ export function ConversationsPanel({
     setDialog({
       kind: 'delete-project',
       title: uiText("Remove project"),
-      message: uiFormat('Remove "{name}" and all conversations in it? The other mode and local files will not be affected.', { name: project.name || uiText('this project') }),
+      message: uiFormat('Remove "{name}" and all conversations in it? Running tasks will stop and will not resume if deletion fails.', { name: project.name || uiText('this project') }),
       confirmLabel: uiText("Remove"),
       danger: true,
       onConfirm: () => onRemoveProject(project.id),

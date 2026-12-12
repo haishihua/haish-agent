@@ -5,7 +5,8 @@
 // 与 restore 的往返：删会话之后要接管到下一个会话，切换动作属于 restore，
 // 由主文件注入 selectConversation（调用时 restore 已经装配好）。
 
-import { markConversationDeleted } from '../../model/deleted-conversations.js';
+import { markConversationDeleted, markProjectDeleted } from '../../model/deleted-conversations.js';
+import { translate } from '../../../../shared/lib/locale.js';
 import { environmentKey } from '../../../../shared/lib/environment-key.js';
 
 export function createConversationCrudHandlers(deps) {
@@ -520,30 +521,27 @@ export function createConversationCrudHandlers(deps) {
     const project = workspaceState.projects.find((item) => item.id === projectId);
     if (!project?.removable) return;
     const executionMode = project.executionMode;
+    // One backend transaction owns the complete project membership.
     const conversationsToRemove = project.conversations;
-    await Promise.all(conversationsToRemove.map((item) => stopConversationRuntimeBeforeDelete(item.id, item)));
-    await Promise.all(conversationsToRemove.map(async (item) => {
-      const response = await apiFetch(`${API_BASE}/api/conversations/${item.id}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok && response.status !== 404) {
-        throw new Error(`conversation delete failed: ${response.status}`);
-      }
-    }));
     const projectResponse = await apiFetch(`${API_BASE}/api/projects/${encodeURIComponent(projectId)}`, {
       method: 'DELETE',
     });
     if (!projectResponse.ok && projectResponse.status !== 404) {
-      throw new Error(`project delete failed: ${projectResponse.status}`);
+      throw new Error(translate('Project deletion failed. The project and conversations have been retained; stopped tasks will not resume automatically.'));
     }
-    const nextState = normalizeWorkspaceOrdering({
-      ...workspaceState,
-      projects: workspaceState.projects.filter((item) => item.id !== projectId),
-      activeProjectId: null,
-      activeConversationId: null,
-    });
-    setWorkspaceState(nextState);
-    const defaultProject = nextState.projects.find((item) => (
+    const deletedIds = projectResponse.status === 404
+      ? conversationsToRemove.map((item) => item.id)
+      : (await projectResponse.json()).conversation_ids;
+    markProjectDeleted(projectId);
+    for (const id of deletedIds) markConversationDeleted(id);
+    setWorkspaceState((state) => normalizeWorkspaceOrdering({
+      ...state,
+      projects: state.projects.filter((item) => item.id !== projectId),
+      activeProjectId: state.activeProjectId === projectId ? null : state.activeProjectId,
+      activeConversationId: state.activeProjectId === projectId ? null : state.activeConversationId,
+    }));
+    if (workspaceState.activeProjectId !== projectId) return;
+    const defaultProject = workspaceState.projects.find((item) => (
       item.type === 'system' && item.executionMode === executionMode
     )) || createDefaultProject(executionMode);
     const fallbackConversation = defaultProject.conversations[0];

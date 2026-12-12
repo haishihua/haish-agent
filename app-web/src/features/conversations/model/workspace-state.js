@@ -1,4 +1,4 @@
-import { isConversationDeleted } from './deleted-conversations.js';
+import { isConversationDeleted, isProjectDeleted } from './deleted-conversations.js';
 import { isTaskLive, isTaskSettled } from '../../../core/run-status.js';
 import {
   mergeChatImageRefs,
@@ -400,6 +400,7 @@ export function normalizeWorkspaceOrdering(state) {
   //   - Projects: pinned first, then backend sortOrder (manual drag). Running
   //     state never participates in project ordering.
   const projects = (Array.isArray(state?.projects) ? state.projects : [])
+    .filter((project) => !isProjectDeleted(project.id))
     .map((project) => withDefaultExpansion(project))
     .map((project) => ({
       ...project,
