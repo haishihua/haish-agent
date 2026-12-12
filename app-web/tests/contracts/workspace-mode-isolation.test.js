@@ -61,7 +61,16 @@ test('stored conversations keep their explicit execution mode and reject untyped
     ],
   );
   const agentConversation = project.conversations.find((item) => item.id === 'agent-conversation');
-  assert.deepEqual(agentConversation.tasks.map((task) => task.id), ['agent-task']);
+  assert.deepEqual(agentConversation.tasks, []);
+  const [key, raw] = [...storedValues.entries()][0];
+  const legacy = JSON.parse(raw);
+  assert.equal('tasks' in legacy.projects[0].conversations[0], false);
+  legacy.projects[0].conversations[0].tasks = [
+    { id: 'agent-task', executionMode: 'chat' }, { id: 'workflow-task', executionMode: 'bot' },
+  ];
+  storedValues.set(key, JSON.stringify(legacy));
+  const fromLegacy = loadStoredWorkspaceState(ownerId).projects.find((item) => item.id === 'project');
+  assert.deepEqual(fromLegacy.conversations[0].tasks.map((task) => task.id), ['agent-task']);
 });
 
 test('agent conversations and workflow tasks keep separate expansion state', () => {

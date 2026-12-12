@@ -129,6 +129,7 @@ test('conversation restore fetches all task runtimes in one request', async () =
 
   assert.equal(request.url, 'http://runtime/api/conversations/conversation-1/tasks/runtime');
   assert.deepEqual(JSON.parse(request.options.body), {
+    display: true,
     tasks: [
       { task_id: 'task-2', after_event_id: null },
       { task_id: 'task-1', after_event_id: null },

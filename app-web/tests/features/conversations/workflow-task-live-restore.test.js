@@ -115,6 +115,27 @@ test('historical Workflow selection still hydrates without disturbing the curren
   assert.equal(h.runtime().answerBuffer, 'live answer');
 });
 
+test('selecting a hydrated terminal workflow keeps its pages, an older selection loads only a tail', async () => {
+  const h = harness();
+  const runtime = h.runtime();
+  runtime.activeRunId = null;
+  runtime.fetchController = null;
+  runtime.busy = false;
+  const loaded = { ...h.liveTask, status: 'done', updatedAt: 1234, earlierCursor: 'middle' };
+  runtime.taskRuntimeState.tasksById.task = loaded;
+  await h.select('project', 'conversation', { taskId: 'task', updatedAt: 1234 });
+  assert.equal(h.requests.length, 0);
+  assert.equal(runtime.taskRuntimeState.tasksById.task, loaded);
+  const selection = h.select('project', 'conversation', { taskId: 'older' });
+  await tick();
+  h.requests[0].response.resolve(Response.json({ task_id: 'older', conversation_id: 'conversation',
+    status: 'done', execution_mode: 'bot', earlier_cursor: 'e9', truncated: true,
+    events: [{ event_id: 'e9', type: 'run_finished' }] }));
+  await selection;
+  assert.equal(h.requests.length, 1);
+  assert.equal(runtime.taskRuntimeState.tasksById.older.earlierCursor, 'e9');
+});
+
 test('a stale missing-task response cannot remove a task belonging to a newer generation', async () => {
   const h = harness();
   h.runtime().activeRunId = null;

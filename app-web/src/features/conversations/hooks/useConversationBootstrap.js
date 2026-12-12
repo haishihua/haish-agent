@@ -1,6 +1,5 @@
 import React from 'react';
-import { API_BASE } from '../../../shared/api/base.js';
-import { apiFetch } from '../../../shared/api/client.js';
+import { syncProjects } from '../api/project-sync.js';
 import { createConversationWithRetry } from '../api/conversations.js';
 import { readLastLocation, resolveStoredWorkflowTask } from '../model/last-location.js';
 import {
@@ -32,14 +31,7 @@ export function useConversationBootstrap({
     );
     (async () => {
       try {
-        const responses = await Promise.all(EXECUTION_MODES.map((executionMode) => (
-          apiFetch(`${API_BASE}/api/projects?execution_mode=${executionMode}&summary_only=true`, {
-            method: 'GET',
-          }, { json: false })
-        )));
-        const failedResponse = responses.find((response) => !response.ok);
-        if (failedResponse) throw new Error(`project list failed: ${failedResponse.status}`);
-        const payloads = await Promise.all(responses.map((response) => response.json()));
+        const payloads = await Promise.all(EXECUTION_MODES.map((mode) => syncProjects(mode)));
         const ownerIds = new Set(payloads.map((payload) => String(payload?.owner_id || '').trim()));
         if (ownerIds.size !== 1 || ownerIds.has('')) {
           throw new Error('project list responses have inconsistent owner_id');

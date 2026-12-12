@@ -154,6 +154,7 @@ export function saveWorkspaceState(ownerId, state) {
   }
 }
 
+// Directory sync supplies task summaries. Only persist the user's view preferences.
 export function compactWorkspaceStateForStorage(state) {
   return {
     activeProjectId: state?.activeProjectId || defaultProjectIdForMode('chat'),
@@ -171,20 +172,6 @@ export function compactWorkspaceStateForStorage(state) {
         tasksExpanded: Boolean(conversation.tasksExpanded),
         executionMode: conversation.executionMode,
         manualOrderAt: timestampValue(conversation.manualOrderAt),
-        tasks: (conversation.tasks || [])
-          .filter((task) => task?.executionMode === conversation.executionMode)
-          .map((task) => ({
-            id: task.id || task.taskId || task.task_id || null,
-            taskId: task.taskId || task.id || task.task_id || null,
-            title: task.title || 'Task',
-            description: task.description || '',
-            status: task.status || null,
-            stage: task.stage || null,
-            createdAt: task.createdAt || task.created_at || null,
-            updatedAt: task.updatedAt || task.updated_at || null,
-            completedAt: task.completedAt || task.completed_at || null,
-            executionMode: task.executionMode,
-          })),
       })),
     })),
   };
@@ -421,6 +408,17 @@ export function normalizeWorkspaceOrdering(state) {
   };
 }
 
+// Incremental directory replies reuse unchanged arrays. Keep the same immutable
+// projections across polls, without retaining rows once their snapshot is gone.
+const taskProjections = new WeakMap();
+function directoryTasks(tasks, mapTask) {
+  const cached = taskProjections.get(tasks);
+  if (cached && cached.mapTask === mapTask) return cached.items;
+  const items = tasks.map((task) => mapTask(task));
+  taskProjections.set(tasks, { mapTask, items });
+  return items;
+}
+
 export function conversationDetailToWorkspaceConversation(
   detail,
   previousConversation = null,
@@ -432,7 +430,7 @@ export function conversationDetailToWorkspaceConversation(
     && previousName
     && !isDefaultConversationName(previousName);
   const tasks = Array.isArray(detail.tasks)
-    ? detail.tasks.map((task) => mapTask(task))
+    ? directoryTasks(detail.tasks, mapTask)
     : (Array.isArray(previousConversation?.tasks) ? previousConversation.tasks : []);
   return {
     id: detail.conversation_id,

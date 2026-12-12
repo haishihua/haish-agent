@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-globalThis.window = { HAISH_API_BASE: '', haish: {}, localStorage: { getItem: () => null, setItem: () => {} } };
+globalThis.window = { addEventListener() {}, HAISH_API_BASE: '', haish: {}, localStorage: { getItem: () => null, setItem: () => {} } };
 const { createConversationRuntime } = await import('../../../src/features/conversations/hooks/createConversationRuntime.js');
 const { createDraftConversationHandlers } = await import('../../../src/features/conversations/hooks/createDraftConversationHandlers.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');

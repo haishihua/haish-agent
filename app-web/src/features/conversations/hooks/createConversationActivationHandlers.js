@@ -307,6 +307,7 @@ export function createConversationActivationHandlers(ctx) {
       const { initialIds } = splitTaskRuntimeRestoreOrder(restoreOrder);
       try {
         await restoreTaskRuntimes(initialIds, {
+          view: 'history',
           targetConversationId: restoredConversationId,
           isCurrentActivation,
           signal,
@@ -334,7 +335,9 @@ export function createConversationActivationHandlers(ctx) {
 
   // Reconcile task history without activating a conversation or touching the
   // displayed conversation's attachments, selection or workspace directory.
-  async function recoverConversationTasks(ownerConvId, { expectedRuntime = getRuntime(ownerConvId), signal } = {}) {
+  async function recoverConversationTasks(ownerConvId, {
+    expectedRuntime = getRuntime(ownerConvId), signal, directorySync,
+  } = {}) {
     if (!expectedRuntime || expectedRuntime.activeRunId) return;
     const request = {};
     const generation = expectedRuntime.runGeneration || 0;
@@ -343,7 +346,8 @@ export function createConversationActivationHandlers(ctx) {
     expectedRuntime.taskRecoveryRequest = request;
     // A newer run can start AND finish while the response is in flight. Its
     // generation never rolls back to idle; request identity also orders retries.
-    const isCurrentOwner = () => !signal?.aborted && getRuntime(ownerConvId) === expectedRuntime
+    const isCurrentOwner = () => !signal?.aborted && (!directorySync || directorySync.isCurrent())
+      && getRuntime(ownerConvId) === expectedRuntime
       && expectedRuntime.taskRecoveryRequest === request
       && (expectedRuntime.runGeneration || 0) === generation
       && (expectedRuntime.taskStructureRevision || 0) === structureRevision
@@ -365,12 +369,15 @@ export function createConversationActivationHandlers(ctx) {
       }).map((task) => task.task_id)].filter(Boolean))];
       if (taskIdsToRestore.length) await restoreTaskRuntimes(taskIdsToRestore, {
         targetConversationId: ownerConvId, isCurrentActivation: isCurrentOwner, signal,
+        view: directorySync ? 'history' : undefined,
       });
       // Hydration replaces state objects itself. The local structural revision
       // instead detects deletes, reorder/add/latest/pending changes during BOTH
       // awaits, preventing the older detail from rebuilding removed history.
       if (!isCurrentOwner()) return;
-      updateTaskRuntimeState((state) => ({ ...state, latestTaskId, taskOrder, pendingTask: null,
+      updateTaskRuntimeState((state) => ({ ...state, latestTaskId, taskOrder,
+        // A failed local draft can still be edited after another device adds a turn.
+        pendingTask: directorySync ? state.pendingTask : null,
         tasksById: Object.fromEntries(tasks.map((task) => {
           const previous = state.tasksById[task.task_id];
           const summary = taskSummaryToRuntimeTask(task, previous?.imageAttachments || []);

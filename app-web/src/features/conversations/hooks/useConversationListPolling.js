@@ -1,9 +1,34 @@
 import React from 'react';
 import { API_BASE } from '../../../shared/api/base.js';
 import { apiFetch } from '../../../shared/api/client.js';
+import { syncProjects } from '../api/project-sync.js';
+import { isTaskSettled } from '../../../core/run-status.js';
+import { conversationRuntimeHasLiveTurn } from '../model/runtime-restore-guard.js';
 import { startPolling } from '../../../shared/lib/polling.js';
 
 const CONVERSATION_LIST_POLL_INTERVAL_MS = 3000;
+
+function recoverMissingTurns(conversation, conversationIdRef, api, signal) {
+  const id = conversation.conversation_id;
+  const runtime = api.getRuntime(id);
+  if (!runtime || runtime.shellSeeded || runtime.taskRecoveryRequest) return;
+  const activation = api.conversationActivationSeqRef.current;
+  const isCurrent = () => conversationIdRef.current === id
+    && api.conversationActivationSeqRef.current === activation && !api.conversationDetailAbortRef.current
+    && !conversationRuntimeHasLiveTurn(runtime) && !runtime.pendingRetry && !runtime.taskRuntimeState.submission
+    && (!runtime.taskRuntimeState.pendingTask || isTaskSettled(runtime.taskRuntimeState.pendingTask));
+  if (!isCurrent()) return;
+
+  // Live turns have their own poller. A remote turn can start AND finish
+  // between snapshots, so it may never have entered the local task order.
+  const state = runtime.taskRuntimeState;
+  const lastId = conversation.last_task_id;
+  const staleLatest = lastId && lastId === state.taskOrder.at(-1) && lastId !== state.latestTaskId;
+  const missing = conversation.tasks?.some((task) => task.task_id
+    && (!state.tasksById[task.task_id] || (staleLatest && task.task_id === lastId)) && isTaskSettled(task));
+  if (!missing) return;
+  return api.recoverConversationTasks(id, { expectedRuntime: runtime, signal, directorySync: { isCurrent } });
+}
 
 export function useConversationListPolling({
   activeConversationExecutionMode,
@@ -47,26 +72,20 @@ export function useConversationListPolling({
       inFlight = true;
       controller = new AbortController();
       try {
-        const response = await apiFetch(
-          `${API_BASE}/api/projects?execution_mode=${executionMode}&summary_only=true`,
-          { method: 'GET', signal: controller.signal },
-          { json: false },
-        );
-        if (!response.ok) throw new Error(`conversation list refresh failed: ${response.status}`);
-        const payload = await response.json();
+        const payload = await syncProjects(executionMode, undefined, controller.signal);
         if (stopped) return;
         const projects = Array.isArray(payload?.projects) ? payload.projects : [];
         const currentConversationId = conversationIdRef.current;
-        const currentConversationExists = projects.some((project) => (
-          (project.conversations || []).some(
-            (conversation) => conversation.conversation_id === currentConversationId,
-          )
-        ));
-        const signature = JSON.stringify(projects);
+        let currentConversation;
+        for (const project of projects) {
+          currentConversation = project.conversations?.find((row) => row.conversation_id === currentConversationId);
+          if (currentConversation) break;
+        }
+        const signature = payload.version || JSON.stringify(projects);
         const removalPending = Boolean(
           currentConversationId
           && activeConversationExecutionMode === executionMode
-          && !currentConversationExists
+          && !currentConversation
         );
         const missingConfirmed = removalPending
           ? await conversationIsMissingOnServer(currentConversationId, controller.signal)
@@ -80,6 +99,11 @@ export function useConversationListPolling({
             draftConversationRef.current,
           ));
           previousPayload = signature;
+        }
+        // The directory version can be unchanged after an interrupted recovery
+        // or a local run. Compare with the displayed history on every successful poll.
+        if (executionMode === 'chat' && currentConversation && !draftConversationRef.current) {
+          await recoverMissingTurns(currentConversation, conversationIdRef, directorySelectionApiRef.current, controller.signal);
         }
         if (missingConfirmed) {
           const fallbackProject = projects.find((project) => (project.conversations || []).length > 0)

@@ -25,6 +25,7 @@ import {
   ChatTimelineCollapsed,
   ChatTimelineElapsedPill,
 } from './ChatTimelineNodes.jsx';
+import { EarlierSteps } from '../../conversations/components/EarlierSteps.jsx';
 import { ChatImageThumb } from './ChatImageThumb.jsx';
 import { AgentAvatar } from '../../../shared/ui/AgentAvatar.jsx';
 
@@ -170,6 +171,9 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
     <div data-message-id={message.id} data-trace-pending={tracePending ? '' : undefined} className={`chat-message-row ${message.role}${message.streaming ? ' is-streaming' : ''}`}>
         <div
           className={`chat-bubble message-shell ${isAgent ? 'agent-response' : ''} ${message.status || ''}`}>
+          {message.earlierCursor && message.id === `${message.taskId}-agent` && onLoadEarlierSteps && (
+            <EarlierSteps task={message} onLoad={onLoadEarlierSteps} />
+          )}
           {!isUser ? (
             <div className="chat-bubble-meta">
               <span className="chat-bubble-meta-main">

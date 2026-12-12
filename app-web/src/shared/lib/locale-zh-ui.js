@@ -163,6 +163,7 @@ export const zhUi = {
   'Run again': '重新运行', 'Run task again': '重新运行任务', 'Untitled task': '未命名任务',
   'Choose project': '选择项目', 'Search projects': '搜索项目', 'No matching projects.': '没有匹配的项目。',
   'Add Project': '添加项目', 'Selected': '已选择', 'Dismiss notification': '关闭通知',
+  'Load earlier steps': '加载更早的步骤', 'Load all steps': '加载全部步骤',
   'Add a model provider': '添加模型服务', 'Retry loading steps': '重新加载步骤',
   'Earlier messages load as you scroll up.': '向上滚动以加载更早的消息。', 'Load earlier messages': '加载更早的消息',
   'Loading conversation…': '正在加载会话…', 'Comment drafts': '批注草稿',

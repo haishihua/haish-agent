@@ -88,7 +88,7 @@ export function buildChatRows({
         images: Array.isArray(task.imageAttachments) ? task.imageAttachments : [],
       });
     }
-    if (!task.localSubmission && !(task.inherited && status === 'cancelled') && (answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
+    if (!task.localSubmission && !(task.inherited && status === 'cancelled') && (task.earlierCursor || answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
       const progressLines = progress
         ? progress.split('\n').map((line) => line.trim()).filter(Boolean)
         : [];
@@ -128,6 +128,7 @@ export function buildChatRows({
         progressLines,
         traceTimeline: timelineItems,
         traceHydrated,
+        earlierCursor: task.earlierCursor,
         traceLatestTodos: timeline?.latestTodos || null,
         // 本轮真正改过的工作区文件（只从工具结果折叠，不解析回答正文）。
         // 没改文件时 count 为 0，ChatMessageRow 据此不渲染 FileTree。

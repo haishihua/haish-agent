@@ -240,7 +240,7 @@ export function ConversationsPanel({
 
   async function openActivityReport(entry) {
     try {
-      const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(entry.taskId)}?event_view=runtime`,
+      const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(entry.taskId)}?event_view=runtime&display=true`,
         { method: 'GET' }, { json: false });
       if (!response.ok) throw new Error('Could not load task report');
       const detail = await response.json();

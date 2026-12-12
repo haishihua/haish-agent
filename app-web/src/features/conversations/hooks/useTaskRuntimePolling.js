@@ -58,14 +58,19 @@ export function useTaskRuntimePolling({
     .sort()
     .join('|');
 
+  // The next remote task may already be visible when the local stream releases
+  // ownership. Its id will not change again just because that stream stopped.
+  const runtime = activeTaskId ? getRuntime(conversationId) : null;
+  const locallyOwned = Boolean(runtime?.activeRunId || isPendingTaskId(runtime, activeTaskId));
   React.useEffect(() => {
-    if (!activeTaskId || getRuntime(conversationId)?.activeRunId
-      || isPendingTaskId(getRuntime(conversationId), activeTaskId)) return undefined;
+    if (!activeTaskId || locallyOwned) return undefined;
     let cancelled = false;
-    const isCurrent = () => !cancelled && conversationIdRef.current === conversationId;
+    const isCurrent = () => !cancelled && conversationIdRef.current === conversationId
+      && !getRuntime(conversationId)?.activeRunId;
     const refresh = () => {
       return restoreLatestTaskRuntime(activeTaskId, {
         targetConversationId: conversationId,
+        markLatest: true,
         isCurrentActivation: isCurrent,
       }).then((task) => {
         if (cancelled) return;
@@ -84,7 +89,7 @@ export function useTaskRuntimePolling({
     };
   // Runtime functions are render-stable controllers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTaskId, conversationId]);
+  }, [activeTaskId, conversationId, locallyOwned]);
 
   React.useEffect(() => {
     if (!backgroundKey) return undefined;
@@ -106,7 +111,7 @@ export function useTaskRuntimePolling({
         while (queue.length && !cancelled) {
           const [targetConversationId, taskIds] = queue.shift();
           try {
-            const details = await fetchTaskRuntimeBatch(targetConversationId, taskIds, controller.signal);
+            const details = await fetchTaskRuntimeBatch(targetConversationId, taskIds, controller.signal, 'sidebar');
             for (const detail of details) updates.push({ targetConversationId, detail });
           } catch (error) {
             if (error?.status === 404 && !cancelled) {
@@ -114,7 +119,7 @@ export function useTaskRuntimePolling({
               for (const taskId of taskIds) {
                 if (cancelled) break;
                 try {
-                  const detail = await fetchTaskRuntimeDetail(taskId);
+                  const detail = await fetchTaskRuntimeDetail(taskId, targetConversationId, controller.signal, 'sidebar');
                   if (detail) updates.push({ targetConversationId, detail });
                 } catch (detailError) {
                   if (!cancelled && detailError?.status === 404) removeMissingTask(targetConversationId, taskId);

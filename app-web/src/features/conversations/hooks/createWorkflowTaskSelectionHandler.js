@@ -1,3 +1,5 @@
+import { isTerminalTaskStatus } from '../../../core/run-status.js';
+import { taskUpdatedTimestamp } from '../../../core/task-record.js';
 import { saveLastLocation } from '../model/last-location.js';
 import { clearTaskCompletionNotice } from '../../../core/task-completion-notices.js';
 import { conversationRuntimeHasLiveTurn } from '../model/runtime-restore-guard.js';
@@ -23,8 +25,14 @@ export function createWorkflowTaskSelectionHandler(ctx) {
     const runtime = ctx.getRuntime(targetConversationId);
     if (conversationRuntimeHasLiveTurn(runtime)
       && (runtime.activeTaskId === taskId || runtime.taskRuntimeState?.activeTaskId === taskId)) return;
+    const loaded = runtime?.taskRuntimeState?.tasksById?.[taskId];
+    // Activation has already fetched this terminal run, possibly with extra
+    // history pages the user opened. Replacing it would discard those pages.
+    if (loaded?.runtimeHydrated && loaded.workflowRun && isTerminalTaskStatus(loaded.status)
+      && taskUpdatedTimestamp(loaded) >= taskUpdatedTimestamp(task)) return;
     try {
       await ctx.restoreLatestTaskRuntime(taskId, {
+        view: 'history',
         targetConversationId,
         isCurrentActivation: () => ctx.conversationIdRef.current === targetConversationId,
       });

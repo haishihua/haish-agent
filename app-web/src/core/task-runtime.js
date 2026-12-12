@@ -292,7 +292,7 @@ export function taskSummaryToRuntimeTask(task, fallbackImageAttachments = []) {
     attachments: taskAttachments,
     imageAttachments,
     loopIndex: 0,
-    provider: task.provider,
+    provider: task.provider ?? null,
     providerKey: task.provider_key || 'auto',
     requestedProvider: task.request_llm_config_id || task.request_provider || '',
     requestedAgentId: task.agent_id || task.profile_id || '',
@@ -353,8 +353,19 @@ export function taskDetailToRuntimeTask(task, previousTask = null) {
     eventLog: compactStreamEvents(events.map(runtimeEventToLog)),
     workflowSnapshot: usableWorkflowSnapshot(task.workflow_snapshot, previousTask?.workflowSnapshot || null),
     runtimeHydrated: true,
+    earlierCursor: task.earlier_cursor || null,
   };
   return nextTask;
+}
+
+export function prependTaskEvents(task, page) {
+  const events = normalizeRuntimeEvents(page.events);
+  return {
+    ...task,
+    earlierCursor: page.cursor || null,
+    eventLog: compactStreamEvents([...events.map(runtimeEventToLog), ...task.eventLog]),
+    loopIndex: Math.max(task.loopIndex, getLoopIndexFromEvents(events)),
+  };
 }
 
 export function upsertToolCall(toolCalls, callId, patch) {
@@ -383,6 +394,7 @@ export function runtimeTaskToQuest(task) {
     createdAt: task.createdAt,
     updatedAt: taskUpdatedTimestamp(task) || task.createdAt,
     completedAt: task.completedAt,
+    ...(task.serverFinished && { serverFinished: true }),
     stage: task.stage,
     taskId: task.taskId,
     provider: task.provider,

@@ -34,7 +34,7 @@ export function useTaskCompletionNoticeStorage({
     let cancelled = false;
     void Promise.all(Object.entries(loaded).map(async ([key, notice]) => {
       try {
-        const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(notice.taskId)}?event_view=runtime&max_events=1`);
+        const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(notice.taskId)}?event_view=runtime&display=true&max_events=1`);
         return response.status === 404 ? [key, notice] : null;
       } catch { return null; }
     })).then((missing) => {

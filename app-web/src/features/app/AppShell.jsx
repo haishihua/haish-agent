@@ -578,8 +578,13 @@ export function AppShell() {
     return () => window.removeEventListener('pagehide', save);
   }, [workspaceLoading, ownerId, viewMode, viewedWorkflowTask]);
 
-  // 列表轮询发现当前会话消失：和处理恢复 404 的是同一条路（换目标或开空白对话）。
-  directorySelectionApiRef.current.handleActiveConversationRemoved = handleConversationRemoved;
+  // Keep the directory poller stable while handing it the committed selection's controllers.
+  React.useLayoutEffect(() => {
+    directorySelectionApiRef.current = {
+      handleActiveConversationRemoved: handleConversationRemoved,
+      getRuntime, recoverConversationTasks, conversationActivationSeqRef, conversationDetailAbortRef,
+    };
+  }, [getRuntime, handleConversationRemoved, recoverConversationTasks]);
   useShellConversationListPolling({
     workspaceState, conversationId, conversationIdRef, directorySelectionApiRef, draftConversationRef,
     conversationReady, settingsMode, viewMode, replaceWorkspaceModeFromProjects: runtimeWorkspace.modeFromProjects, setWorkspaceState,

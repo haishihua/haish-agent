@@ -48,7 +48,8 @@ import {
 } from '../../../core/runtime-events.js';
 import { clearTaskCompletionNotice } from '../../../core/task-completion-notices.js';
 import { nextEarlierTaskRuntimeIds, pendingTaskRuntimeIds } from '../../../core/task-runtime-paging.js';
-import { applyTerminalTaskState, buildTaskRuntimeRecord, createEmptyTaskRuntimeState, createPendingTaskDraft, sortTaskIdsForRestore, taskDetailToRuntimeTask, taskHasAssistantStreamContent, taskSummaryToRuntimeTask, upsertToolCall } from '../../../core/task-runtime.js';
+import { earlierEvents } from '../../conversations/api/earlier-events.js';
+import { applyTerminalTaskState, prependTaskEvents, buildTaskRuntimeRecord, createEmptyTaskRuntimeState, createPendingTaskDraft, sortTaskIdsForRestore, taskDetailToRuntimeTask, taskHasAssistantStreamContent, taskSummaryToRuntimeTask, upsertToolCall } from '../../../core/task-runtime.js';
 import { isTerminalTaskStatus, normalizeTaskStatus } from '../../../core/run-status.js';
 import { createDefaultCustomWorkflowPayload, normalizeWorkflowSettings, payloadForCustomWorkflow, workflowById } from '../../../core/workflow-catalog.js';
 import { runtimeWorkspace } from '../model/workspace-runtime.js';
@@ -640,10 +641,22 @@ export function useShellHandlers({
     userCancelledTaskIdsRef.current.delete(taskId);
     setTaskCompletionNotices((current) => clearTaskCompletionNotice(current, targetConversationId, taskId));
   }
-  const loadEarlierTaskRuntimes = async (targetConversationId, requestedTaskIds = []) => {
+  const loadEarlierTaskRuntimes = async (targetConversationId, requestedTaskIds = [], page) => {
     if (!targetConversationId || conversationIdRef.current !== targetConversationId) return;
     const activationSeq = conversationActivationSeqRef.current;
     const runtimeState = getRuntime(targetConversationId)?.taskRuntimeState;
+    const current = () => conversationIdRef.current === targetConversationId && isConversationActivationCurrent(activationSeq);
+    if (page) {
+      const [taskId] = requestedTaskIds;
+      const events = await earlierEvents(apiFetch, API_BASE, targetConversationId, taskId, page.cursor, page);
+      if (page.signal.aborted || !current()) return;
+      updateTaskRuntimeState((state) => {
+        const task = state.tasksById[taskId];
+        if (task?.earlierCursor !== page.cursor) return state;
+        return { ...state, tasksById: { ...state.tasksById, [taskId]: prependTaskEvents(task, events) } };
+      }, targetConversationId, { taskHydration: true });
+      return;
+    }
     const pendingIds = pendingTaskRuntimeIds(runtimeState?.taskOrder, runtimeState?.tasksById);
     // 视口里点名要的那几行：只回拉它们（已经补过水的直接剔掉）。没人点名（例如重试
     // 按钮）才退回「最新的待补水一页」，保持旧的单页节奏。
@@ -651,11 +664,7 @@ export function useShellHandlers({
       ? requestedTaskIds.filter((taskId) => pendingIds.includes(taskId))
       : nextEarlierTaskRuntimeIds(runtimeState?.taskOrder, runtimeState?.tasksById);
     if (requested.length === 0) return;
-    return restoreTaskRuntimes(requested, {
-      targetConversationId,
-      isCurrentActivation: () => conversationIdRef.current === targetConversationId
-        && isConversationActivationCurrent(activationSeq),
-    });
+    return restoreTaskRuntimes(requested, { targetConversationId, view: 'history', isCurrentActivation: current });
   };
 
   return {

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 // 激活链路会走到 shared/api/base.js，它在模块顶层读 window（和 context-usage-activation
 // 那份测试同一个理由），所以先把 window 搭好再动态导入。
 globalThis.window = globalThis.window || {
+  addEventListener() {},
   haish: {},
   localStorage: { getItem: () => null, setItem: () => {} },
 };
