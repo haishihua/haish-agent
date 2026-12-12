@@ -27,6 +27,7 @@ export function createTaskControlHandlers(ctx) {
       method: 'POST',
       headers: buildApiHeaders(),
       body: JSON.stringify({
+        mode: 'follow_up',
         message,
         annotations,
         image_attachments: images.map((image) => ({
@@ -41,12 +42,8 @@ export function createTaskControlHandlers(ctx) {
       throw new Error(payload.detail || `Failed to queue instruction (${response.status})`);
     }
     const payload = await response.json();
-    // The SSE stream only emits `task_input_applied` once the agent loop picks
-    // the steering message up; `task_input_queued` is persisted server-side but
-    // never streamed back. Append it to the running task's event log right away
-    // so the user's instruction appears in the chat as soon as it enters the
-    // queue, while the trace above keeps showing the in-flight tool calls.
-    // The later `task_input_applied` stream event then flips it to "applied".
+    // Echo acceptance locally; applied events place follow-ups in the transcript
+    // only when the runtime consumes them. Identity handles POST/stream races.
     const queuedEvent = payload?.event;
     if (queuedEvent?.conversation_id && queuedEvent.conversation_id !== ownerConversationId) {
       throw new Error('task input response returned a different conversation owner');
@@ -88,6 +85,7 @@ export function createTaskControlHandlers(ctx) {
                   message: queuedMessage,
                   annotations,
                   imageAttachments: queuedImages,
+                  mode: queuedPayload.mode,
                   status: 'pending',
                   taskId,
                   conversationId: ownerConversationId,

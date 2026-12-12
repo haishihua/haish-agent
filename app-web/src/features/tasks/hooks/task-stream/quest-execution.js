@@ -262,6 +262,7 @@ export function createQuestExecutor({
     });
     const requestBody = fullAttempt ? {
       request_id: streamRequest.requestId,
+      input_id: streamRequest.inputId,
       ...(streamRequest.attempt === 'edit' ? { message: streamRequest.message } : {}),
       ...(streamRequest.runConfig ? {
         llm_config_id: streamRequest.runConfig.provider,

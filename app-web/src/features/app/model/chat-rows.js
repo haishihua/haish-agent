@@ -114,13 +114,8 @@ export function buildChatRows({
       const bubbleText = streaming
         ? ''
         : (status === 'cancelled' && traceHydrated ? '' : (error || answer));
-      // Mid-run steering inputs ("user_input" timeline items) stay inside the
-      // assistant trace — they do NOT become standalone user bubbles. The
-      // correction embeds inline in the interrupted assistant box and the
-      // assistant's follow-up reply to it continues below, so the whole
-      // exchange reads as one continuous dialogue bubble instead of three
-      // blocks. All items keep their original chronological order.
-      taskRows.push({
+      // Steering stays inline; consumed follow-ups split into ordinary chat rows.
+      const agentRow = {
         id: `${taskId}-agent`,
         messageId: task.assistantMessageId,
         taskId,
@@ -142,7 +137,31 @@ export function buildChatRows({
         createdAt: task.createdAt,
         completedAt: task.completedAt,
         firstTokenAt: taskFirstStreamTimestamp(task),
-      });
+      };
+      // A follow-up is a new conversational turn, not part of an assistant bubble.
+      let segment = [];
+      let segmentId = agentRow.id;
+      for (const item of timelineItems) {
+        if (item.kind !== 'user_input' || item.mode !== 'follow_up') {
+          segment.push(item);
+          continue;
+        }
+        const previousAnswer = segment.filter((entry) => entry.kind === 'text' && ['answer', 'final'].includes(entry.source));
+        taskRows.push({ ...agentRow, id: segmentId, messageId: null,
+          text: previousAnswer.map((entry) => entry.text).join('\n\n'),
+          traceTimeline: segment.filter((entry) => !previousAnswer.includes(entry)),
+          streaming: false, status: 'done',
+          changedFiles: null, answerImages: [] });
+        for (const row of taskRows) if (row.role === 'user') row.supersededInput = true;
+        taskRows.push({ id: `${taskId}-input-${item.id}`, taskId, conversationId,
+          inputId: item.id, messageId: item.id,
+          role: 'user', runtimeInput: true, text: item.text, images: item.images,
+          annotations: item.annotations, createdAt: item.timestamp, status });
+        segmentId = `${taskId}-agent-after-${item.id}`;
+        segment = [];
+      }
+      const lastInput = taskRows.findLast((row) => row.role === 'user');
+      taskRows.push({ ...agentRow, id: segmentId, traceTimeline: segment, inputId: lastInput?.inputId });
     }
     rowCache.set(task, { rows: taskRows, live, agentName, agentId, conversationId });
     rows.push(...taskRows);

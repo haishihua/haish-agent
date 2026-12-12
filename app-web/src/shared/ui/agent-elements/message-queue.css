@@ -1,0 +1,13 @@
+.aui-message-queue { display:flex; flex-direction:column; gap:8px; width:auto; flex-shrink:0; margin:104px 24px 8px; max-height:180px; overflow-y:auto; font-family:var(--conversation-font); font-size:14px; line-height:1.65; letter-spacing:0; }
+.aui-message-queue li { display:flex; align-items:center; gap:10px; position:relative; isolation:isolate; border:0; border-radius:999px; padding:8px 10px 8px 12px; animation:aui-queue-enter .2s ease-out; background:rgba(248,249,251,.94); color:#62656b; backdrop-filter:blur(3.5px); }
+.aui-message-queue-text { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.aui-message-queue-heading { display:flex; justify-content:space-between; padding:0 4px; opacity:.6; font-size:12px; font-family:inherit; }
+.aui-message-queue-label { font-size:inherit; font-family:inherit; opacity:.6; font-variant-numeric:tabular-nums; }
+.aui-message-queue ul { list-style:none; display:flex; flex-direction:column; gap:6px; margin:0; padding:0; }
+/* Reserve the action slots. Reveal only after both entry and acknowledgement. */
+.aui-message-queue button { animation-name:aui-queue-wait; animation-duration:inherit; display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
+.aui-message-queue button:disabled { visibility:hidden; }
+.aui-message-queue button:hover { background:#38352f14; }
+@keyframes aui-queue-wait { from, to { visibility:hidden; } }
+@keyframes aui-queue-enter { from { opacity:0; transform:translateX(-20px); clip-path:inset(0 100% 0 0); } to { opacity:1; transform:translateX(0); clip-path:inset(0 0 0 0); } }
+@media (prefers-reduced-motion:reduce) { .aui-message-queue li, .aui-message-queue button { animation:none; } }

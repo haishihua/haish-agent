@@ -523,7 +523,7 @@ export function createDeployHandlers(ctx) {
     }, () => false);
   }
 
-  function handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}) {
+  function handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}, onFollowUp) {
     const request = buildDeployRequest(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs);
     const activeId = conversationIdRef.current || conversationId;
     const activeRuntime = activeId ? getRuntime(activeId) : null;
@@ -538,7 +538,7 @@ export function createDeployHandlers(ctx) {
           showToast('error', 'The previous task is still stopping. Your message has not been sent.');
           return false;
         }
-        return handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs);
+        return handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs, onFollowUp);
       });
     }
     if (activeRuntime.stopError) { showToast('error', activeRuntime.stopError); return false; }
@@ -572,6 +572,7 @@ export function createDeployHandlers(ctx) {
         showToast('error', 'Runtime instructions do not support document attachments.');
         return false;
       }
+      const finishFollowUp = onFollowUp?.(runningTaskId, request);
       return uploadImagesBestEffort(request.imageAttachments, activeId)
         .then((uploadResult) => {
           request.imageAttachments = uploadResult.uploaded;
@@ -585,8 +586,13 @@ export function createDeployHandlers(ctx) {
             request.annotations,
           );
         })
-        .then(() => true)
+        .then(({ input_id: inputId }) => {
+          if (!inputId) throw new Error('Failed to send queued message.');
+          finishFollowUp?.(inputId);
+          return true;
+        })
         .catch((error) => {
+          finishFollowUp?.(null);
           showToast('error', String(error?.message || error));
           return false;
         });

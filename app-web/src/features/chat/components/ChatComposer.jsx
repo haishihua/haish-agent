@@ -66,6 +66,7 @@ export function ChatComposer({
   draft: draftProp,
   onDraftChange: onDraftChangeProp,
   onSend,
+  onFollowUp,
   onGoalCommand,
   onStop,
   onSent,
@@ -73,6 +74,7 @@ export function ChatComposer({
   petRunState = 'idle',
   petActivityState = null,
   petTask = null,
+  queuedMessageCount = 0,
   petProjectObstacle = false,
   running = false,
   disabled = false,
@@ -579,7 +581,8 @@ export function ChatComposer({
     if (running) {
       setRuntimeInputPending(true);
       try {
-        const accepted = await onSend?.(submittedText, null, sendModelId, reasoningEffort, readyImages, effectiveAgentId, providerRequest, text, prepared?.annotations || EMPTY_ANNOTATIONS);
+        const accepted = await onSend?.(submittedText, null, sendModelId, reasoningEffort, readyImages,
+          effectiveAgentId, providerRequest, text, prepared?.annotations || EMPTY_ANNOTATIONS, undefined, onFollowUp);
         if (accepted !== false) clearComposerAfterSend();
         if (accepted !== false) prepared?.onAccepted?.();
       } finally {
@@ -672,7 +675,7 @@ export function ChatComposer({
       onDragOver={handleComposerDragOver}
       onDropCapture={handleComposerDrop}
     >
-      <ComposerPet conversationId={conversationId} runState={petRunState} activityState={petActivityState} running={running} submitPending={submitPending} task={petTask} projectObstacle={petProjectObstacle} />
+      <ComposerPet queuedMessageCount={queuedMessageCount} conversationId={conversationId} runState={petRunState} activityState={petActivityState} running={running} submitPending={submitPending} task={petTask} projectObstacle={petProjectObstacle} />
       {stopError && <ErrorState variant="inline" title={uiText("Stop not verified")} detail={stopError}
         onRetry={stopAndRestore} disabled={submitPending} retryLabel={uiText('Stop again')} retryHint={uiText('Retry stopping and reconcile this conversation')} />}
       {skillMenuOpen && (

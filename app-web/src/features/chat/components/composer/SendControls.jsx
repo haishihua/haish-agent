@@ -58,7 +58,7 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
         // so Stop and Send never appear side by side. Sending clears the
         // draft and the button flips back to Stop.
         <MetalActionEffect active={sendBeamActive}>
-          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={t(goal ? 'Run Goal Loop' : 'Add instruction')}>
+          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={t(goal ? 'Run Goal Loop' : 'Queue message')}>
             <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />
           </button>
         </MetalActionEffect>

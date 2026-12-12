@@ -65,6 +65,7 @@ export function createConversationMessageHandlers(deps) {
   }
 
   async function performRetryTask(task, editedMessage, runConfig, pendingRetry, expectedRuntime) {
+    const inputId = runConfig?.inputId;
     const targetConversationId = task?.conversationId || task?.conversation_id;
     const checkOwner = () => {
       if (pendingRetry.controller.signal.aborted) throw new Error('Retry was stopped. Your changes have not been sent.');
@@ -138,6 +139,7 @@ export function createConversationMessageHandlers(deps) {
       // button until the server confirms the replacement attempt.
       const ack = createQuestAck();
       return ack.follow(executeQuest(source, targetConversationId, {
+        inputId,
         attempt: editedMessage == null ? 'rerun' : 'edit',
         message: editedMessage,
         runConfig: runConfig || null,

@@ -236,6 +236,7 @@ export function runtimeEventToLog(event) {
     value: event.value ?? null,
     json: event.json ?? null,
     text: event.text ?? '',
+    inputMode: event.mode || null,
     inputId: event.input_id || event.inputId || null,
     inputs: Array.isArray(event.inputs) ? event.inputs : [],
     imageAttachments: Array.isArray(event.image_attachments) ? event.image_attachments : [],

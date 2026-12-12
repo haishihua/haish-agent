@@ -53,7 +53,7 @@ function preloadSprites() {
 }
 
 /** Decorative only: task state comes from the shell, never from animation timing. */
-export function ComposerPet({ conversationId, runState, activityState, running, submitPending, task, projectObstacle = false }) {
+export function ComposerPet({ conversationId, runState, activityState, running, submitPending, task, queuedMessageCount = 0, projectObstacle = false }) {
   const [reducedMotion, setReducedMotion] = React.useState(prefersReducedMotion);
   const holder = React.useRef(null);
   const sprite = React.useRef(null);
@@ -69,6 +69,28 @@ export function ComposerPet({ conversationId, runState, activityState, running, 
   const taskStatus = task?.status || '';
   const target = petTargetState({ runState, running, submitPending, activityState });
   const active = target !== 'idle';
+
+  const queueLift = React.useRef(0);
+  React.useEffect(() => {
+    const node = holder.current;
+    const form = node?.parentElement;
+    if (!node || !form) return;
+    const queue = form.previousElementSibling;
+    const row = queuedMessageCount > 0 ? queue?.querySelector('li') : null;
+    const from = queueLift.current;
+    const to = row ? Math.max(0, form.getBoundingClientRect().top - row.getBoundingClientRect().top) : 0;
+    queueLift.current = to;
+    node.style.translate = `0px ${-to}px`;
+    if (reducedMotion || from === to) return;
+    // Independent translate leaves the existing sprite, drag and obstacle
+    // transforms intact. The message card becomes the new walking surface.
+    const leap = node.animate([
+      { translate: `0px ${-from}px` },
+      { translate: `0px ${-Math.max(from, to) - 48}px`, offset: 0.5 },
+      { translate: `0px ${-to}px` },
+    ], { duration: 620, easing: 'ease-in-out' });
+    return () => leap.cancel();
+  }, [queuedMessageCount, conversationId, reducedMotion]);
 
   React.useEffect(() => {
     const query = window.matchMedia?.(REDUCED_MOTION_QUERY);

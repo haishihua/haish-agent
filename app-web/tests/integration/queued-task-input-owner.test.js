@@ -64,6 +64,43 @@ function harness() {
   return { drafts, deploy, conversationIdRef, runtimes, post, upload, requests, uploads, writes, append, resolvePost, inputs, taskB };
 }
 
+test('a follow-up appears before upload and receives the server input ID on acceptance', async () => {
+  const h = harness();
+  const receipts = [];
+  const sending = h.deploy.handleDeploy('instruction', null, null, null, [{ file: {} }], null, null,
+    'display text', [], undefined, (taskId, { displayText, id }) => {
+      assert.ok(id);
+      receipts.push([taskId, displayText]);
+      return (inputId) => receipts.push(inputId);
+    });
+  assert.deepEqual(receipts, [['task-a', 'display text']]);
+  assert.equal(h.requests.length, 0);
+  h.upload.resolve(image);
+  await tick();
+  assert.equal(JSON.parse(h.requests[0].options.body).mode, 'follow_up');
+  assert.equal(receipts.length, 1);
+  h.resolvePost({ ...queued, payload: { ...input, mode: 'follow_up' } });
+  assert.equal(await sending, true);
+  assert.deepEqual(receipts, [['task-a', 'display text'], 'input']);
+  assert.deepEqual(h.inputs(), []);
+});
+
+for (const [reason, response] of [
+  ['rejected', { ok: false, status: 409, json: async () => ({ detail: 'Task closed' }) }],
+  ['missing its server ID', { ok: true, json: async () => ({ accepted: true }) }],
+]) {
+  test(`a follow-up ${reason} removes its preview and preserves the draft`, async () => {
+    const h = harness();
+    const receipts = [];
+    const sending = h.deploy.handleDeploy('retry', null, null, null, [], null, null, 'retry', [], undefined,
+      () => (id) => receipts.push(id));
+    h.post.resolve(response);
+    assert.equal(await sending, false);
+    assert.deepEqual(receipts, [null]);
+    assert.deepEqual(h.writes, []);
+  });
+}
+
 test('a late steering POST echoes in A after navigation to B, then applied SSE flips that same row', async () => {
   const h = harness();
   const sending = h.deploy.handleDeploy('steer');

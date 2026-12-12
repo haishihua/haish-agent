@@ -274,6 +274,8 @@ export function buildChatTimeline(task, taskStatus) {
   for (const event of events) {
     const type = event.type;
     if (type === 'task_input_queued') {
+      // Follow-ups stay in the composer queue until the runtime consumes them.
+      if ((event.inputMode || event.mode) === 'follow_up') continue;
       flushThinking(false);
       if (textBuf.trim()) flushText();
       const inputId = event.inputId || event.input_id || event.id || `task-input-${items.length}`;
@@ -299,6 +301,7 @@ export function buildChatTimeline(task, taskStatus) {
         const inputId = input?.input_id || input?.inputId || `task-input-${items.length}`;
         const existing = runtimeInputItemsById.get(inputId);
         if (existing) {
+          existing.mode = input.mode || 'steering';
           existing.annotations = input?.annotations || existing.annotations || [];
           existing.status = 'applied';
           existing.text = existing.text || stripInjectedSkillInstruction(input?.message);
@@ -314,6 +317,7 @@ export function buildChatTimeline(task, taskStatus) {
           annotations: input?.annotations || [],
           text: stripInjectedSkillInstruction(input?.message),
           images: normalizeChatImageRefs(input?.image_attachments || input?.imageAttachments, conversationId),
+          mode: input.mode || 'steering',
           status: 'applied',
           timestamp: event.timestamp || null,
         };

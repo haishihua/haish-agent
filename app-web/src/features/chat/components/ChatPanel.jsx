@@ -18,6 +18,8 @@ import { withDaySeparators } from '../model/day-separators.js';
 import { CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_TRIGGER_PX, growRowWindow, recallRowWindow, rememberRowWindow, rowWindowCovering, shouldGrowRowWindow, visiblePendingTaskIdsIn, windowRows } from '../model/chat-row-window.js';
 import { ScrollToBottomButton } from '../../../shared/ui/ScrollToBottomButton.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
+import { MessageQueue } from '../../../shared/ui/agent-elements/MessageQueue.jsx';
+import { useFollowUpQueue } from '../hooks/useFollowUpQueue.js';
 import { ChatComposer } from './ChatComposer.jsx';
 import { petActivityFromMessages } from '../../../core/pet-state.js';
 // 回拉执行记录的对象是「视口里那些还没补水的行」，不再按 scrollTop 阈值预取：
@@ -47,7 +49,7 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
           actionsDisabled={group.actionsDisabled}
           retryPending={Boolean(row.taskId && row.taskId === group.retryPendingTaskId)}
           onFork={row.role === 'agent' && row.status === 'done' && row.messageId ? group.onForkMessage : null}
-          onEdit={row.role === 'user' && row.status === 'cancelled' && row.taskId === group.lastTaskId ? group.onEditMessage : null}
+          onEdit={row.role === 'user' && !row.supersededInput && ['done', 'failed', 'cancelled'].includes(row.status) && row.taskId === group.lastTaskId ? group.onEditMessage : null}
           onRetry={row.role === 'agent' && row.status === 'failed' && row.taskId && row.taskId === group.lastTaskId ? group.onRetryTask : null}
         />
       )))}
@@ -110,6 +112,8 @@ export function ChatPanel({
   earlierTaskRuntimeIds,
 }) {
   useUiLocale();
+  const followUpTaskId = running ? (petTask?.taskId || petTask?.task_id || petTask?.id || latestTaskId) : null;
+  const followUps = useFollowUpQueue(followUpTaskId, onToast, petTask?.eventLog);
   const [searchActive, setSearchActive] = React.useState(false);
   const [searchExpandedConversation, setSearchExpandedConversation] = React.useState(null);
   const searchExpanded = searchExpandedConversation === conversationId;
@@ -548,7 +552,10 @@ export function ChatPanel({
         ) : null}
       </div>
       {draftProjectSelector}
+      {running && followUps.queued.length > 0 && <MessageQueue
+        queued={followUps.queued} onCancel={followUps.remove} onSteer={followUps.steer} />}
       <ChatComposer
+        queuedMessageCount={running ? followUps.queued.length : 0}
         conversationId={conversationId}
         ownerId={ownerId}
         approvalDraft={approvalDraft}
@@ -557,6 +564,7 @@ export function ChatPanel({
         draft={draftProp}
         onDraftChange={onDraftChangeProp}
         onSend={onSend}
+        onFollowUp={followUps.begin}
         onGoalCommand={onGoalCommand}
         onToast={onToast}
         onStop={onStop}
