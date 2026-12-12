@@ -58,7 +58,7 @@ export function SettingsToggleRow({ label, checked, onCheckedChange, disabled = 
   return <div className="settings-toggle-modern"><span>{t(label)}</span><Switch aria-label={t(label)} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} /></div>;
 }
 
-export function SettingsRow({ title, description, icon, selected, onOpen, readOnly, badge, enabled, onToggle, busy, onDelete, deleteLabel = 'Delete', status, toggleLabel, toggleTitle }) {
+export function SettingsRow({ title, description, icon, selected, onOpen, readOnly, badge, enabled, onToggle, busy, onDelete, deleteLabel = 'Delete', status, toggleLabel, toggleTitle, actions }) {
   const { t } = useLocale();
   // 同一节里可能有两行同名 Provider（OpenAI API / OpenAI OAuth）：徽标就是无障碍名的区分位。
   const detail = badge ? ` ${badge}` : '';
@@ -68,7 +68,7 @@ export function SettingsRow({ title, description, icon, selected, onOpen, readOn
       {status && <span className={`settings-row-status ${status.className || ''}`}>{status.className === 'success' && <Check size={12} />}{t(status.label)}</span>}
       {!onToggle && <ChevronRight size={14} className="settings-row-chevron" />}
     </Button>
-    {onToggle && <ItemActions><Switch aria-label={toggleLabel || `${t('Enable')} ${title}${detail}`} title={toggleTitle} checked={enabled !== false} onCheckedChange={onToggle} disabled={busy} /></ItemActions>}
+    {onToggle && <ItemActions>{actions}<Switch aria-label={toggleLabel || `${t('Enable')} ${title}${detail}`} title={toggleTitle} checked={enabled !== false} onCheckedChange={onToggle} disabled={busy} /></ItemActions>}
   </Item>;
   return onDelete ? <SettingsSwipeRow onDelete={onDelete} label={`${t(deleteLabel)} ${title}${detail}`} busy={busy}>{row}</SettingsSwipeRow> : row;
 }

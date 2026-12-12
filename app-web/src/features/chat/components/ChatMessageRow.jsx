@@ -2,6 +2,7 @@ import React from 'react';
 import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import { UserRound, Split, Pencil, LoaderCircle } from 'lucide-react';
 import { ProviderIcon } from '../../../shared/ui/ProviderIcon.jsx';
+import { ChatHookButton, HookRunList } from '../../hooks/HookActivity.jsx';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { EditMessage } from '../../../shared/ui/agent-elements/EditMessage.jsx';
@@ -38,7 +39,7 @@ function FinalAnswerMarkdown({ source, streaming, sourceMessageId }) {
   );
 }
 
-function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
+function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annotationNumbers, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
   useLocale();
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState('');
@@ -62,6 +63,7 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
   const timeline = Array.isArray(message.traceTimeline) ? message.traceTimeline : [];
   const hasTimeline = timeline.length > 0;
   const isAgent = message.role === 'agent';
+  const [hooksExpanded, setHooksExpanded] = React.useState(false);
   const [traceExpansionOverride, setTraceExpanded] = React.useState(null);
   React.useEffect(() => setTraceExpanded(null), [message.conversationId, message.id]);
   React.useEffect(() => {
@@ -185,6 +187,8 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
           ) : null}
           {/* 首字未到（排队/建连/模型首字等待期）不显示计时器 */}
           {traceForcedOpen && firstTokenMs ? <ChatTimelineElapsedPill label={elapsed} /> : null}
+          {hookRuns?.length > 0 && <ChatHookButton runs={hookRuns} expanded={hooksExpanded}
+            onToggle={() => setHooksExpanded(value => !value)} />}
             </div>
           ) : <div className="chat-bubble-meta user-speaker-meta">
             {userContent.references.length > 0 && <div className="chat-message-files" aria-label={uiText('Referenced files and folders')}>
@@ -202,6 +206,10 @@ function ChatMessageRowComponent({ message, annotationNumbers, onPreviewImage, o
             {message.annotations.map((item, index) => <QuoteBlock key={item.id} item={item} index={annotationNumbers?.get(item.id) ?? index + 1} onJump={onAnnotationJump} />)}
           </div>}
           {!isUser ? imageAttachments : null}
+          {hooksExpanded && hookRuns?.length > 0 && <HookRunList runs={hookRuns} />}
+          {showTimelineExpanded && !message.streaming && hookRuns !== undefined && !hookRuns?.length && (
+            <div className="chat-hook-empty">{uiText(hookRuns === null ? 'Hook history unavailable' : 'No hooks triggered')}</div>
+          )}
           {showTimelineExpanded ? (
             <ChatAgentTimeline
               items={timeline}
@@ -283,6 +291,8 @@ export const ChatMessageRow = React.memo(
   ChatMessageRowComponent,
   (previous, next) => (
     previous.message === next.message
+    && previous.hookRuns === next.hookRuns
+    && previous.onLoadEarlierSteps === next.onLoadEarlierSteps
     && previous.annotationNumbers === next.annotationNumbers
     && previous.onPreviewImage === next.onPreviewImage
     && previous.onRetry === next.onRetry

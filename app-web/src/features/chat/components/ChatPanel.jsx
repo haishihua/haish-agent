@@ -12,6 +12,7 @@ import { useAnnotationDraft } from '../hooks/useAnnotationDraft.js';
 import { annotationError, createAnnotationMessageSelector, isSubmittedAnnotationMessage, numberAnnotations, visibleAnnotationDrafts, writeAnnotationDraft } from '../model/message-annotations.js';
 import { ApprovalInline } from '../../approvals/components/ApprovalOverlay.jsx';
 import { ChatMessageRow } from './ChatMessageRow.jsx';
+import { useChatHookRuns } from '../../hooks/useHookRuns.js';
 import { ImagePreviewOverlay } from '../../../shared/ui/ImagePreviewOverlay.jsx';
 import { ChatDaySeparator } from './DaySeparator.jsx';
 import { withDaySeparators } from '../model/day-separators.js';
@@ -34,6 +35,7 @@ const MAP_JUMP_CONTEXT_ROWS = 8;
 // React 按 key 复用 fiber 与 DOM，切回来不再重新解析一遍窗口里的正文（见 keptGroup）。
 // 隐藏时用 aria-hidden 把自己从“在会话里查找”的正文扫描里排除。
 const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false }) {
+  const runsForRow = useChatHookRuns(group.conversationId, group.rows, hidden);
   return (
     <div className="chat-row-group" hidden={hidden} aria-hidden={hidden ? 'true' : undefined}
       data-row-group={group.conversationId}>
@@ -43,6 +45,8 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
         <ChatMessageRow
           key={row.id}
           message={row}
+          onLoadEarlierSteps={group.onLoadEarlierTasks}
+          hookRuns={runsForRow(row)}
           annotationNumbers={group.annotationNumbers}
           onPreviewImage={group.onPreviewImage}
           onAnnotationJump={group.onAnnotationJump}

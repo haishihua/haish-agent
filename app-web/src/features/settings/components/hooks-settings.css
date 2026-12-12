@@ -1,3 +1,7 @@
+@media (max-width: 1050px) {
+  .settings-tools-modern.hooks-settings.with-editor { padding-right: 0; }
+}
+
 .hooks-timeout-input {
   appearance: textfield;
   -moz-appearance: textfield;
