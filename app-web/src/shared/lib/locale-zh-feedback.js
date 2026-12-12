@@ -44,6 +44,7 @@ export const zhFeedback = {
   'File too large (>{size} MiB). Choose a smaller image.': '文件过大（超过 {size} MiB），请选择更小的图片。',
   'Run configuration, {name}': '运行配置，{name}',
   'Load approval mode failed: {status}': '加载审批模式失败：{status}', 'Set approval mode failed: {status}': '设置审批模式失败：{status}',
+  'Invalid approval mode': '审批模式无效', 'Loading approval mode timed out': '加载审批模式超时',
   'OAuth start failed ({status})': '启动 OAuth 失败（{status}）', 'OAuth status failed ({status})': '获取 OAuth 状态失败（{status}）',
   '{name} OAuth did not start an automatic callback session.': '{name} OAuth 未启动自动回调会话。',
   'Model catalog request failed ({status})': '请求模型列表失败（{status}）',

@@ -491,7 +491,8 @@
 
 /* ===== Approval Mode Picker (next to attach icon in composer) ===== */
 /* Shared by the Chat and Workflow composer. */
-.approval-mode-picker { position: relative; flex: 0 0 auto; }
+.approval-mode-picker { flex: 0 0 auto; }
+.approval-mode-picker,
 .approval-mode-segments {
     width: 132px;
     --dissolve-muted: #e4ded3;
@@ -502,7 +503,14 @@
 /* Keep the native SVG stroke widths when shrinking the icon viewport. */
 .approval-mode-segments .dissolve-segmented-icon svg :is(path, rect):not([stroke="none"]) { vector-effect: non-scaling-stroke; }
 .approval-mode-segments canvas { image-rendering: auto; }
-.approval-mode-error { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: 220px; z-index: 32; }
+/* Give the retry message its own line without covering the editor or moving adjacent buttons. */
+.chat-composer-actions:has(.approval-mode-error) {
+    container-type: inline-size;
+    margin-top: 6px;
+    align-items: flex-end;
+}
+.chat-composer-tools:has(.approval-mode-error) { align-items: flex-end; }
+.approval-mode-error { margin-bottom: 8px; width: max-content; max-width: min(360px, 100cqi); }
 
 /* Agent 选择器跟在审批图标右边：按钮只露当前头像，菜单向上展开。 */
 .agent-picker {

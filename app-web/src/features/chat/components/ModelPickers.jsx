@@ -8,7 +8,7 @@ import fullAccessLockedIcon from '../assets/permission-icons/full-access-locked.
 import fullAccessUnlockedIcon from '../assets/permission-icons/full-access-unlocked.svg?raw';
 import { resolveApiBase } from '../../../shared/api/base.js';
 import { approvalStore } from '../../../core/approval-store.js';
-import { resolveDraftApprovalMode, writeApprovalModePreference } from '../../../core/approval-mode-preference.js';
+import { APPROVAL_MODE_IDS, resolveDraftApprovalMode, writeApprovalModePreference } from '../../../core/approval-mode-preference.js';
 import { PortalTooltip } from '../../../shared/ui/PortalTooltip.jsx';
 import { ErrorState } from '../../../shared/ui/agent-elements/ErrorState.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
@@ -51,48 +51,57 @@ export const APPROVAL_MODE_OPTIONS = [
   { id: 'full',   label: 'Full Access',      desc: 'Allow everything without prompting' },
 ];
 
+function cachedApprovalMode(conversationId) {
+  const value = conversationId && approvalStore.getMode(conversationId);
+  return APPROVAL_MODE_IDS.includes(value) ? value : null;
+}
+
 export function ApprovalModePicker({ conversationId, ownerId = '', draft = false, disabled = false, readOnly = false }) {
   useUiLocale();
-  const [mode, setMode] = React.useState('smart');
-  const [loaded, setLoaded] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
+  const subscribe = React.useCallback((notify) => (
+    conversationId ? approvalStore.subscribeMode(conversationId, notify) : () => {}
+  ), [conversationId]);
+  const confirmedMode = React.useSyncExternalStore(subscribe, () => cachedApprovalMode(conversationId), () => null);
+  const [pendingMode, setPendingMode] = React.useState(null);
   const [error, setError] = React.useState('');
+  const [attempt, setAttempt] = React.useState(0);
+  const loaded = confirmedMode !== null;
+  const busy = pendingMode !== null;
+  const mode = pendingMode ?? confirmedMode;
   const API = React.useMemo(() => resolveApiBase(), []);
-  const preferenceStorage = React.useMemo(
-    () => (typeof window === 'undefined' ? null : window.localStorage),
-    [],
-  );
+  const preferenceStorage = React.useMemo(() => {
+    try { return globalThis.localStorage; } catch { return null; }
+  }, []);
 
   React.useEffect(() => {
-    if (!conversationId) return undefined;
-    const unsubscribe = approvalStore.subscribeMode(conversationId, (value) => {
-      setLoaded(value !== null);
-      if (value !== null) setMode(value);
-    });
-    if (approvalStore.getMode(conversationId) !== null) return unsubscribe;
+    setError('');
+    if (!conversationId || loaded) return undefined;
     // A draft has no server conversation yet, so the mode it starts with is the
     // user's last explicit pick. An existing conversation always asks the
     // server: a shared default must never override a conversation's own mode.
     const remembered = resolveDraftApprovalMode(draft, preferenceStorage, ownerId);
     if (remembered) {
       approvalStore.setMode(conversationId, remembered);
-      return unsubscribe;
+      return undefined;
     }
     const controller = new AbortController();
     const query = draft ? '' : `?conversation_id=${encodeURIComponent(conversationId)}`;
     fetch(`${API}/api/approvals/state${query}`, {
-      signal: controller.signal,
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
     }).then(async (response) => {
       if (!response.ok) throw new Error(uiFormat('Load approval mode failed: {status}', { status: response.status }));
       const state = await response.json();
-      if (!controller.signal.aborted && approvalStore.getMode(conversationId) === null) {
+      if (!APPROVAL_MODE_IDS.includes(state?.mode)) throw new Error(uiText('Invalid approval mode'));
+      // A live update may have arrived while the request was in flight.
+      if (!controller.signal.aborted && !cachedApprovalMode(conversationId)) {
         approvalStore.setMode(conversationId, state.mode);
       }
     }).catch((err) => {
-      if (!controller.signal.aborted) setError(err.message);
+      if (controller.signal.aborted || cachedApprovalMode(conversationId)) return;
+      setError(err.name === 'TimeoutError' ? uiText('Loading approval mode timed out') : err.message);
     });
-    return () => { controller.abort(); unsubscribe(); };
-  }, [API, conversationId, draft, ownerId, preferenceStorage]);
+    return () => controller.abort();
+  }, [API, conversationId, draft, ownerId, preferenceStorage, loaded, attempt]);
 
   async function changeMode(next) {
     if (!conversationId || !loaded || readOnly || disabled || next === mode || busy) return;
@@ -105,10 +114,8 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
       writeApprovalModePreference(preferenceStorage, ownerId, next);
       return;
     }
-    const prev = mode;
     setError('');
-    setMode(next);
-    setBusy(true);
+    setPendingMode(next);
     try {
       const resp = await fetch(`${API}/api/approvals/mode`, {
         method: 'POST',
@@ -121,18 +128,19 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
       writeApprovalModePreference(preferenceStorage, ownerId, next);
     } catch (err) {
       setError(err.message);
-      setMode(prev);
     } finally {
-      setBusy(false);
+      setPendingMode(null);
     }
   }
 
   return (
     <div className="approval-mode-picker">
-      {loaded ? <ApprovalModeControl mode={mode} busy={busy}
-        disabled={disabled || readOnly || busy || !conversationId} onChange={changeMode} />
-        : <div className="approval-mode-segments" style={{ height: 30 }} aria-label={uiText("Loading approval mode")} aria-busy="true" />}
-      {error ? <div className="approval-mode-error"><ErrorState variant="inline" detail={error} /></div> : null}
+      {error ? <div className="approval-mode-error">
+        <ErrorState variant="inline" detail={error} retryLabel={uiText('Retry')}
+          onRetry={loaded ? undefined : () => setAttempt((value) => value + 1)} />
+      </div> : null}
+      <ApprovalModeControl mode={mode} busy={busy || (!loaded && !error)}
+        disabled={!loaded || disabled || readOnly || busy} onChange={changeMode} />
     </div>
   );
 }
@@ -165,7 +173,8 @@ function ApprovalModeControl({ mode, disabled, busy, onChange }) {
     instance.current = control;
     return () => { instance.current = null; control.destroy(); };
   }, [locale]);
-  return <div className="approval-mode-segments" ref={host} aria-label={uiText("Approval mode")} aria-busy={busy} />;
+  return <div className="approval-mode-segments" ref={host} aria-busy={busy}
+    aria-label={mode === null && busy ? uiText('Loading approval mode') : uiText('Approval mode')} />;
 }
 
 const APPROVAL_ICONS = {

@@ -173,9 +173,9 @@
 .aicss-approval .haish-approval-btn:disabled { opacity: .38; cursor: default; }
 .aicss-approval button:focus-visible { outline: 2px solid #69c8f6; outline-offset: 2px; }
 .aicss-approval .haish-user-input-options { display: flex; }
-.aicss-approval .haish-user-input-option { align-items: flex-start; }
-.aicss-approval .haish-user-input-option strong { font-weight: 500; }
-.aicss-approval .haish-user-input-check { margin: 2px; border-radius: 4px; }
+.aicss-approval .haish-user-input-option { align-items: center; }
+.aicss-approval .haish-user-input-option strong { font-weight: 500; line-height: 20px; }
+.aicss-approval .haish-user-input-check { margin: 0 2px; border-radius: 4px; }
 .aicss-approval .haish-user-input-native-control:checked + .haish-user-input-check { background: #daddef; border-color: #daddef; }
 .aicss-approval .haish-user-input-header { background: #1a2133; color: #878da6; }
 .aicss-approval .haish-user-input-textarea,

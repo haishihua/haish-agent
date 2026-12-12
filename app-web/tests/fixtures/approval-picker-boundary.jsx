@@ -14,10 +14,13 @@ const nativeFetch = window.fetch;
 const posts = [];
 const modes = new Map([['fixture-conversation', 'full'], ['other-conversation', 'full'], ['left-edge-conversation', 'strict']]);
 let failNext = false;
-let ensureCalls = 0;
+const stateResponses = [];
+const stateRequests = [];
 window.fetch = async (url, options) => {
   if (String(url).includes('/api/approvals/state')) {
     const id = new URL(String(url), window.location.href).searchParams.get('conversation_id');
+    stateRequests.push({ id, signal: options.signal });
+    if (stateResponses.length) return stateResponses.shift();
     return Response.json({ mode: modes.get(id) || 'full' });
   }
   if (String(url).endsWith('/api/approvals/mode')) {
@@ -36,8 +39,7 @@ const render = (width, readOnly = false, workflow = false, conversationId = 'fix
     <div className="fixture-workspace" style={{ width, position: 'relative' }}>
       <div className={workflow ? 'workflow-composer-dock' : 'fixture-chat-dock'}>
         <div className="chat-composer"><div className="chat-composer-input-row">Describe your task…</div>
-          <div className="chat-composer-actions"><div className="chat-composer-tools"><ApprovalModePicker key={conversationId} conversationId={conversationId} readOnly={readOnly} draft={draft}
-            ensureConversation={async () => { ensureCalls++; return { conversation_id: 'created-conversation' }; }} /></div></div>
+          <div className="chat-composer-actions"><div className="chat-composer-tools"><ApprovalModePicker key={conversationId} conversationId={conversationId} readOnly={readOnly} draft={draft} /></div></div>
         </div>
       </div>
     </div>
@@ -49,7 +51,57 @@ const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`);
 const options = () => [...document.querySelectorAll('.approval-mode-segments [role="tab"]')];
 const selected = () => options().find(button => button.getAttribute('aria-selected') === 'true')?.ariaLabel;
 const icon = () => options()[2]?.querySelector(options()[2].ariaSelected === 'true' ? '.dissolve-segmented-on [data-approval-icon]' : '.dissolve-segmented-off [data-approval-icon]')?.dataset.approvalIcon;
+const track = () => document.querySelector('.approval-mode-segments');
+const retry = () => document.querySelector('.approval-mode-error button');
+function neutral(busy) {
+  return track()?.ariaBusy === String(busy) && options().length === 3 && icon() === 'locked'
+    && options().every(button => button.disabled && button.ariaSelected === 'false'
+      && button.querySelector('.dissolve-segmented-off svg')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    && [...track().querySelectorAll('.dissolve-segmented-pill')].every(pill => getComputedStyle(pill).opacity === '0');
+}
 async function run() {
+  render(360, false, false, null);
+  check(neutral(true) && !stateRequests.length, 'No conversation yet: visible icons without a selection or request');
+
+  let finishLoad;
+  stateResponses.push(new Promise(resolve => { finishLoad = resolve; }));
+  render(360, false, false, 'slow');
+  const initialTrack = track();
+  options()[2]?.click();
+  check(neutral(true) && !posts.length, 'Pending mode: three disabled icons, no highlight or writes');
+  finishLoad(Response.json({ mode: 'strict' }));
+  await sleep(50);
+  check(track() === initialTrack && selected() === 'Request Approval' && options().every(button => !button.disabled), 'Slow response enables the same control with the confirmed selection');
+
+  stateResponses.push(new Response('', { status: 503 }), Response.json({ mode: null }), Response.json({ mode: 'unknown' }), Response.json({ mode: 'smart' }));
+  render(240, false, true, 'retry');
+  for (const failure of ['HTTP error', 'Empty mode', 'Unknown mode']) {
+    await sleep(50);
+    check(neutral(false) && retry() && approvalStore.getMode('retry') === null, `${failure}: keep icons visible and offer retry`);
+    const alert = document.querySelector('.approval-mode-error')?.getBoundingClientRect();
+    const input = document.querySelector('.chat-composer-input-row').getBoundingClientRect();
+    check(alert && alert.top >= input.bottom && alert.bottom <= track().getBoundingClientRect().top && alert.right <= input.right + 1, `${failure}: retry fits between the editor and icons at 240px`);
+    retry()?.click();
+  }
+  await sleep(50);
+  check(stateRequests.filter(item => item.id === 'retry').length === 4 && selected() === 'Auto Approve' && !retry() && !posts.length, 'Retry reloads only this conversation and clears the error');
+
+  stateResponses.push(new Promise(resolve => { finishLoad = resolve; }));
+  render(360, false, false, 'live');
+  approvalStore.setMode('live', 'full');
+  finishLoad(Response.json({ mode: 'strict' }));
+  await sleep(50);
+  check(selected() === 'Full Access' && !retry(), 'Realtime mode wins over a late response');
+
+  stateResponses.push(new Promise(resolve => { finishLoad = resolve; }));
+  render(360, false, false, 'leaving');
+  const previousRequest = stateRequests.at(-1);
+  render(360, false, false, 'slow');
+  check(previousRequest.signal.aborted && selected() === 'Request Approval', 'Switching conversations aborts the old request and shows a cached selection immediately');
+  finishLoad(Response.json({ mode: 'full' }));
+  await sleep(50);
+  check(selected() === 'Request Approval' && approvalStore.getMode('leaving') === null, 'Late response after switching cannot update the picker or cache');
+
   for (const workflow of [false, true]) {
     for (const width of [240, 360, 640]) {
       render(width, false, workflow);
@@ -79,8 +131,9 @@ async function run() {
   render(360, false, true, 'other-conversation'); await sleep(70);
   check(selected() === 'Full Access', 'Other conversation remains Full Access');
   render(360, false, false, 'draft-conversation', true); await sleep(70);
+  const savedCount = posts.length;
   options()[0].click(); await sleep(50);
-  check(ensureCalls === 1 && posts.at(-1).conversation_id === 'created-conversation', 'Draft creates its own conversation before saving');
+  check(posts.length === savedCount && approvalStore.getMode('draft-conversation') === 'strict' && selected() === 'Request Approval', 'Draft selection stays local until the first send');
   check(errors.length === 0, 'No page errors');
 }
 run().catch(error => check(false, error.message)).finally(() => {

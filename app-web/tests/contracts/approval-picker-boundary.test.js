@@ -8,7 +8,7 @@ const control = fs.readFileSync(new URL('../../src/shared/ui/vendor/dissolve/seg
 
 test('approval modes stay in one inline, labeled, click-only control', () => {
   assert.match(css, /\.approval-mode-segments\s*\{[^}]*width: 132px;/);
-  assert.match(picker, /segments: APPROVAL_MODE_OPTIONS\.map\(\(\{ id, label \}\) => \(\{ value: id, label: '', ariaLabel: label \}\)\)/);
+  assert.match(picker, /segments: APPROVAL_MODE_OPTIONS\.map\(\(\{ id, label \}\) => \(\{ value: id, label: '', ariaLabel: uiText\(label\) \}\)\)/);
   assert.match(picker, /clickOnly: true, haptics: false, onChange:/);
   assert.match(picker, /instance\.current\?\.update\(\{ value: mode, disabled \}\)/);
   assert.doesNotMatch(picker, /approval-mode-menu/);

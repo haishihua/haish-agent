@@ -33,8 +33,8 @@ export type SegmentedControlSize = keyof typeof SEGMENTED_SIZES;
 export type SegmentedControlProps = {
   /** The segments: plain strings, or items with a value and a label. Two or more. */
   segments?: (string | SegmentItem)[];
-  /** Selected value (controlled). */
-  value?: string;
+  /** Selected value (controlled). Pass null to show the track with no selection. */
+  value?: string | null;
   /** Initial value when uncontrolled. Default: the first segment. */
   defaultValue?: string;
   /** Called on every selection change, also while dragging across the segments. */
@@ -194,7 +194,7 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
 
   let items: SegmentItem[] = [];
   let n = 1;
-  const indexOf = (v: string | undefined) => Math.max(0, items.findIndex((it) => it.value === v));
+  const indexOf = (v: string | null | undefined) => v === null ? -1 : Math.max(0, items.findIndex((it) => it.value === v));
 
   // Geometry, from the track width.
   let W = 0, H = 0, seg = 0, ph = 0, inset = 0, dpr = 1;
@@ -270,8 +270,8 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
     flying = req = false;
     L = items.map((_, i) => (i === target ? 1 : 0));
     LF = L.slice();
-    pillX = inset + target * seg;
-    pillA = 1;
+    pillX = inset + Math.max(0, target) * seg;
+    pillA = target < 0 ? 0 : 1;
     ghostA = 0;
     apply();
   }
@@ -345,7 +345,7 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
 
   const syncAria = () => items.forEach((_, k) => {
     pool[k].b.setAttribute('aria-selected', String(k === target));
-    pool[k].b.tabIndex = k === target ? 0 : -1;
+    pool[k].b.tabIndex = k === Math.max(0, target) ? 0 : -1;
   });
 
   /** Flies to segment i. From the user: tick and onChange. */
@@ -393,7 +393,7 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
   // Keyboard: Enter or Space on a tab (a click with no pointer), arrows move the selection.
   const onKey = (e: KeyboardEvent) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!d) return;
+    if (!d || p().disabled) return;
     e.preventDefault();
     select(target + d);
     pool[target].b.focus();
@@ -419,7 +419,7 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
   };
 
   build();
-  target = indexOf(p().value ?? p().defaultValue);
+  target = indexOf(p().value === undefined ? p().defaultValue : p().value);
   syncAria();
   paint();
   disable();
@@ -441,7 +441,15 @@ export function createSegmentedControl(host: HTMLElement, initial: SegmentedCont
           layout();
         }
       }
-      if (changed.has('value') && p().value !== undefined) select(indexOf(p().value), false);
+      if (changed.has('value') && p().value !== undefined) {
+        const nextTarget = indexOf(p().value);
+        // A first selection or a cleared one has no second endpoint to animate.
+        if (target < 0 || nextTarget < 0) {
+          target = nextTarget;
+          syncAria();
+          layout();
+        } else select(nextTarget, false);
+      }
       if (changed.has('trackColor') || changed.has('indicatorColor')) { paint(); kick(); }
       if (changed.has('disabled')) disable();
     },
