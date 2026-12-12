@@ -7,7 +7,6 @@ import { MetalFxRuntimeKeeper } from '../../shared/ui/MotionEffects.jsx';
 import { ResultDialog } from '../../shared/ui/ResultDialog.jsx';
 import { SchedulesProvider } from '../schedules/components/SchedulesProvider.jsx';
 import { createScheduleBinding } from '../../core/schedule.js';
-import { EarlierSteps } from '../conversations/components/EarlierSteps.jsx';
 import { ConversationsPanel } from '../conversations/components/ConversationsPanel.jsx';
 import { ChatPanel } from '../chat/components/ChatPanel.jsx';
 import { DraftProjectPicker } from '../chat/components/DraftProjectPicker.jsx';
@@ -73,8 +72,8 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
     handleOpenTaskReport, handleRetryTask,
   } = sidebar;
   const {
-    draftConversationRef, pendingEarlierTaskRuntimeIds, switchDraftProject, onAddDraftProject, draftProjectSelectable,
-    loadEarlierTaskRuntimes, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
+    draftConversationRef, switchDraftProject, onAddDraftProject, draftProjectSelectable,
+    loadTaskSteps, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
     viewedWorkflowTask,
     getRuntime, conversationLoading, currentConversationRunning, currentConversationRunState, petTask, composerDisabled, submitPending,
     handleDeploy, handleGoalCommand, handleStop, handleAttachmentSelect, handleAttachmentClear,
@@ -227,9 +226,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
 	                    conversationId={conversationId}
                         ownerId={ownerId}
                         approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
-	                    earlierTaskRuntimesPending={pendingEarlierTaskRuntimeIds.length > 0}
-                        earlierTaskRuntimeIds={pendingEarlierTaskRuntimeIds}
-	                    onLoadEarlierTasks={loadEarlierTaskRuntimes}
+                        onLoadTaskSteps={loadTaskSteps}
 	                    composerScopeId={draftConversationRef.current?.id === conversationId ? draftConversationRef.current.composerScopeId : conversationId}
 	                    messages={chatMessages} latestTaskId={latestChatTaskId(taskRuntimeState)}
                         taskActionsPending={Boolean(conversationStopState.pending || conversationStopState.error || conversationRetryPending)} stopError={conversationStopState.error}
@@ -301,9 +298,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
                         showToast('error', String(error?.message || error));
                       });
                     }}
-                    composer={<>{currentWorkflowTask?.earlierCursor && (
-                      <EarlierSteps key={currentWorkflowTask.taskId} task={currentWorkflowTask} onLoad={loadEarlierTaskRuntimes} />
-                    )}{draftProjectSelector}<ChatComposer
+                    composer={<>{draftProjectSelector}<ChatComposer
                       conversationId={conversationId}
                       ownerId={ownerId}
                       draftScopeId={currentWorkflowTask?.taskId ? `workflow:${currentWorkflowTask.taskId}` : undefined}

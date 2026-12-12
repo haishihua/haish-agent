@@ -32,7 +32,6 @@ import { panelWorkspaceStateFor, visiblePanelWorkspaceStateFor } from './model/p
 import { buildChatRows } from './model/chat-rows.js';
 import {
   activeTaskTextFor,
-  pendingEarlierTaskRuntimeIdsFor,
   createPanelQuestSelector,
   runtimeCurrentTaskFor,
   workflowOptionsFromDraft,
@@ -509,7 +508,7 @@ export function AppShell() {
     handleOpenTaskReport, handleRetryTask, handleForkMessage, removeConversationTaskFromWorkspace,
     handleStop, buildDeployRequest, canStartDeployForConversation, failPendingDeploy,
     startDeploy, deployTask, handleSelectWorkflowTask, handleDeleteWorkflowTask,
-    loadEarlierTaskRuntimes, recoverConversationTasks,
+    loadTaskSteps, recoverConversationTasks,
   } = useShellHandlers({
     activationApiRef, activeTab, agentContextKey, agentContextKeyRef,
     agentSettingsDraft, applyContextUsage, getContextWindowTokens, beginLlmSettingsWrite, beginToolsSettingsSave,
@@ -737,12 +736,6 @@ export function AppShell() {
     runtimeApiRef.current.setRuntimeActiveTaskId?.(null);
   }, [busy, currentConversationActive, taskRuntimeState.activeTaskId, taskRuntimeState.pendingTask, taskRuntimeState.submission]);
   const activeTaskText = useMemo(() => activeTaskTextFor(taskRuntimeState), [taskRuntimeState]);
-  // Older turns keep their summary until the user scrolls up to them, so the
-  // conversation no longer replays every task event log on open.
-  const pendingEarlierTaskRuntimeIds = useMemo(
-    () => pendingEarlierTaskRuntimeIdsFor(taskRuntimeState),
-    [taskRuntimeState],
-  );
   // 会话目录（服务端列表）里那份任务拷贝。渲染用的 currentConversation.tasks 不是独立
   // 快照：mergeConversationTasks 让本地拷贝覆写 status / completedAt，会把目录写下的
   // 「已落地」信号盖掉（只剩 serverFinished，而它只认 done / failed / cancelled 三个串，
@@ -787,24 +780,11 @@ export function AppShell() {
     const activationSeq = conversationActivationSeqRef.current;
     const isCurrentActivation = () => conversationIdRef.current === conversationId
       && runtime.isConversationActivationCurrent(activationSeq);
-    // Keep the event cursor: an incremental rebuild costs a few KB, a full
-    // replay of the same task costs megabytes (and re-types every event into
-    // the renderer). `load_after` already falls back to a full replay when the
-    // cursor no longer matches the file, so keeping it is never wrong.
-    const rebuild = async (taskId) => {
-      try {
-        await runtime.restoreLatestTaskRuntime(taskId, {
-          targetConversationId: conversationId,
-          isCurrentActivation,
-        });
-      } catch (error) {
-        if (error?.status === 404) runtime.removeMissingTask(conversationId, taskId);
-        else console.warn('stale task runtime refresh failed', error);
-      }
-    };
-    for (const taskId of pending) {
-      rebuild(taskId);
-    }
+    // One summary refresh reconciles all remote completions, including turns
+    // that finished between polls. Do not request their event logs here.
+    directorySelectionApiRef.current.recoverConversationTasks(conversationId, {
+      directorySync: { isCurrent: isCurrentActivation },
+    }).catch(error => console.warn('stale conversation refresh failed', error));
   }, [conversationId, settledRuntimeTaskIds, taskRuntimeState]);
   const chatMessages = useMemo(() => buildChatRows({
     agentOptions,
@@ -889,8 +869,8 @@ export function AppShell() {
         handleOpenTaskReport, handleRetryTask,
       }}
       chat={{
-        draftConversationRef, pendingEarlierTaskRuntimeIds,
-        loadEarlierTaskRuntimes, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
+        draftConversationRef,
+        loadTaskSteps, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
         switchDraftProject: (projectId) => draftApiRef.current.switchDraftProject?.(projectId),
         draftProjectSelectable: !draftServerCreateRef.current && !draftFirstSendRef.current && !pendingCreatedDetailRef.current,
         onAddDraftProject: () => {

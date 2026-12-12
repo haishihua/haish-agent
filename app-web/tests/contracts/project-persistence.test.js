@@ -4,10 +4,6 @@ import fs from 'node:fs';
 import { conversationHandlerSource } from '../helpers/handler-source.js';
 
 const handlersSource = conversationHandlerSource();
-const activationHandlersSource = fs.readFileSync(
-  new URL('../../src/features/conversations/hooks/createConversationActivationHandlers.js', import.meta.url),
-  'utf8',
-);
 const workspaceStateSource = fs.readFileSync(
   new URL('../../src/features/conversations/model/workspace-state.js', import.meta.url),
   'utf8',
@@ -31,15 +27,6 @@ test('project and project conversation reorder use scoped backend routes', () =>
   assert.match(handlersSource, /\/api\/projects\/reorder/);
   assert.match(handlersSource, /\/api\/projects\/\$\{encodeURIComponent\(projectId\)\}\/conversations\/reorder/);
   assert.doesNotMatch(handlersSource, /\/api\/conversations\/reorder/);
-});
-
-test('conversation activation restores changed task runtimes in one batch', () => {
-  assert.match(activationHandlersSource, /const restoreOrder = \[/);
-  assert.match(activationHandlersSource, /latestTaskId,[\s\S]*taskIdsToRestore\.slice\(\)\.reverse\(\)/);
-  // Only the newest slice is hydrated up front; older turns are paged in on scroll.
-  assert.match(activationHandlersSource, /const \{ initialIds \} = splitTaskRuntimeRestoreOrder\(restoreOrder\);/);
-  assert.match(activationHandlersSource, /await restoreTaskRuntimes\(initialIds/);
-  assert.doesNotMatch(activationHandlersSource, /for \(const taskId of restoreOrder\)/);
 });
 
 test('mode switch uses the already-loaded target execution mode', () => {

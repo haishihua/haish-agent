@@ -339,6 +339,7 @@ export function taskSummaryToRuntimeTask(task, fallbackImageAttachments = []) {
     // 刻意只认三个规范词：真实列表里还有 completed / success 这类历史别名，
     // 认了它们，「合并藏掉落地标记」的检测就失效（见 task-runtime-paging 的用例）。
     serverFinished: task.status === 'done' || task.status === 'failed' || task.status === 'cancelled',
+    hasSteps: task.inherited ? false : (task.has_steps ?? null),
     runtimeHydrated: false,
   };
 }
@@ -353,19 +354,8 @@ export function taskDetailToRuntimeTask(task, previousTask = null) {
     eventLog: compactStreamEvents(events.map(runtimeEventToLog)),
     workflowSnapshot: usableWorkflowSnapshot(task.workflow_snapshot, previousTask?.workflowSnapshot || null),
     runtimeHydrated: true,
-    earlierCursor: task.earlier_cursor || null,
   };
   return nextTask;
-}
-
-export function prependTaskEvents(task, page) {
-  const events = normalizeRuntimeEvents(page.events);
-  return {
-    ...task,
-    earlierCursor: page.cursor || null,
-    eventLog: compactStreamEvents([...events.map(runtimeEventToLog), ...task.eventLog]),
-    loopIndex: Math.max(task.loopIndex, getLoopIndexFromEvents(events)),
-  };
 }
 
 export function upsertToolCall(toolCalls, callId, patch) {

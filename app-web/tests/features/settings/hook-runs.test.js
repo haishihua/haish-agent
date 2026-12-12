@@ -11,7 +11,8 @@ test('count an invocation once on the final assistant segment of its task', () =
   const runs = ['a', 'a', 'b', 'elsewhere'].map((task_id, event_id) => ({ task_id, event_id, hook_id: 'same' }));
   const grouped = hookRunsByRow(rows, hookRunsByTask(runs));
   assert.deepEqual([...grouped], [['follow-up', runs.slice(0, 2)], ['last', [runs[2]]]]);
-  assert.deepEqual([...hookRunsByRow(rows, new Map())], [['follow-up', []], ['last', []]]);
+  assert.equal(hookRunsByRow(rows, new Map()).size, 0);
+  assert.deepEqual([...hookRunsByRow(rows, new Map([['a', []], ['b', [runs[2]]]]))], [['last', [runs[2]]]]);
 });
 
 test('refresh running hooks, allow late events, and stop polling quiet conversations', () => {
@@ -52,7 +53,7 @@ test('execution time and error messages use the selected UI language', () => {
   assert.match(runDuration(0, 'zh'), /0.*毫秒/);
   assert.match(runDuration(1500, 'en'), /1\.5.*sec/);
   assert.equal(translate('Exit code {code}', 'zh', { code: 2 }), '退出码 2');
-  for (const text of ['Hooks', 'Run history', 'No hooks triggered', 'Hook history unavailable', 'No runs yet.',
+  for (const text of ['Hooks', 'Run history', 'Hook history unavailable', 'No runs yet.',
     'Awaiting approval', 'Running', 'Completed', 'Failed', 'Timed out', 'Skipped', 'Dropped', 'Tool blocked',
     'Result unknown', 'Hook queue unavailable', 'Invalid hook decision', 'Could not run hook', 'Hook command not found',
     'Permission denied for hook command', 'Approval denied or unavailable']) {

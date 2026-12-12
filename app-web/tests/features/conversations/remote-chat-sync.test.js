@@ -75,7 +75,8 @@ test('an open chat catches up five completed remote turns once, including their 
   const h = openedChat(t, [1, 2, 3, 4, 5, 6].map(n => task(n)));
   await h.refresh();
   await h.refresh();
-  assert.deepEqual(h.calls, ['/api/conversations/chat', '/api/conversations/chat/tasks/runtime']);
+  assert.deepEqual(h.calls, ['/api/conversations/chat']);
+  assert.equal(h.runtime.taskRuntimeState.tasksById.t6.runtimeHydrated, false);
   assert.deepEqual(h.rows().map(row => row.text), [1, 2, 3, 4, 5, 6].flatMap(n => [`Question ${n}`, `Answer ${n}`]));
   assert.equal(h.latest(), 't6');
 });
@@ -138,10 +139,10 @@ for (const change of ['switch', 'new local run']) {
     const started = deferred();
     const gate = deferred();
     const h = openedChat(t, [task(1), task(2)], { beforeResponse: url => {
-      if (url.endsWith('/tasks/runtime')) { started.resolve(); return gate.promise; }
+      if (url === '/api/conversations/chat') { started.resolve(); return gate.promise; }
     } });
     const pending = h.refresh();
-    await Promise.race([started.promise, pending.then(() => assert.fail('expected batch hydration'))]);
+    await Promise.race([started.promise, pending.then(() => assert.fail('expected conversation summaries'))]);
     if (change === 'switch') h.ctx.conversationActivationSeqRef.current++;
     else h.runtime.runGeneration++;
     gate.resolve();

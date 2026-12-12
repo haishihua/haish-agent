@@ -616,12 +616,15 @@ const MemoizedTimelineToolNode = React.memo(ChatTimelineToolNodeComponent);
 // Keep the existing action-count summary and per-call interaction inside
 // the assistant-ui timeline surface.
 
-export function ChatTimelineCollapsed({ onExpand, label = 'Trace', expanded = false }) {
+export function ChatTimelineCollapsed({ onExpand, label = 'Trace', expanded = false, loading = false }) {
   useRemainingUiLocale();
   return (
     <button
       type="button"
       className="chat-timeline-collapsed"
+      aria-expanded={expanded}
+      aria-busy={loading || undefined}
+      disabled={loading}
       onClick={onExpand}
       // 数字位可以为空（算不出时长就不编一个数），但按钮得有个名字：箭头图标是
       // aria-hidden 的，没名字时读屏只能听到「按钮」。

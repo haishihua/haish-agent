@@ -231,28 +231,14 @@ async function checkAnnotationWork() {
 
 async function checkEarlierSteps(mode) {
   const TURN_COUNT = 15;
-  const PAGE_SIZE = 3;
-  let messages = Array.from({ length: TURN_COUNT }, (_, index) => ({
+  const messages = Array.from({ length: TURN_COUNT }, (_, index) => ({
     id: `paged-${index}`, taskId: `paged-${index}`, messageId: `saved-paged-${index}`,
     role: 'agent', status: 'done', text: `Answer ${index}`,
-    traceHydrated: index >= TURN_COUNT - PAGE_SIZE,
+    conversationId: 'paging-regression', traceHydrated: false,
   }));
   let calls = 0;
   const draw = () => render(<ChatPanel conversationId="paging-regression" messages={messages}
-    earlierTaskRuntimesPending={messages.some((message) => !message.traceHydrated)}
-    onLoadEarlierTasks={async (_conversationId, requestedIds) => {
-      calls += 1;
-      await tick();
-      // 与生产一致：点了名的行就只拉它们（一页最多 PAGE_SIZE 条），没人点名才退回最新一页。
-      const pending = messages.filter((message) => !message.traceHydrated).map((message) => message.id);
-      const nextIds = (Array.isArray(requestedIds) && requestedIds.length
-        ? requestedIds.filter((id) => pending.includes(id))
-        : pending.slice(-PAGE_SIZE)).slice(0, PAGE_SIZE);
-      messages = messages.map((message) => nextIds.includes(message.id) ? {
-        ...message, traceHydrated: true, traceTimeline: [{ kind: 'text', id: `${message.id}-step`, text: `historical-step-needle-${message.id}` }],
-      } : message);
-      draw();
-    }} />);
+    onLoadTaskSteps={async () => { calls += 1; }} />);
   draw();
   await tick();
   await tick();
@@ -272,14 +258,9 @@ async function checkEarlierSteps(mode) {
     list.scrollTop = mode === 'top' ? 0 : target.offsetTop - list.offsetTop;
     list.dispatchEvent(new Event('scroll', { bubbles: true }));
   }
-  for (let page = 0; page < TURN_COUNT / PAGE_SIZE + 2; page += 1) await tick();
-  if (mode === 'top') {
-    // 跳顶只补视口里那几行：不再按队列从新到旧把整条历史翻完（那正是“一直转圈/抽搐”）。
-    check(calls >= 1 && messages[0].traceHydrated && messages.some((message) => !message.traceHydrated),
-      'Jumping to the oldest turn hydrates its visible rows without sweeping the queue');
-  } else if (mode === 'visible') {
-    check(list.scrollTop > 160 && messages[8].traceHydrated, 'Visible older steps load without requiring a scroll to the absolute top');
-  } else {
+  for (let frame = 0; frame < 7; frame += 1) await tick();
+  check(calls === 0, `${mode} navigation leaves all steps unloaded`);
+  if (mode === 'search') {
     // 步骤/工具内容不进搜索：搜索既不扫步骤正文，也不为“找步骤”把步骤行展开；
     // 消息正文（包括窗口之外的早期轮次）仍然可搜。
     check(document.querySelector('.haish-search-count')?.textContent === '0 matches'
@@ -292,6 +273,7 @@ async function checkEarlierSteps(mode) {
       if (/^\d+ \/ \d+$/.test(count)) break;
       await tick();
     }
+    check(calls === 0, 'Searching answers leaves the event log unloaded');
     check(count === '1 / 1', `Search still covers message bodies from older turns (${count})`);
   }
   render(null);
@@ -302,38 +284,46 @@ async function checkPagingRecovery() {
   let calls = 0;
   let fail = true;
   let pending = true;
+  const timer = () => document.querySelector('.chat-row-group:not([hidden]) .chat-timeline-collapsed');
   const draw = () => render(<ChatPanel conversationId="paging-recovery"
-    messages={[{ id: 'recovery', taskId: 'recovery', role: 'agent', text: 'Earlier answer', status: 'done', traceHydrated: !pending }]}
-    earlierTaskRuntimesPending={pending} onLoadEarlierTasks={async () => {
+    messages={[{ id: 'recovery', conversationId: 'paging-recovery', taskId: 'recovery', role: 'agent', text: 'Earlier answer', status: 'done',
+      traceHydrated: !pending, hasStoredSteps: true, traceTimeline: pending ? [] : [{ kind: 'text', id: 'progress', text: 'Step' }] }]}
+    onLoadTaskSteps={async () => {
       calls += 1;
       if (fail) throw new Error('Offline');
       pending = false;
       draw();
+      return true;
     }} />);
   draw();
-  for (let frame = 0; frame < 5; frame += 1) await tick();
-  const retry = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Retry loading steps');
-  check(calls === 1 && retry, 'A failed page stops automatic requests and exposes an explicit retry');
-  fail = false;
-  retry.click();
   await tick();
-  check(calls === 2 && !document.querySelector('[data-trace-pending]'), 'Retry loads the failed page without losing the answer');
+  timer().click();
+  for (let frame = 0; frame < 5; frame += 1) await tick();
+  check(calls === 1 && document.querySelector('[data-message-id="recovery"] [role="alert"]'), 'Failed loads wait for another timer click');
+  fail = false;
+  timer().click();
+  await tick();
+  check(calls === 2 && !pending && timer().getAttribute('aria-expanded') === 'true'
+    && document.querySelector('[data-message-id="recovery"]').textContent.includes('Earlier answer'), 'Retry on the same timer keeps the answer');
   render(null);
   await tick();
 
   const completions = new Map();
   const hydrate = (id) => new Promise((resolve) => completions.set(id, resolve));
   const show = (id, pending = true) => render(<ChatPanel conversationId={id}
-    messages={[{ id, taskId: id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
-    earlierTaskRuntimesPending={pending} onLoadEarlierTasks={hydrate} />);
+    messages={[{ id, conversationId: id, taskId: id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
+    onLoadTaskSteps={hydrate} />);
   show('slow-conversation');
   await tick();
+  timer().click();
   show('next-conversation');
+  await tick();
+  timer().click();
   await tick();
   check(completions.size === 2, 'Switching conversations does not wait for the previous page request');
   completions.get('slow-conversation')();
   await tick();
-  check(document.querySelector('.chat-message-list')?.getAttribute('aria-busy') === 'true',
+  check(timer()?.getAttribute('aria-busy') === 'true',
     'A late completion cannot clear the new conversation loading state');
   show('next-conversation', false);
   completions.get('next-conversation')();
@@ -344,17 +334,19 @@ async function checkPagingRecovery() {
   const returningRequests = [];
   const showReturning = (id, pending = true) => render(<ChatPanel conversationId={id}
     messages={[{ id, taskId: id, role: 'agent', text: id, status: 'done', traceHydrated: !pending }]}
-    earlierTaskRuntimesPending={pending}
-    onLoadEarlierTasks={() => new Promise((resolve) => returningRequests.push(resolve))} />);
+    onLoadTaskSteps={(_cid, _task, signal) => new Promise((resolve) => returningRequests.push({ resolve, signal }))} />);
   showReturning('returning-conversation');
   await tick();
+  timer().click();
   showReturning('empty-conversation', false);
   await tick();
   showReturning('returning-conversation');
   await tick();
-  check(returningRequests.length === 2, 'Returning to the same conversation starts a fresh activation without waiting for its stale request');
+  check(returningRequests.length === 1 && returningRequests[0].signal.aborted, 'Navigation aborts the old read, returning does not request steps');
+  timer().click();
+  check(returningRequests.length === 2, 'The next click starts a fresh read');
   showReturning('returning-conversation', false);
-  returningRequests.forEach((resolve) => resolve());
+  returningRequests.forEach(({ resolve }) => resolve());
   await tick();
   render(null);
   await tick();

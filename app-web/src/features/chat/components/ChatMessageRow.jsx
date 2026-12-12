@@ -25,7 +25,6 @@ import {
   ChatTimelineCollapsed,
   ChatTimelineElapsedPill,
 } from './ChatTimelineNodes.jsx';
-import { EarlierSteps } from '../../conversations/components/EarlierSteps.jsx';
 import { ChatImageThumb } from './ChatImageThumb.jsx';
 import { AgentAvatar } from '../../../shared/ui/AgentAvatar.jsx';
 
@@ -40,7 +39,7 @@ function FinalAnswerMarkdown({ source, streaming, sourceMessageId }) {
   );
 }
 
-function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annotationNumbers, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
+function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotationNumbers, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
   useLocale();
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState('');
@@ -62,7 +61,7 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
     finally { actionLock.current = false; setActionBusy(false); }
   }
   const timeline = Array.isArray(message.traceTimeline) ? message.traceTimeline : [];
-  const hasTimeline = timeline.length > 0;
+  const hasTimeline = timeline.length > 0 || Boolean(message.traceLatestTodos?.length);
   const isAgent = message.role === 'agent';
   const [hooksExpanded, setHooksExpanded] = React.useState(false);
   const [traceExpansionOverride, setTraceExpanded] = React.useState(null);
@@ -75,17 +74,45 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
     // because step/tool text is not part of conversation search.
     if (forceTraceOpen) setTraceExpanded(true);
   }, [forceTraceOpen, message.conversationId, message.id]);
-  const traceExpanded = traceExpansionOverride ?? message.status === 'cancelled';
-  const hasTraceDisclosure = isAgent && (hasTimeline || message.streaming);
+  const tracePending = isAgent && !message.streaming && message.traceHydrated === false
+    && message.hasStoredSteps !== false;
+  const traceExpanded = !tracePending && (traceExpansionOverride ?? message.status === 'cancelled');
+  const hasTraceDisclosure = isAgent && (hasTimeline || message.streaming || (tracePending && onLoadTaskSteps));
+  const traceRequest = React.useRef(null);
+  const [traceLoad, setTraceLoad] = React.useState('idle');
+  React.useEffect(() => {
+    setTraceLoad('idle');
+    return () => {
+      traceRequest.current?.abort();
+      traceRequest.current = null;
+    };
+  }, [message.conversationId, message.id, onLoadTaskSteps]);
+  async function toggleTrace() {
+    if (traceRequest.current) return;
+    if (!tracePending) {
+      setTraceExpanded(!traceExpanded);
+      return;
+    }
+    if (!onLoadTaskSteps) return;
+    const request = new AbortController();
+    traceRequest.current = request;
+    setTraceLoad('loading');
+    try {
+      const loaded = await onLoadTaskSteps(message.conversationId, message.taskId, request.signal);
+      if (request.signal.aborted) return;
+      setTraceLoad('idle');
+      if (loaded) setTraceExpanded(true);
+    } catch {
+      if (!request.signal.aborted) setTraceLoad('failed');
+    } finally {
+      if (traceRequest.current === request) traceRequest.current = null;
+    }
+  }
   // The live trace is the task's progress view, so keep it visible by default.
   // Individual tool cards inside ChatAgentTimeline manage their own collapsed state.
   const traceForcedOpen = message.streaming || message.traceOpen || forceTraceOpen;
   const showTimelineExpanded = hasTraceDisclosure && (traceForcedOpen || traceExpanded);
   const showTimelineToggle = hasTraceDisclosure && !traceForcedOpen;
-  // Older turns load their execution record only once they are scrolled into
-  // view; the row keeps `data-trace-pending` so ChatPanel can page the missing
-  // slices in, and the wait is no longer announced with a line of copy.
-  const tracePending = isAgent && message.traceHydrated === false && !message.streaming;
   // 本轮改动的工作区文件：数据来自工具结果（chat-rows.js 折叠），没有就不渲染，
   // 所以没动手的对话和在跑的过程里都不会多出这张卡片。流式期间最终回答还没落到气泡里，
   // 树跟着最终回答一起出现（失败的轮次也照旧显示：文件确实改过）。
@@ -168,12 +195,9 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
       ) : null;
 
   return (
-    <div data-message-id={message.id} data-trace-pending={tracePending ? '' : undefined} className={`chat-message-row ${message.role}${message.streaming ? ' is-streaming' : ''}`}>
+    <div data-message-id={message.id} className={`chat-message-row ${message.role}${message.streaming ? ' is-streaming' : ''}`}>
         <div
           className={`chat-bubble message-shell ${isAgent ? 'agent-response' : ''} ${message.status || ''}`}>
-          {message.earlierCursor && message.id === `${message.taskId}-agent` && onLoadEarlierSteps && (
-            <EarlierSteps task={message} onLoad={onLoadEarlierSteps} />
-          )}
           {!isUser ? (
             <div className="chat-bubble-meta">
               <span className="chat-bubble-meta-main">
@@ -184,13 +208,15 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
               </span>
           {showTimelineToggle ? (
             <ChatTimelineCollapsed
-              onExpand={() => setTraceExpanded(!traceExpanded)}
+              onExpand={toggleTrace}
+              loading={traceLoad === 'loading'}
               label={elapsed}
               expanded={traceExpanded}
             />
           ) : null}
           {/* 首字未到（排队/建连/模型首字等待期）不显示计时器 */}
           {traceForcedOpen && firstTokenMs ? <ChatTimelineElapsedPill label={elapsed} /> : null}
+          {!traceForcedOpen && !showTimelineToggle && elapsed ? <ChatTimelineElapsedPill label={elapsed} /> : null}
           {hookRuns?.length > 0 && <ChatHookButton runs={hookRuns} expanded={hooksExpanded}
             onToggle={() => setHooksExpanded(value => !value)} />}
             </div>
@@ -211,8 +237,8 @@ function ChatMessageRowComponent({ message, onLoadEarlierSteps, hookRuns, annota
           </div>}
           {!isUser ? imageAttachments : null}
           {hooksExpanded && hookRuns?.length > 0 && <HookRunList runs={hookRuns} />}
-          {showTimelineExpanded && !message.streaming && hookRuns !== undefined && !hookRuns?.length && (
-            <div className="chat-hook-empty">{uiText(hookRuns === null ? 'Hook history unavailable' : 'No hooks triggered')}</div>
+          {tracePending && traceLoad === 'failed' && (
+            <ErrorState variant="inline" title={uiText('Could not load steps. Click the timer to retry.')} />
           )}
           {showTimelineExpanded ? (
             <ChatAgentTimeline
@@ -296,7 +322,7 @@ export const ChatMessageRow = React.memo(
   (previous, next) => (
     previous.message === next.message
     && previous.hookRuns === next.hookRuns
-    && previous.onLoadEarlierSteps === next.onLoadEarlierSteps
+    && previous.onLoadTaskSteps === next.onLoadTaskSteps
     && previous.annotationNumbers === next.annotationNumbers
     && previous.onPreviewImage === next.onPreviewImage
     && previous.onRetry === next.onRetry

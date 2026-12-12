@@ -2,13 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // The activation handler chain reaches shared/api/base.js, which reads window.
-globalThis.window = globalThis.window || { haish: {} };
+globalThis.window = globalThis.window || { addEventListener() {}, haish: {} };
 
 const { createDraftConversationHandlers } = await import(
   '../../../src/features/conversations/hooks/createDraftConversationHandlers.js'
-);
-const { nextEarlierTaskRuntimeIds } = await import(
-  '../../../src/core/task-runtime-paging.js'
 );
 const { taskDetailToRuntimeTask } = await import(
   '../../../src/core/task-runtime.js'
@@ -121,17 +118,11 @@ function createActivationHarness({ restoreTaskRuntimes } = {}) {
   return { conversationIdRef, handlers, restoreCalls, runtimes };
 }
 
-test('opening a conversation fetches only the newest task runtimes', async () => {
+test('opening a settled conversation restores every answer without requesting task events', async () => {
   const harness = createActivationHarness();
   await harness.handlers.activateConversationDetail(DETAIL, { restoreLatest: true, activationSeq: 1 });
 
-  assert.equal(harness.restoreCalls.length, 1);
-  assert.deepEqual(harness.restoreCalls[0].taskIds, ['task-6', 'task-5', 'task-4']);
-  assert.equal(harness.restoreCalls[0].options.targetConversationId, CONVERSATION_ID);
-  assert.equal(harness.restoreCalls[0].options.isCurrentActivation(), true);
-
-  // Every older turn still has its summary, so the timeline keeps its rows and
-  // only the execution records are missing until the user scrolls up.
+  assert.deepEqual(harness.restoreCalls, []);
   const { taskOrder, tasksById } = harness.runtimes.get(CONVERSATION_ID).taskRuntimeState;
   assert.deepEqual(taskOrder, TASK_ORDER);
   assert.deepEqual(Object.keys(tasksById).sort(), TASK_ORDER);
@@ -152,17 +143,24 @@ test('an activation without restoreLatest never fetches task runtimes', async ()
   );
 });
 
-test('a single-task conversation still hydrates that task up front', async () => {
+test('a single settled turn needs no event request', async () => {
   const harness = createActivationHarness();
   await harness.handlers.activateConversationDetail(
     { ...DETAIL, last_task_id: 'task-1', tasks: [taskSummary('task-1', 1)] },
     { restoreLatest: true, activationSeq: 1 },
   );
 
-  assert.deepEqual(harness.restoreCalls[0].taskIds, ['task-1']);
+  assert.deepEqual(harness.restoreCalls, []);
 });
 
-test('real activation and paging share their first in-flight page without losing earlier history', async () => {
+test('even an older active turn is hydrated without fetching its settled neighbours', async () => {
+  const harness = createActivationHarness();
+  const records = DETAIL.tasks.map(t => t.task_id === 'task-2' ? { ...t, status: 'running' } : t);
+  await harness.handlers.activateConversationDetail({ ...DETAIL, tasks: records }, { activationSeq: 1 });
+  assert.deepEqual(harness.restoreCalls.map(call => call.taskIds), [['task-2']]);
+});
+
+test('activation and polling share the live request without fetching settled history', async () => {
   let resolve;
   const response = new Promise((done) => { resolve = done; });
   const requests = [];
@@ -192,27 +190,22 @@ test('real activation and paging share their first in-flight page without losing
     },
   });
   harness = createActivationHarness({ restoreTaskRuntimes: drafts.restoreTaskRuntimes });
-  const activation = harness.handlers.activateConversationDetail(DETAIL, { activationSeq: 1 });
+  const records = DETAIL.tasks.map(t => t.task_id === 'task-6' ? { ...t, status: 'running' } : t);
+  const activation = harness.handlers.activateConversationDetail({ ...DETAIL, tasks: records }, { activationSeq: 1 });
   await new Promise((done) => setImmediate(done));
   const runtime = harness.runtimes.get(CONVERSATION_ID);
   assert.equal(runtime.shellSeeded, false, 'detail summary is already visible while runtime hydration waits');
-  const pageIds = () => nextEarlierTaskRuntimeIds(runtime.taskRuntimeState.taskOrder, runtime.taskRuntimeState.tasksById);
-  assert.deepEqual(pageIds(), ['task-4', 'task-5', 'task-6']);
-  const page = drafts.restoreTaskRuntimes(pageIds(), {
+  const poll = drafts.restoreLatestTaskRuntime('task-6', {
     targetConversationId: CONVERSATION_ID,
     isCurrentActivation: () => true,
   });
   await new Promise((done) => setImmediate(done));
-  assert.deepEqual(requests, [['task-6', 'task-5', 'task-4']]);
+  assert.deepEqual(requests, [['task-6']]);
   resolve();
-  await Promise.all([activation, page]);
-  assert.deepEqual(pageIds(), ['task-1', 'task-2', 'task-3']);
-  await drafts.restoreTaskRuntimes(pageIds(), {
-    targetConversationId: CONVERSATION_ID,
-    isCurrentActivation: () => true,
-  });
-  assert.equal(requests.length, 2);
+  await Promise.all([activation, poll]);
+  assert.equal(requests.length, 1);
   assert.deepEqual(runtime.taskRuntimeState.taskOrder, TASK_ORDER);
-  assert.deepEqual(pageIds(), []);
-  assert.ok(Object.values(runtime.taskRuntimeState.tasksById).every((task) => task.runtimeHydrated));
+  for (const task of Object.values(runtime.taskRuntimeState.tasksById)) {
+    assert.equal(task.runtimeHydrated, task.taskId === 'task-6');
+  }
 });

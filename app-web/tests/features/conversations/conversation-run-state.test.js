@@ -336,8 +336,7 @@ test('a bubble stops streaming once any copy of its task has settled', () => {
 test('a copy that is behind while the turn already settled gets rebuilt instead of rendered around', () => {
   // 用户报的问题：「任务完成了，怎么连字都没有」：侧边栏拿着服务端列表拷贝说收工，面板手上
   // 那份本地运行时拷贝却停在半路（没正文、没 completedAt），于是渲染成「已完成却没有正文」
-  // 的空气泡。标准做法是把这份拷贝补齐（沿用事件游标做增量重建，和「切走再切回」同一条 restore
-  // 路径）——不给行加任何「正在加载」之类的兜底渲染。
+  // 的空气泡。重新读会话摘要就能取回正文和时间戳。
   // 要重建的名单现算（重建过的记在 ref 里，effect 跑的时候读到的才是最新的那份）：
   // 只发一页，而且已经重建过的那几条不再占名额——它们一直排在最前面，更早的半路拷贝就
   // 永远轮不到。顺序/页大小的约定与判据都在 model 里，这里只把名单喂进去。
@@ -348,20 +347,9 @@ test('a copy that is behind while the turn already settled gets rebuilt instead 
   assert.match(appShellSource, /\}, \[conversationId, settledRuntimeTaskIds, taskRuntimeState\]\);/);
   assert.match(pagingSource, /export function staleTaskRuntimeIds\(\n\s+taskOrder,\n\s+tasksById,\n\s+settledIds,\n\s+\{ attemptedIds = null, limit = STALE_TASK_RUNTIME_REBUILD_LIMIT \} = \{\},\n\)/);
   assert.match(pagingSource, /!isTaskSettled\(task\) && !attempted\.has\(taskId\)/);
-  // 重建保留游标：load_after 遇到对不上的游标会自己退化成全量回放（events_delta=false，
-  // 客户端整份替换），所以保留游标永远不会丢数据；而游标对得上时重建只传增量。
-  // 主动删游标等于「每次重建都把几 MB 的整份事件重推一遍」。
-  assert.match(appShellSource, /for \(const taskId of pending\) \{\n\s+rebuild\(taskId\);\n\s+\}/);
-  assert.doesNotMatch(
-    appShellSource,
-    /taskRuntimeEventCacheRef\.current\.delete\(taskId\);\n\s+rebuild\(taskId\);/,
-    '重建必须沿用事件游标，否则每次重建都是全量重放',
-  );
-  // 重建走的是和「切走再切回来」同一条 restore 路径（从 runtimeApiRef 取，effect 里不留旧闭包）。
-  assert.match(appShellSource, /await runtime\.restoreLatestTaskRuntime\(taskId, \{/);
+  // 目录里的终态用会话详情一次对齐，保留事件缓存供用户点击耗时后读取。
+  assert.match(appShellSource, /directorySelectionApiRef\.current\.recoverConversationTasks\(conversationId,/);
   assert.match(appShellSource, /const isCurrentActivation = \(\) => conversationIdRef\.current === conversationId\n\s+&& runtime\.isConversationActivationCurrent\(activationSeq\);/);
-  // 逐条重建：任务真的没了只移除它自己，不牵连同批的其它拷贝。
-  assert.match(appShellSource, /if \(error\?\.status === 404\) runtime\.removeMissingTask\(conversationId, taskId\);/);
   // 本地流在的时候不提手：它在写这份拷贝。
   assert.match(appShellSource, /if \(runtime\.getRuntime\(conversationId\)\?\.activeRunId\) return;/);
   // 重建只给一次机会，留在下一次激活。
@@ -372,7 +360,7 @@ test('a copy that is behind while the turn already settled gets rebuilt instead 
   assert.doesNotMatch(chatMessageRowSource, /\|\| '0s'/, '不许给未知时长编一个 0s');
   assert.match(chatMessageRowSource, /const elapsed = isAgent/);
   // 数字位可以是空的，按钮却不能没名字（箭头图标是 aria-hidden 的）。
-  assert.match(timelineNodesSource, /aria-label=\{label \|\| \(expanded \? 'Hide steps' : 'Show steps'\)\}/);
+  assert.match(timelineNodesSource, /aria-label=\{label \|\| \(expanded \? remainingUiText\("Hide steps"\) : remainingUiText\("Show steps"\)\)\}/);
 });
 
 test('both the row indicator and the task card share the same wait glyphs', () => {

@@ -16,7 +16,6 @@ const events = await import('../../../src/core/runtime-events.js');
 const workspace = await import('../../../src/features/conversations/model/workspace-state.js');
 const taskRecord = await import('../../../src/core/task-record.js');
 const { conversationRuntimeHasLiveTurn } = await import('../../../src/features/conversations/model/runtime-restore-guard.js');
-const { nextEarlierTaskRuntimeIds, pendingTaskRuntimeIds } = await import('../../../src/core/task-runtime-paging.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const task = (id, status = 'done', updated = 1) => ({
@@ -81,13 +80,12 @@ function harness(records = [task('history'), task('latest', 'running')]) {
   const shell = readFileSync(new URL('../../../src/features/app/AppShell.jsx', import.meta.url), 'utf8');
   // 历史回调 / 删除回调在 hooks/useShellHandlers.js 里定义。
   const shellHandlers = readFileSync(new URL('../../../src/features/app/hooks/useShellHandlers.js', import.meta.url), 'utf8');
-  const earlierSource = shellHandlers.match(/ {2}const loadEarlierTaskRuntimes = async \(targetConversationId[\s\S]*?\n {2}\};/);
-  assert.ok(earlierSource, 'execute the actual page history callback');
-  const pagingCtx = { ...ctx, nextEarlierTaskRuntimeIds, pendingTaskRuntimeIds };
-  const loadEarlierTaskRuntimes = new Function(...Object.keys(pagingCtx),
-    `${earlierSource[0]}\nreturn loadEarlierTaskRuntimes;`)(...Object.values(pagingCtx));
+  const stepsSource = shellHandlers.match(/ {2}const loadTaskSteps = async \(targetConversationId[\s\S]*?\n {2}\};/);
+  assert.ok(stepsSource, 'execute the actual timer callback');
+  const loadTaskSteps = new Function(...Object.keys(ctx),
+    `${stepsSource[0]}\nreturn loadTaskSteps;`)(...Object.values(ctx));
   const removeSource = shell.slice(shell.indexOf('  function removeMissingTask('), shell.indexOf('  const panelWorkspaceState'));
-  const deleteSource = shellHandlers.slice(shellHandlers.indexOf('  async function handleDeleteWorkflowTask('), shellHandlers.indexOf('  const loadEarlierTaskRuntimes = async'));
+  const deleteSource = shellHandlers.slice(shellHandlers.indexOf('  async function handleDeleteWorkflowTask('), shellHandlers.indexOf('  const loadTaskSteps = async'));
   const deletionCtx = { ...ctx, viewedWorkflowTask: null, clearTaskCompletionNotice: (value) => value };
   const deletion = new Function(...Object.keys(deletionCtx), `${removeSource}\n${deleteSource}\nreturn { removeMissingTask, handleDeleteWorkflowTask };`)(...Object.values(deletionCtx));
   Object.assign(ctx, deletion);
@@ -118,7 +116,7 @@ function harness(records = [task('history'), task('latest', 'running')]) {
   };
   const schedule = (type) => ctx.applyScheduledEvent({ type: 'task.event', schedule_id: 'schedule', run_id: 'run', conversation_id: 'c',
     event: { type, task_id: 'scheduled', conversation_id: 'c', status: 'done', task: { status: 'done', answer_text: 'New scheduled answer' } } });
-  return { ctx, requests, respond, seed, activate, selectTask, settleDisplayed, schedule, removed, loadEarlierTaskRuntimes };
+  return { ctx, requests, respond, seed, activate, selectTask, settleDisplayed, schedule, removed, loadTaskSteps };
 }
 
 for (const status of ['done', 'running', 'cancelled', 'failed']) {
@@ -139,20 +137,100 @@ for (const status of ['done', 'running', 'cancelled', 'failed']) {
     const actual = { ...record, status, error: status === 'failed' ? 'Actual server failure' : null };
     h.respond(0, detail([actual]));
     await tick();
-    assert.ok(h.requests[1].url.endsWith('/tasks/runtime'));
-    h.respond(1, [actual]);
+    if (status === 'running') {
+      assert.ok(h.requests[1].url.endsWith('/tasks/runtime'));
+      h.respond(1, [actual]);
+    } else assert.equal(h.requests.length, 1);
     assert.equal(await retry, true);
     assert.equal(runtime.taskRuntimeState.tasksById.latest.status, status);
     assert.equal(runtime.taskRuntimeState.tasksById.latest.error, actual.error);
-    assert.equal(runtime.taskRuntimeState.tasksById.latest.runtimeHydrated, true);
+    assert.equal(runtime.taskRuntimeState.tasksById.latest.runtimeHydrated, status === 'running');
     assert.equal(dispatches, status === 'failed' ? 1 : 0);
     assert.equal(h.ctx.conversationIdRef.current, 'other');
   });
 }
 
+test('opening settled chat reads only summaries, then one timer loads all its pages once', async () => {
+  const records = [task('history'), task('failed', 'failed'), task('latest', 'cancelled')];
+  const h = harness(records);
+  const selected = h.ctx.handleSelectConversation('p', 'c');
+  await tick();
+  h.respond(0, detail(records.map(({ events: _events, ...summary }) => summary)));
+  await tick();
+  assert.deepEqual(h.requests.map(r => r.url), ['/api/conversations/c']);
+  await selected;
+  const state = () => h.ctx.getRuntime('c').taskRuntimeState;
+  assert.equal(state().tasksById.history.answerText, 'Answer history 1');
+  assert.ok(Object.values(state().tasksById).every(t => t.runtimeHydrated === false));
+  const open = h.loadTaskSteps('c', 'history');
+  await tick();
+  assert.equal(h.requests[1].url, '/api/tasks/history?event_view=runtime&display=true');
+  h.respond(1, { ...records[0], truncated: true, earlier_cursor: 'tail' });
+  await tick();
+  assert.equal(h.requests[2].url, '/api/tasks/history/events/page?before_event_id=tail');
+  assert.equal(state().tasksById.history.runtimeHydrated, false);
+  h.respond(2, { ...records[0], events: [{ type: 'run_started', event_id: 'start' }] });
+  assert.equal(await open, true);
+  assert.equal(state().tasksById.history.runtimeHydrated, true);
+  assert.equal(state().tasksById.history.eventLog.length, 2);
+  assert.equal(state().tasksById.latest.runtimeHydrated, false);
+  assert.equal(state().latestTaskId, 'latest');
+  assert.equal(await h.loadTaskSteps('c', 'history'), true);
+  assert.equal(h.requests.length, 3);
+});
+
+test('a completed summary with no steps cannot initiate a runtime request', async () => {
+  const record = { ...task('empty'), has_steps: false };
+  const h = harness([record]);
+  const selected = h.ctx.handleSelectConversation('p', 'c');
+  await tick();
+  h.respond(0, detail([record]));
+  await selected;
+  assert.equal(h.ctx.getRuntime('c').taskRuntimeState.tasksById.empty.hasSteps, false);
+  await h.loadTaskSteps('c', 'empty');
+  assert.deepEqual(h.requests.map(r => r.url), ['/api/conversations/c']);
+});
+
+test('a Stop with no active task does not open the latest completed turn', async () => {
+  const h = harness([task('history')]);
+  const runtime = h.seed();
+  runtime.shellSeeded = false;
+  h.ctx.conversationIdRef.current = 'c';
+  h.ctx.handleStop();
+  const stopped = runtime.stopPromise;
+  h.respond(0, { cancelled: false, conversation_id: 'c', task_id: null });
+  await tick();
+  h.respond(1, detail([task('history')]));
+  await tick();
+  assert.equal(h.requests.length, 2);
+  await stopped;
+  assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, false);
+});
+
+test('an interrupted step page stays retryable without publishing a partial trace', async () => {
+  const h = harness([task('history')]);
+  const runtime = h.seed();
+  h.ctx.conversationIdRef.current = 'c';
+  const open = h.loadTaskSteps('c', 'history');
+  await tick();
+  h.respond(0, { ...task('history'), truncated: true, earlier_cursor: 'tail' });
+  await tick();
+  h.respond(1, {}, 503);
+  await assert.rejects(open, /503/);
+  assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, false);
+  assert.equal(h.ctx.taskRuntimeEventCacheRef.current.has('history'), false);
+  const retry = h.loadTaskSteps('c', 'history');
+  await tick();
+  h.respond(2, task('history'));
+  assert.equal(await retry, true);
+  assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, true);
+});
+
 test('ordinary selection hydrates a remote running task and repeated restoreLatest polls reach done', async () => {
   const h = harness();
   const runtime = await h.activate();
+  assert.deepEqual(JSON.parse(h.requests[1].options.body).tasks.map(t => t.task_id), ['latest']);
+  assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, false);
   assert.equal(runtime.shellSeeded, false);
   assert.equal(runtime.busy, true, 'remote busy is display state, not stream ownership');
   assert.equal(runtime.activeRunId, null);
@@ -255,7 +333,7 @@ test('independent single hydration that adds a turn invalidates a pending recove
   const runtime = h.seed();
   runtime.shellSeeded = false;
   const recovering = h.ctx.recoverConversationTasks('c');
-  h.respond(0, detail([task('history'), task('latest', 'done', 2)]));
+  h.respond(0, detail([task('history'), task('latest', 'running', 2)]));
   await tick();
   const revision = runtime.taskStructureRevision;
   const selected = h.ctx.restoreLatestTaskRuntime('independent', { targetConversationId: 'c', isCurrentActivation: () => true });
@@ -284,7 +362,7 @@ for (const mutation of ['delete', 'reorder', 'add', 'latest', 'pending']) {
     await tick();
     h.respond(1, detail([task('history', 'done', 2), task('latest', 'cancelled', 2)]));
     await tick();
-    assert.deepEqual(JSON.parse(h.requests[2].options.body).tasks.map(({ task_id }) => task_id), ['latest', 'history']);
+    assert.deepEqual(JSON.parse(h.requests[2].options.body).tasks.map(({ task_id }) => task_id), ['latest']);
     const revision = runtime.taskStructureRevision;
     if (mutation === 'delete') {
       const deleted = h.ctx.handleDeleteWorkflowTask('p', 'c', { taskId: 'history' });
@@ -300,7 +378,7 @@ for (const mutation of ['delete', 'reorder', 'add', 'latest', 'pending']) {
     }
     assert.ok(runtime.taskStructureRevision > revision);
     const expected = runtime.taskRuntimeState;
-    h.respond(2, [task('latest', 'cancelled', 3), task('history', 'done', 3)]);
+    h.respond(2, [task('latest', 'cancelled', 3)]);
     await stopped;
     assert.equal(runtime.taskRuntimeState, expected, 'neither the batch nor old detail may replace the new structure');
     if (mutation === 'delete') assert.equal(runtime.taskRuntimeState.tasksById.history, undefined);
@@ -334,10 +412,10 @@ for (const scenario of ['newer full', 'newer summary', 'deleted history']) {
     assert.equal(initialState.tasksById.history.runtimeHydrated, false);
     assert.equal(initialState.tasksById.history.updatedAt, Date.parse(records[0].updated_at));
 
-    const paging = h.loadEarlierTaskRuntimes('c');
+    const paging = h.loadTaskSteps('c', 'history');
     await tick();
-    assert.deepEqual(JSON.parse(h.requests[3].options.body).tasks.map(({ task_id }) => task_id), ['history']);
-    h.respond(3, [task('history', 'done', 2)]);
+    assert.match(h.requests[3].url, /^\/api\/tasks\/history\?event_view=runtime/);
+    h.respond(3, task('history', 'done', 2));
     await paging;
     const hydrated = runtime.taskRuntimeState.tasksById.history;
     assert.notEqual(runtime.taskRuntimeState, initialState, 'real paging replaces the content state');
@@ -405,7 +483,7 @@ for (const run of ['scheduled', 'manual']) {
     const runtime = h.seed();
     runtime.shellSeeded = false;
     const recovering = h.ctx.recoverConversationTasks('c');
-    h.respond(0, detail([task('history'), task('latest', 'done', 2)]));
+    h.respond(0, detail([task('history'), task('latest', 'running', 2)]));
     await tick();
     const generation = runtime.runGeneration;
     if (run === 'scheduled') { h.schedule('run_started'); h.schedule('run_finished'); }

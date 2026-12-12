@@ -26,13 +26,11 @@ export function createWorkflowTaskSelectionHandler(ctx) {
     if (conversationRuntimeHasLiveTurn(runtime)
       && (runtime.activeTaskId === taskId || runtime.taskRuntimeState?.activeTaskId === taskId)) return;
     const loaded = runtime?.taskRuntimeState?.tasksById?.[taskId];
-    // Activation has already fetched this terminal run, possibly with extra
-    // history pages the user opened. Replacing it would discard those pages.
+    // Reuse the complete run already loaded for the workflow graph.
     if (loaded?.runtimeHydrated && loaded.workflowRun && isTerminalTaskStatus(loaded.status)
       && taskUpdatedTimestamp(loaded) >= taskUpdatedTimestamp(task)) return;
     try {
       await ctx.restoreLatestTaskRuntime(taskId, {
-        view: 'history',
         targetConversationId,
         isCurrentActivation: () => ctx.conversationIdRef.current === targetConversationId,
       });

@@ -16,15 +16,13 @@ import { useChatHookRuns } from '../../hooks/useHookRuns.js';
 import { ImagePreviewOverlay } from '../../../shared/ui/ImagePreviewOverlay.jsx';
 import { ChatDaySeparator } from './DaySeparator.jsx';
 import { withDaySeparators } from '../model/day-separators.js';
-import { CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_TRIGGER_PX, messageWindow, recallRowWindow, rememberRowWindow, shiftMessageWindow, visiblePendingTaskIdsIn, windowAround } from '../model/chat-row-window.js';
+import { CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_TRIGGER_PX, messageWindow, recallRowWindow, rememberRowWindow, shiftMessageWindow, windowAround } from '../model/chat-row-window.js';
 import { ScrollToBottomButton } from '../../../shared/ui/ScrollToBottomButton.jsx';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
 import { MessageQueue } from '../../../shared/ui/agent-elements/MessageQueue.jsx';
 import { useFollowUpQueue } from '../hooks/useFollowUpQueue.js';
 import { ChatComposer } from './ChatComposer.jsx';
 import { petActivityFromMessages } from '../../../core/pet-state.js';
-// 回拉执行记录的对象是「视口里那些还没补水的行」，不再按 scrollTop 阈值预取：
-// 用距离触发的分页会把最新一页当成下一批，见 model/chat-row-window.js。
 
 // 一个会话的行组。rows 是某一刻的“活”快照（连批注编号、禁用态、回调一起），整组渲染成
 // 一个 flex 列。离开的会话那一组会带着 hidden 留在原地——同一个组件、同一个 key，
@@ -42,7 +40,7 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
         <ChatMessageRow
           key={row.id}
           message={row}
-          onLoadEarlierSteps={group.onLoadEarlierTasks}
+          onLoadTaskSteps={hidden ? undefined : group.onLoadTaskSteps}
           hookRuns={runsForRow(row)}
           annotationNumbers={group.annotationNumbers}
           onPreviewImage={group.onPreviewImage}
@@ -108,9 +106,7 @@ export function ChatPanel({
   onRetryTask,
   onForkMessage,
   onEditMessage,
-  onLoadEarlierTasks,
-  earlierTaskRuntimesPending = false,
-  earlierTaskRuntimeIds,
+  onLoadTaskSteps,
 }) {
   useUiLocale();
   const followUpTaskId = running ? (petTask?.taskId || petTask?.task_id || petTask?.id || latestTaskId) : null;
@@ -237,8 +233,12 @@ export function ChatPanel({
   // Stable row callbacks dispatch to the latest *committed* handlers/config.
   const rowActionRef = React.useRef(null);
   React.useLayoutEffect(() => {
-    rowActionRef.current = { onForkMessage, onRetryTask, onEditMessage };
+    rowActionRef.current = { onForkMessage, onRetryTask, onEditMessage, onLoadTaskSteps };
   });
+  const loadTaskSteps = React.useCallback((id, taskId, signal) => (
+    rowActionRef.current.onLoadTaskSteps?.(id, taskId, signal)
+  ), []);
+  const stepsHandler = onLoadTaskSteps ? loadTaskSteps : undefined;
   // Fork failures are server rejections (stale history, missing resource), not
   // part of this row's content: surface them as a toast instead of an inline
   // error card under the branch button.
@@ -360,74 +360,6 @@ export function ChatPanel({
     // 窗口比视口还矮时继续补：内容撑不满就没有滚动条，“滚到顶补一页”永远触发不了。
     if (element && hasEarlierRows && !hasLaterRows && element.scrollHeight - range.above <= element.clientHeight + CHAT_ROW_WINDOW_TRIGGER_PX) growEarlierRows();
   }, [loading, hasEarlierRows, hasLaterRows, range.above, windowedRows.length, growEarlierRows]);
-  // Completion is not progress: a restore can legitimately return no records
-  // (e.g. its activation/ownership guard changed). Only a different pending
-  // page may auto-load again, never the loading flag toggling back to false.
-  // The shell supplies authoritative ids, including turns outside the DOM.
-  const earlierTasksPageKey = React.useMemo(
-    () => JSON.stringify(earlierTaskRuntimeIds
-      ?? messages.filter((message) => message.traceHydrated === false).map((message) => message.taskId || message.id)),
-    [earlierTaskRuntimeIds, messages],
-  );
-  const [earlierTasksState, setEarlierTasksState] = React.useState(null);
-  const earlierTasksLoadRef = React.useRef(null);
-  const earlierTasksContextRef = React.useRef(null);
-  // 失败重试要重试同一批行：点按钮时视口可能已经不在原处了。
-  const earlierTasksRequestedRef = React.useRef([]);
-  // 行 id → taskId：视口里的待补水行靠它换成要回拉的任务。
-  const taskIdByRowIdRef = React.useRef(new Map());
-  React.useLayoutEffect(() => {
-    taskIdByRowIdRef.current = new Map(messages.map((message) => [String(message.id), message.taskId || '']));
-  }, [messages]);
-  React.useLayoutEffect(() => {
-    if (earlierTasksContextRef.current?.conversationId !== conversationId) {
-      earlierTasksLoadRef.current = null;
-      earlierTasksRequestedRef.current = [];
-      setEarlierTasksState(null);
-    }
-    earlierTasksContextRef.current = { conversationId, onLoadEarlierTasks, pageKey: earlierTasksPageKey, pending: earlierTaskRuntimesPending };
-  }, [conversationId, onLoadEarlierTasks, earlierTasksPageKey, earlierTaskRuntimesPending]);
-  const earlierTaskRuntimesLoading = earlierTasksState?.conversationId === conversationId && earlierTasksState?.loading;
-  const earlierTasksError = earlierTasksState?.conversationId === conversationId ? earlierTasksState?.error : '';
-  const earlierTasksPageSettled = earlierTasksState?.conversationId === conversationId
-    && earlierTasksState?.pageKey === earlierTasksPageKey && !earlierTaskRuntimesLoading && !earlierTasksError;
-  const earlierTasksPending = earlierTaskRuntimesPending && !earlierTasksPageSettled;
-  // 补页是自己触发的（视口里有待补水行就补），读者不需要做任何动作，所以顶部不再挂
-  // “Scroll up to load earlier steps / Loading earlier steps…” 这类文案：它会在一个
-  // 初始化后一直挂着（尤其搜索时），并且每补一批就插入/移走一条 28px 的 pill，反而把
-  // 内容顶得来回跳。只有真的失败时才给一条带重试按钮的状态。
-  // 加载中的状态改由列表的 aria-busy 暴露（读屏和回归夹具都用它）。
-  const showEarlierTasksError = Boolean(earlierTasksError) && !loading && messages.length > 0;
-  const loadEarlierTasks = React.useCallback(async (requestedTaskIds = []) => {
-    const context = earlierTasksContextRef.current;
-    const previous = earlierTasksLoadRef.current;
-    if (!context?.onLoadEarlierTasks || !context.pending) return;
-    // 请求的对象是「视口里那几行还没补水的任务」，不是「最新的待补水页」。
-    // 在会话顶部时最新的一页全在视口下方：以前按队列从头往后翻，看得见的行一直
-    // 不会被补水，于是一个手势之后整条历史被一页页翻完（“一直转圈、页面抽搐”）。
-    const taskIds = requestedTaskIds.filter(Boolean);
-    if (taskIds.length) earlierTasksRequestedRef.current = taskIds;
-    const pageKey = context.pageKey;
-    const sliceKey = taskIds.length ? `ids:${taskIds.join('|')}` : `page:${pageKey}`;
-    if (previous?.conversationId === context.conversationId
-      && (previous.loading || (previous.sliceKey === sliceKey && !previous.error))) return;
-    const request = { conversationId: context.conversationId, pageKey, sliceKey, taskIds, loading: true, error: '' };
-    earlierTasksLoadRef.current = request;
-    setEarlierTasksState(request);
-    let error = '';
-    try {
-      await context.onLoadEarlierTasks(context.conversationId, taskIds);
-    } catch {
-      error = uiText('Could not load earlier steps.');
-    } finally {
-      // A slow request from a previous conversation must not clear a newer one.
-      if (earlierTasksLoadRef.current === request) {
-        const settled = { ...request, loading: false, error };
-        earlierTasksLoadRef.current = settled;
-        setEarlierTasksState(settled);
-      }
-    }
-  }, []);
   const handleListScroll = React.useCallback(() => {
     const element = listRef.current;
     if (!element) return;
@@ -458,34 +390,18 @@ export function ChatPanel({
       });
       return;
     }
-    // Let the new window settle before choosing which traces to fetch.
     if (userScrolling && !navigating) {
       if (hasEarlierRows && top <= CHAT_ROW_WINDOW_TRIGGER_PX) return moveWindow(-1);
       if (hasLaterRows && bottom <= CHAT_ROW_WINDOW_TRIGGER_PX) return moveWindow(1);
     }
-    if (!earlierTasksPending || earlierTaskRuntimesLoading || earlierTasksError) return;
-    const viewport = element.getBoundingClientRect();
-    // 留在原地的上一会话行组是 display:none：它的 [data-trace-pending] 不算可见，
-    // 否则会把别的会话的执行记录拉进来。
-    const visiblePendingTaskIds = visiblePendingTaskIdsIn(element, viewport, taskIdByRowIdRef.current);
-    // 只有「视口里有还没补水的行」才回拉：补的就是读者正在看的那几行。
-    // （搜索也不再拿最新一页去扫队列，见 model/chat-row-window.js 的说明。）
-    if (!visiblePendingTaskIds.length) return;
-    loadEarlierTasks(visiblePendingTaskIds);
-  }, [hasEarlierRows, hasLaterRows, range, listRows, revealMapTurn, moveWindow, showLatest, earlierTasksPending, earlierTaskRuntimesLoading, earlierTasksError, loadEarlierTasks, loading]);
+  }, [hasEarlierRows, hasLaterRows, range, listRows, revealMapTurn, moveWindow, showLatest, loading]);
   React.useEffect(() => {
-    // Re-check after each render, even if row count/scrollTop did not change: the
-    // loader below only fires for rows that are actually in the viewport, so the
-    // first layout pass at scrollTop 0 cannot page anything that is not on screen.
     const frame = requestAnimationFrame(handleListScroll);
     return () => cancelAnimationFrame(frame);
   }, [handleListScroll, messages, conversationId]);
-  const loadStepPage = React.useCallback((id, tasks, page) => (
-    earlierTasksContextRef.current.onLoadEarlierTasks(id, tasks, page)
-  ), []);
   const liveGroup = React.useMemo(() => ({
     conversationId,
-    onLoadEarlierTasks: loadStepPage,
+    onLoadTaskSteps: stepsHandler,
     rows: windowedRows,
     count: rowWindow.count,
     above: range.above,
@@ -499,7 +415,7 @@ export function ChatPanel({
     onEditMessage: editMessage,
     onPreviewImage: openImagePreview,
     onAnnotationJump: jumpToAnnotation,
-  }), [loadStepPage, conversationId, windowedRows, rowWindow, range, annotationNumbers, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, openImagePreview, jumpToAnnotation]);
+  }), [stepsHandler, conversationId, windowedRows, rowWindow, range, annotationNumbers, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, openImagePreview, jumpToAnnotation]);
   // 下一次会话切换时，这一份就是被留在原地的那个分组。
   liveGroupRef.current = liveGroup;
   const composerInputRef = React.useRef(null);
@@ -520,8 +436,6 @@ export function ChatPanel({
             // A wheel gesture may already have moved the window before release.
             if (!element || element.scrollTop > 1) return;
             if (hasEarlierRows) return growEarlierRows();
-            const ids = visiblePendingTaskIdsIn(element, element.getBoundingClientRect(), taskIdByRowIdRef.current);
-            if (ids.length) await loadEarlierTasks(ids);
           }} />
         {/* key 在本层兄弟之间必须唯一：搜索面板和导轨都按会话重置，但同一个
             会话 id 会撞成同一个 key，React 的 key 映射会漏删旧节点——切换会话后
@@ -532,14 +446,8 @@ export function ChatPanel({
         {!loading && <ConversationMap key={`map:${conversationId || 'draft'}`} scrollRef={listRef} entries={mapEntries}
           onNavigate={stopFollowingLatest} onReveal={revealMapTurn} />}
         <div ref={listRef} className="chat-message-list" onScroll={handleListScroll}
-          aria-busy={earlierTaskRuntimesLoading ? 'true' : undefined}
           onPointerDown={(event) => { if (event.target === event.currentTarget) markScrollIntent(); }}
           onWheel={markScrollIntent} onTouchMove={markScrollIntent} onKeyDown={markScrollIntent}>
-          {showEarlierTasksError ? (
-            <div className="chat-earlier-tasks" role="status">
-              {earlierTasksError} <button type="button" onClick={() => loadEarlierTasks(earlierTasksRequestedRef.current)}>{uiText("Retry loading steps")}</button>
-            </div>
-          ) : null}
           {!loading && hasEarlierRows ? (
             <div className="chat-earlier-rows" role="status">
               <span>{uiText("Earlier messages load as you scroll up.")}</span>

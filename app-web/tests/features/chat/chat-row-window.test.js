@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CHAT_ROW_WINDOW_INITIAL, CHAT_ROW_WINDOW_LIMIT, CHAT_ROW_WINDOW_MEMORY, CHAT_ROW_WINDOW_PAGE,
-  messageWindow, recallRowWindow, rememberRowWindow, shiftMessageWindow, visiblePendingTaskIdsIn, windowAround,
+  messageWindow, recallRowWindow, rememberRowWindow, shiftMessageWindow, windowAround,
 } from '../../../src/features/chat/model/chat-row-window.js';
 
 const rows = (total) => Array.from({ length: total }, (_, index) => ({ id: `row-${index}` }));
@@ -78,41 +78,4 @@ test('the window position survives a conversation switch, bounded by memory slot
   assert.equal(recallRowWindow(memory, `conversation-${CHAT_ROW_WINDOW_MEMORY + 2}`), CHAT_ROW_WINDOW_INITIAL * (CHAT_ROW_WINDOW_MEMORY + 3));
   assert.equal(recallRowWindow(memory, 'conversation-0'), CHAT_ROW_WINDOW_INITIAL);
   assert.equal(recallRowWindow(null, 'conversation-a'), CHAT_ROW_WINDOW_INITIAL);
-});
-
-const fakeContainer = (items) => ({
-  querySelectorAll: () => items.map((row) => ({
-    dataset: { messageId: row.messageId },
-    getClientRects: () => (row.hidden ? [] : [{}]),
-    getBoundingClientRect: () => ({ top: row.top, bottom: row.top + row.height }),
-  })),
-});
-const viewport = { top: 100, bottom: 500 };
-const taskIdByRowId = new Map([
-  ['m-above', 'task-above'], ['m-visible', 'task-visible'], ['m-lookahead', 'task-lookahead'],
-  ['m-below', 'task-below'], ['m-hidden', 'task-hidden'], ['m-no-task', ''],
-]);
-
-test('only the pending rows at the viewport are requested, top to bottom', () => {
-  const container = fakeContainer([
-    { messageId: 'm-above', top: -200, height: 80 },
-    { messageId: 'm-visible', top: 120, height: 80 },
-    { messageId: 'm-lookahead', top: 520, height: 80 },
-    { messageId: 'm-below', top: 900, height: 80 },
-    { messageId: 'm-hidden', top: 120, height: 80, hidden: true },
-    { messageId: 'm-no-task', top: 200, height: 80 },
-  ]);
-  assert.deepEqual(visiblePendingTaskIdsIn(container, viewport, taskIdByRowId, 160), ['task-visible', 'task-lookahead']);
-  assert.deepEqual(visiblePendingTaskIdsIn(container, viewport, taskIdByRowId, 0), ['task-visible']);
-});
-
-test('the pending-row probe survives missing rows and missing lookups', () => {
-  assert.deepEqual(visiblePendingTaskIdsIn(null, viewport, taskIdByRowId), []);
-  assert.deepEqual(visiblePendingTaskIdsIn(fakeContainer([]), viewport, taskIdByRowId), []);
-  assert.deepEqual(visiblePendingTaskIdsIn(fakeContainer([{ messageId: 'm-visible', top: 120, height: 80 }]), viewport, null), []);
-  const duplicate = fakeContainer([
-    { messageId: 'm-visible', top: 120, height: 80 },
-    { messageId: 'm-visible', top: 200, height: 80 },
-  ]);
-  assert.deepEqual(visiblePendingTaskIdsIn(duplicate, viewport, taskIdByRowId), ['task-visible']);
 });

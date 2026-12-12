@@ -5,7 +5,7 @@ import { earlierEvents } from '../../../src/features/conversations/api/earlier-e
 import { createTaskRuntimeRestoreHandlers } from '../../../src/features/conversations/hooks/draft-handlers/task-runtime-restore.js';
 import { runtimeWorkspace } from '../../../src/features/app/model/workspace-runtime.js';
 import { normalizeRuntimeEvents } from '../../../src/core/runtime-events.js';
-import { prependTaskEvents, taskDetailToRuntimeTask } from '../../../src/core/task-runtime.js';
+import { taskDetailToRuntimeTask } from '../../../src/core/task-runtime.js';
 
 const base = { task_id: 't', conversation_id: 'c', status: 'done', execution_mode: 'chat', title: 'hello' };
 const event = (id) => ({ event_id: id, type: 'llm_answer_delta', created_at: '2026-01-01', payload: { delta: id } });
@@ -31,7 +31,7 @@ test('unchanged task projections survive directory reorder and deletion', () => 
   }
 });
 
-test('terminal open only reads the tail, paging and reconnect reconstruct the complete trace', async () => {
+test('background polling skips earlier pages, explicit detail reads reconstruct the complete trace', async () => {
   const calls = [];
   const cache = new Map();
   const apiFetch = async (url) => {
@@ -44,15 +44,11 @@ test('terminal open only reads the tail, paging and reconnect reconstruct the co
     API_BASE: '', apiFetch, normalizeRuntimeEvents, taskRuntimeFetchesRef: { current: new Map() },
     taskRuntimeEventCacheRef: { current: cache }, buildApiHeaders: () => ({}),
   });
-  const [tail] = await handlers.fetchTaskRuntimeBatch('c', ['t'], undefined, 'history');
+  const [tail] = await handlers.fetchTaskRuntimeBatch('c', ['t'], undefined, 'sidebar');
+  assert.equal(tail.normalizedTask.earlier_cursor, 'c');
   assert.equal(calls.length, 1);
   assert.equal(cache.has('t'), false);
-  const task = taskDetailToRuntimeTask(tail.normalizedTask);
-  const page = await earlierEvents(apiFetch, '', 'c', 't', task.earlierCursor);
-  const combined = prependTaskEvents(task, page);
   const full = taskDetailToRuntimeTask({ ...base, events: [...first.events, ...last.events] });
-  assert.deepEqual(combined.eventLog, full.eventLog);
-  assert.equal(combined.earlierCursor, null);
   const recovered = await handlers.fetchTaskRuntimeDetail('t', 'c');
   assert.deepEqual(taskDetailToRuntimeTask(recovered.normalizedTask).eventLog, full.eventLog);
   assert.equal(cache.get('t').lastEventId, 'c');
@@ -61,7 +57,10 @@ test('terminal open only reads the tail, paging and reconnect reconstruct the co
 
 test('loading all pages keeps chronological order and rejects unrelated pages', async () => {
   const pages = [{ ...base, events: [event('b')], earlier_cursor: 'b' }, { ...base, events: [event('a')] }];
-  const page = await earlierEvents(async () => Response.json(pages.shift()), '', 'c', 't', 'c', { all: true });
+  const page = await earlierEvents(async () => Response.json(pages.shift()), '', 'c', 't', 'c');
   assert.deepEqual(page.events.map(row => row.event_id), ['a', 'b']);
   await assert.rejects(earlierEvents(async () => Response.json(first), '', 'other', 't', 'c'), /Invalid/);
+  const cursors = ['b', 'c'];
+  await assert.rejects(earlierEvents(async () => Response.json({ ...first, earlier_cursor: cursors.shift() }),
+    '', 'c', 't', 'c'), /Repeated/);
 });

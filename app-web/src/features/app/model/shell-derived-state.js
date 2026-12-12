@@ -2,7 +2,6 @@ import { normalizeWorkflowSettings } from '../../../core/workflow-catalog.js';
 import { runtimeTaskToQuest } from '../../../core/task-runtime.js';
 import { isTaskLive } from '../../../core/run-status.js';
 import { pendingTaskToQuest } from '../../../core/pending-task.js';
-import { pendingTaskRuntimeIds } from '../../../core/task-runtime-paging.js';
 
 /**
  * 工作流选择器里的选项：只留启用、可执行、不是草稿的目录项。
@@ -83,10 +82,4 @@ export function activeTaskTextFor(taskRuntimeState) {
     return taskRuntimeState.pendingTask.title;
   }
   return '';
-}
-
-// Older turns keep their summary until the user scrolls up to them, so the
-// conversation no longer replays every task event log on open.
-export function pendingEarlierTaskRuntimeIdsFor(taskRuntimeState) {
-  return pendingTaskRuntimeIds(taskRuntimeState.taskOrder, taskRuntimeState.tasksById);
 }

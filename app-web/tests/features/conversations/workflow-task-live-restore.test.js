@@ -115,13 +115,13 @@ test('historical Workflow selection still hydrates without disturbing the curren
   assert.equal(h.runtime().answerBuffer, 'live answer');
 });
 
-test('selecting a hydrated terminal workflow keeps its pages, an older selection loads only a tail', async () => {
+test('selecting a hydrated workflow reuses it and an older selection reads its entire trace', async () => {
   const h = harness();
   const runtime = h.runtime();
   runtime.activeRunId = null;
   runtime.fetchController = null;
   runtime.busy = false;
-  const loaded = { ...h.liveTask, status: 'done', updatedAt: 1234, earlierCursor: 'middle' };
+  const loaded = { ...h.liveTask, status: 'done', updatedAt: 1234 };
   runtime.taskRuntimeState.tasksById.task = loaded;
   await h.select('project', 'conversation', { taskId: 'task', updatedAt: 1234 });
   assert.equal(h.requests.length, 0);
@@ -131,9 +131,12 @@ test('selecting a hydrated terminal workflow keeps its pages, an older selection
   h.requests[0].response.resolve(Response.json({ task_id: 'older', conversation_id: 'conversation',
     status: 'done', execution_mode: 'bot', earlier_cursor: 'e9', truncated: true,
     events: [{ event_id: 'e9', type: 'run_finished' }] }));
+  await tick();
+  assert.equal(h.requests.length, 2);
+  h.requests[1].response.resolve(Response.json({ task_id: 'older', conversation_id: 'conversation',
+    events: [{ event_id: 'e1', type: 'run_started' }] }));
   await selection;
-  assert.equal(h.requests.length, 1);
-  assert.equal(runtime.taskRuntimeState.tasksById.older.earlierCursor, 'e9');
+  assert.equal(runtime.taskRuntimeState.tasksById.older.eventLog.length, 2);
 });
 
 test('a stale missing-task response cannot remove a task belonging to a newer generation', async () => {

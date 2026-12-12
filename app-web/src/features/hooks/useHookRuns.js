@@ -56,7 +56,7 @@ export function useHookRuns({ conversationId, hookId, enabled = true, live = fal
 
 export function useChatHookRuns(conversationId, rows, hidden) {
   const last = rows.findLast(row => row.role === 'agent' && row.taskId);
-  const { runs, loading, error } = useHookRuns({
+  const { runs } = useHookRuns({
     conversationId,
     enabled: Boolean(!hidden && last && conversationId && !conversationId.startsWith('draft-')),
     live: Boolean(last?.streaming),
@@ -65,5 +65,5 @@ export function useChatHookRuns(conversationId, rows, hidden) {
   });
   const grouped = useMemo(() => hookRunsByTask(runs), [runs]);
   const byRow = useMemo(() => hookRunsByRow(rows, grouped), [rows, grouped]);
-  return row => loading || !byRow.has(row.id) ? undefined : error ? null : byRow.get(row.id);
+  return row => byRow.get(row.id);
 }

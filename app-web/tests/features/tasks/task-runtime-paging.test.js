@@ -2,14 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // The task-runtime model chain reaches shared/api/base.js, which reads window.
-globalThis.window = globalThis.window || {};
+globalThis.window = globalThis.window || { addEventListener() {} };
 const {
-  EARLIER_TASK_RUNTIME_PAGE_SIZE,
-  INITIAL_TASK_RUNTIME_RESTORE_COUNT,
   STALE_TASK_RUNTIME_REBUILD_LIMIT,
-  nextEarlierTaskRuntimeIds,
-  pendingTaskRuntimeIds,
-  splitTaskRuntimeRestoreOrder,
+  needsTaskRuntime,
   staleTaskRuntimeIds,
 } = await import('../../../src/core/task-runtime-paging.js');
 const {
@@ -27,65 +23,27 @@ const {
   mergeConversationTasks,
 } = await import('../../../src/features/conversations/model/workspace-state.js');
 
-const summary = (status = 'done') => ({ status, runtimeHydrated: false });
-const hydrated = (status = 'done') => ({ status, runtimeHydrated: true });
-const live = (status = 'running') => ({ status });
 // 同一轮对话的两份拷贝：面板渲染的本地运行时拷贝 + 服务端列表拷贝。
 const runtimeCopy = (taskId, extra = {}) => ({ taskId, status: 'running', title: `task ${taskId}`, ...extra });
 const listCopy = (taskId, status, extra = {}) => ({ task_id: taskId, status, title: `task ${taskId}`, ...extra });
 
-test('only the newest tasks are hydrated when a conversation opens', () => {
-  const { initialIds, deferredIds } = splitTaskRuntimeRestoreOrder(['task-6', 'task-5', 'task-4', 'task-3', 'task-2', 'task-1']);
-  assert.equal(INITIAL_TASK_RUNTIME_RESTORE_COUNT, 3);
-  assert.deepEqual(initialIds, ['task-6', 'task-5', 'task-4']);
-  assert.deepEqual(deferredIds, ['task-3', 'task-2', 'task-1']);
+test('only running and queued chat turns without completion markers need events on open', () => {
+  for (const status of ['running', 'queued']) {
+    assert.equal(needsTaskRuntime(listCopy('a', status), 'b'), true);
+    assert.equal(needsTaskRuntime(listCopy('a', status, { completed_at: '2026-01-01' }), 'a'), false);
+  }
+  for (const status of ['done', 'failed', 'cancelled', 'success', 'completed', 'aborted', 'error']) {
+    assert.equal(needsTaskRuntime(listCopy('a', status), 'a'), false);
+  }
 });
 
-test('a conversation shorter than one page hydrates every task', () => {
-  const { initialIds, deferredIds } = splitTaskRuntimeRestoreOrder(['task-3', 'task-2', 'task-1']);
-  assert.deepEqual(initialIds, ['task-3', 'task-2', 'task-1']);
-  assert.deepEqual(deferredIds, []);
+test('the current workflow graph still needs its run on open', () => {
+  const bot = listCopy('a', 'done', { execution_mode: 'bot' });
+  assert.equal(needsTaskRuntime(bot, 'a'), true);
+  assert.equal(needsTaskRuntime(bot, 'b'), false);
 });
 
-test('restore order split tolerates duplicates, gaps, and a custom page size', () => {
-  assert.deepEqual(splitTaskRuntimeRestoreOrder(['a', 'a', null, 'b']).initialIds, ['a', 'b']);
-  assert.deepEqual(splitTaskRuntimeRestoreOrder([], {}).initialIds, []);
-  assert.deepEqual(splitTaskRuntimeRestoreOrder(null).deferredIds, []);
-  assert.deepEqual(
-    splitTaskRuntimeRestoreOrder(['a', 'b', 'c'], { initialCount: 2 }).deferredIds,
-    ['c'],
-  );
-});
-
-test('older tasks are hydrated in pages that walk up from the loaded window', () => {
-  const order = ['task-1', 'task-2', 'task-3', 'task-4', 'task-5', 'task-6'];
-  assert.equal(EARLIER_TASK_RUNTIME_PAGE_SIZE, 3);
-  const tasksById = Object.fromEntries(order.map((taskId) => [taskId, summary()]));
-  tasksById['task-6'] = hydrated();
-
-  assert.deepEqual(nextEarlierTaskRuntimeIds(order, tasksById), ['task-3', 'task-4', 'task-5']);
-
-  for (const taskId of ['task-3', 'task-4', 'task-5']) tasksById[taskId] = hydrated();
-  assert.deepEqual(nextEarlierTaskRuntimeIds(order, tasksById), ['task-1', 'task-2']);
-
-  for (const taskId of ['task-1', 'task-2']) tasksById[taskId] = hydrated();
-  assert.deepEqual(nextEarlierTaskRuntimeIds(order, tasksById), []);
-});
-
-test('live and missing tasks are never queued for hydration', () => {
-  const order = ['task-1', 'task-2', 'task-3', 'task-4'];
-  const tasksById = {
-    'task-1': summary('cancelled'),
-    'task-2': live(),
-    'task-3': live('queued'),
-    'task-4': summary('done'),
-  };
-  assert.deepEqual(pendingTaskRuntimeIds(order, tasksById), ['task-1', 'task-4']);
-  assert.deepEqual(pendingTaskRuntimeIds(['task-missing'], tasksById), []);
-  assert.deepEqual(pendingTaskRuntimeIds(null, tasksById), []);
-});
-
-test('summary-only state is exactly the marker the paging logic keys on', () => {
+test('a hydrated empty trace stays distinct from a summary', () => {
   const detail = {
     task_id: 'task-1',
     conversation_id: 'conversation-1',
@@ -98,14 +56,6 @@ test('summary-only state is exactly the marker the paging logic keys on', () => 
   const hydratedTask = taskDetailToRuntimeTask({ ...detail, events: [] }, summaryTask);
   assert.equal(summaryTask.runtimeHydrated, false);
   assert.equal(hydratedTask.runtimeHydrated, true);
-  assert.deepEqual(
-    pendingTaskRuntimeIds(['task-1'], { 'task-1': summaryTask }),
-    ['task-1'],
-  );
-  assert.deepEqual(
-    pendingTaskRuntimeIds(['task-1'], { 'task-1': hydratedTask }),
-    [],
-  );
 });
 
 // 过期拷贝：列表说这一轮收工了，面板手上那份本地拷贝却还停在半路。所有轮询路径都只

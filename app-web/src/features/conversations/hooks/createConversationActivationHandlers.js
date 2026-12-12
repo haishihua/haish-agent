@@ -1,4 +1,4 @@
-import { splitTaskRuntimeRestoreOrder } from '../../../core/task-runtime-paging.js';
+import { needsTaskRuntime } from '../../../core/task-runtime-paging.js';
 import { conversationRuntimeHasLiveTurn } from '../model/runtime-restore-guard.js';
 
 export function createConversationActivationHandlers(ctx) {
@@ -226,7 +226,7 @@ export function createConversationActivationHandlers(ctx) {
     // Quiescent runtimes rebuild from the ordinary conversation detail.
     const incomingRuntime = getRuntime(restoredConversationId);
     const incomingHasInflight = conversationRuntimeHasLiveTurn(incomingRuntime);
-    let taskIdsToRestore = [];
+    const taskIdsToRestore = [];
 
     if (incomingHasInflight) {
       // Load history into a shell without resetting a live turn or its buffers.
@@ -243,7 +243,7 @@ export function createConversationActivationHandlers(ctx) {
               taskImageAttachmentsRef.current.get(task.task_id) || [],
               messageImageFallbacks.get(task.task_id) || [],
             ));
-            taskIdsToRestore.push(task.task_id);
+            if (needsTaskRuntime(task, latestTaskId)) taskIdsToRestore.push(task.task_id);
           }
           rt.taskRuntimeState = {
             ...state, tasksById,
@@ -265,12 +265,12 @@ export function createConversationActivationHandlers(ctx) {
         );
         const previousTask = previousTasksById[task.task_id];
         if (
-          previousTask?.runtimeHydrated
+          previousTask?.runtimeHydrated && previousTask.status === summaryTask.status
           && previousTask.updatedAt === summaryTask.updatedAt
         ) {
           return previousTask;
         }
-        taskIdsToRestore.push(task.task_id);
+        if (needsTaskRuntime(task, latestTaskId)) taskIdsToRestore.push(task.task_id);
         return summaryTask;
       });
       const activeTask = nextTasks.find(isTaskActuallyActive) || null;
@@ -297,17 +297,8 @@ export function createConversationActivationHandlers(ctx) {
     }
 
     if (restoreLatest && taskIdsToRestore.length > 0) {
-      const restoreOrder = [
-        latestTaskId,
-        ...taskIdsToRestore.slice().reverse().filter((taskId) => taskId !== latestTaskId),
-      ].filter((taskId) => taskIdsToRestore.includes(taskId));
-      // Hydrate only the newest slice up front. Older turns keep the summary the
-      // conversation detail already carries and are hydrated in pages when the
-      // user scrolls up (see task-runtime-paging.js).
-      const { initialIds } = splitTaskRuntimeRestoreOrder(restoreOrder);
       try {
-        await restoreTaskRuntimes(initialIds, {
-          view: 'history',
+        await restoreTaskRuntimes(taskIdsToRestore, {
           targetConversationId: restoredConversationId,
           isCurrentActivation,
           signal,
@@ -336,7 +327,7 @@ export function createConversationActivationHandlers(ctx) {
   // Reconcile task history without activating a conversation or touching the
   // displayed conversation's attachments, selection or workspace directory.
   async function recoverConversationTasks(ownerConvId, {
-    expectedRuntime = getRuntime(ownerConvId), signal, directorySync,
+    expectedRuntime = getRuntime(ownerConvId), signal, directorySync, stoppedTaskId,
   } = {}) {
     if (!expectedRuntime || expectedRuntime.activeRunId) return;
     const request = {};
@@ -359,17 +350,13 @@ export function createConversationActivationHandlers(ctx) {
       const tasks = Array.isArray(detail.tasks) ? detail.tasks : [];
       const taskOrder = sortTaskIdsForRestore(tasks);
       const latestTaskId = detail.last_task_id || taskOrder.at(-1) || null;
-      // Do not publish summary-only tasks while their full records are in flight:
-      // that removes the visible trace after Stop and mounts it again on arrival.
-      // Refresh changed, already-displayed history in the same batch as the latest turn.
-      const taskIdsToRestore = [...new Set([latestTaskId, ...tasks.filter((task) => {
-        const previous = initialState.tasksById[task.task_id];
-        return previous && previous.runtimeHydrated !== false
-          && previous.updatedAt !== taskSummaryToRuntimeTask(task).updatedAt;
-      }).map((task) => task.task_id)].filter(Boolean))];
+      // Background updates use the same rule as opening a conversation. Stop
+      // also reconciles the turn it just interrupted, preserving its live trace.
+      const taskIdsToRestore = tasks.filter(task => needsTaskRuntime(task, latestTaskId)
+        || task.task_id === stoppedTaskId)
+        .map(task => task.task_id);
       if (taskIdsToRestore.length) await restoreTaskRuntimes(taskIdsToRestore, {
         targetConversationId: ownerConvId, isCurrentActivation: isCurrentOwner, signal,
-        view: directorySync ? 'history' : undefined,
       });
       // Hydration replaces state objects itself. The local structural revision
       // instead detects deletes, reorder/add/latest/pending changes during BOTH
@@ -381,12 +368,12 @@ export function createConversationActivationHandlers(ctx) {
         tasksById: Object.fromEntries(tasks.map((task) => {
           const previous = state.tasksById[task.task_id];
           const summary = taskSummaryToRuntimeTask(task, previous?.imageAttachments || []);
-          // Full records (including independently paged history) can be newer
-          // than the detail fetched before them. Do not downgrade their content.
-          return [task.task_id, previous && previous.runtimeHydrated !== false
-            && (previous.updatedAt === summary.updatedAt
-              || (previous.runtimeHydrated && (previous.updatedAt > summary.updatedAt
-                || taskIdsToRestore.includes(task.task_id)))) ? previous : summary];
+          // Reuse unchanged traces, including a trace opened while this refresh
+          // was in flight. Local connection errors must yield to server status.
+          const unchanged = previous && previous.status === summary.status && previous.updatedAt === summary.updatedAt;
+          const fetched = previous?.runtimeHydrated && previous !== initialState.tasksById[task.task_id]
+            && (previous.updatedAt >= summary.updatedAt || taskIdsToRestore.includes(task.task_id));
+          return [task.task_id, (unchanged && previous.runtimeHydrated !== false) || fetched ? previous : summary];
         })),
       }), ownerConvId);
       mutateRuntime(ownerConvId, (rt) => {

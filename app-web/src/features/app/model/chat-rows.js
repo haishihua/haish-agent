@@ -3,7 +3,7 @@ import { assistantAgentIdForTask, assistantNameForTask } from '../../../core/ass
 import { changedFilesForTask } from '../../../core/changed-files.js';
 import { stripInjectedSkillInstruction } from '../../../core/message-text.js';
 import { buildChatTimeline } from '../../../core/chat-timeline.js';
-import { isTaskLive, isLiveTaskStatus, normalizeTaskStatus } from '../../../core/run-status.js';
+import { isTaskLive, isTaskSettled, isLiveTaskStatus, normalizeTaskStatus } from '../../../core/run-status.js';
 import { taskHasAssistantStreamContent, taskFirstStreamTimestamp } from '../../../core/task-runtime.js';
 
 // A failed draft that was never accepted is the current local turn, not a
@@ -88,7 +88,8 @@ export function buildChatRows({
         images: Array.isArray(task.imageAttachments) ? task.imageAttachments : [],
       });
     }
-    if (!task.localSubmission && !(task.inherited && status === 'cancelled') && (task.earlierCursor || answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
+    const storedTurn = isTaskSettled(task) && task.runtimeHydrated !== undefined;
+    if (!task.localSubmission && !(task.inherited && status === 'cancelled') && (storedTurn || answer || progress || error || isLiveTaskStatus(status) || status === 'failed' || status === 'cancelled')) {
       const progressLines = progress
         ? progress.split('\n').map((line) => line.trim()).filter(Boolean)
         : [];
@@ -100,9 +101,7 @@ export function buildChatRows({
       const timeline = hasTraceSource ? buildChatTimeline(task, status) : null;
       const streaming = live;
       const timelineItems = Array.isArray(timeline?.items) ? timeline.items : [];
-      // Older turns keep only their summary until the user scrolls up to them.
-      // Such a turn has no trace to read its content from, so a cancelled run
-      // falls back to the persisted answer instead of rendering blank.
+      // Before the first explicit expansion a cancelled run has only its saved answer.
       const traceHydrated = task.runtimeHydrated !== false;
       // Keep streamed answer segments in the trace so text and tool calls
       // stay in their original chronological order. The final answer moves
@@ -128,7 +127,8 @@ export function buildChatRows({
         progressLines,
         traceTimeline: timelineItems,
         traceHydrated,
-        earlierCursor: task.earlierCursor,
+        // Only unhydrated summaries can require a fetch. Legacy summaries omit the flag.
+        hasStoredSteps: !traceHydrated && storedTurn && task.hasSteps !== false,
         traceLatestTodos: timeline?.latestTodos || null,
         // 本轮真正改过的工作区文件（只从工具结果折叠，不解析回答正文）。
         // 没改文件时 count 为 0，ChatMessageRow 据此不渲染 FileTree。

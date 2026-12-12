@@ -198,7 +198,10 @@ export function createDeployHandlers(ctx) {
         }
         if (pendingRun) await pendingRun.streamSettled;
         if (targetRuntime && getRuntime(targetConvId) === targetRuntime) {
-          await recoverConversationTasks(targetConvId, { expectedRuntime: targetRuntime });
+          await recoverConversationTasks(targetConvId, {
+            expectedRuntime: targetRuntime,
+            stoppedTaskId: confirmedId || (payload.cancelled ? payload.task_id : null),
+          });
           if (getRuntime(targetConvId) === targetRuntime) {
             mutateRuntime(targetConvId, (rt) => { rt.stopError = null; });
           }

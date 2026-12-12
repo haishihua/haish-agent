@@ -1,11 +1,10 @@
 import { earlierEvents } from '../../api/earlier-events.js';
-import { isTerminalTaskStatus } from '../../../../core/run-status.js';
 import { eventDeltaText } from '../../../../core/message-text.js';
 import { compactStreamEvents } from '../../../../core/stream-events.js';
 import { fetchCoalescedTaskRuntimeBatch } from '../../model/task-runtime-requests.js';
 import { conversationRuntimeHasLiveTurn, createTaskRuntimeRestoreGuard } from '../../model/runtime-restore-guard.js';
 
-// 任务执行记录的回拉：单任务、批量、以及「翻更早步骤」的恢复入口。
+// 执行记录的单任务和批量读取共用游标、缓存及分页校验。
 export function createTaskRuntimeRestoreHandlers(ctx) {
   const {
     API_BASE,
@@ -80,13 +79,13 @@ export function createTaskRuntimeRestoreHandlers(ctx) {
   // knows whether it needs to consume the entire history before publishing.
   async function forView(detail, view, signal) {
     const task = detail.normalizedTask;
-    if (!task.earlier_cursor || view === 'sidebar' || (view === 'history' && isTerminalTaskStatus(task.status))) {
+    if (!task.earlier_cursor || view === 'sidebar') {
       return detail;
     }
     const page = await earlierEvents(apiFetch, API_BASE, task.conversation_id, task.task_id,
-      task.earlier_cursor, { all: true, signal });
+      task.earlier_cursor, { signal });
     return normalizeFetchedTaskRuntime({
-      ...task, events: [...page.events, ...task.events], truncated: false, earlier_cursor: null,
+      ...task, events: [...page.events, ...task.events], events_delta: false, truncated: false, earlier_cursor: null,
     });
   }
 

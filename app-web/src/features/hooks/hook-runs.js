@@ -13,16 +13,14 @@ export function hookRunsByTask(runs) {
   return grouped;
 }
 
-const noRuns = [];
 export function hookRunsByRow(rows, grouped) {
-  // A follow-up splits one task into several replies. Only the final one
-  // should get either the indicator or the empty state in its steps.
+  // A follow-up splits a task into several replies. Only its final reply shows activity.
   const last = new Map();
   for (const row of rows) {
-    if (row.role === 'agent' && row.taskId) last.set(row.taskId, row.id);
+    if (row.role === 'agent' && grouped.get(row.taskId)?.length) last.set(row.taskId, row.id);
   }
   const result = new Map();
-  for (const [taskId, id] of last) result.set(id, grouped.get(taskId) ?? noRuns);
+  for (const [taskId, id] of last) result.set(id, grouped.get(taskId));
   return result;
 }
 
