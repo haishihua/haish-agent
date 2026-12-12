@@ -13,7 +13,13 @@ import { Checkbox } from '../../../shared/ui/settings-elements/ui/checkbox.tsx';
 import { Field, FieldContent, FieldLabel, FieldDescription } from '../../../shared/ui/settings-elements/ui/field.tsx';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '../../../shared/ui/settings-elements/ui/item.tsx';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '../../../shared/ui/settings-elements/ui/collapsible.tsx';
-import { browserDependencyAction, browserStatusMeta, browserSetupHeading, hasBrowserImportSummary, formatBrowserSyncTime, formatBrowserCookieCount } from '../model/browser-settings.js';
+import { browserDependencyAction, browserStatusMeta, browserSetupHeading, browserOperationFeedback, hasBrowserImportSummary, formatBrowserSyncTime, formatBrowserCookieCount } from '../model/browser-settings.js';
+
+const immediateFeedback = {
+  enable: 'Haish Browser enabled.',
+  disable: 'Disabled. Future browser calls use your original Chrome connection.',
+  keep_existing_logins: 'Existing logins kept. Import will not resume.',
+};
 
 // Server owns installation and routing. Merely opening this pane is read-only.
 export function BrowserConfigEditor({ onToast }) {
@@ -25,19 +31,23 @@ export function BrowserConfigEditor({ onToast }) {
   const [replace, setReplace] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const replaceTriggerRef = useRef(null);
+  const actionRequest = useRef(null);
+  const trackedOperation = useRef(null);
   const [pendingAction, setPendingAction] = useState('');
   useEffect(() => {
     let stopped = false;
     let timer;
     const controller = new AbortController();
     const refresh = async () => {
+      const actionAtStart = actionRequest.current;
       try {
+        if (actionAtStart?.inFlight) return;
         const response = await apiFetch(`${API_BASE}/api/settings/tools/browser`, { signal: controller.signal });
         if (!response.ok) throw new Error(await parseResponseMessage(response, response.status === 404 ? uiText("This runtime does not support Browser settings yet. Your existing browser path is unchanged.") : uiText("Could not read Browser settings.")));
         const next = await response.json();
-        if (!stopped) { setState(next); setError(''); }
+        if (!stopped && actionRequest.current === actionAtStart) { setState(next); setError(''); }
       } catch (failure) {
-        if (!stopped) setError(failure.message || 'Could not read Browser settings.');
+        if (!stopped && actionRequest.current === actionAtStart) setError(failure.message || 'Could not read Browser settings.');
       } finally {
         // 这里是轮询而不是退避重试：安装/导入由服务端自己在推进，成败都得接着读，直到卸载。
         if (!stopped) timer = setTimeout(refresh, 2000);
@@ -47,6 +57,9 @@ export function BrowserConfigEditor({ onToast }) {
     return () => { stopped = true; controller.abort(); clearTimeout(timer); };
   }, []);
   const action = async (name) => {
+    if (actionRequest.current?.inFlight) return;
+    const request = { inFlight: true };
+    actionRequest.current = request;
     setBusy(true); setPendingAction(name);
     try {
       const needsConsent = ['repair', 'import_logins', 'keep_existing_logins'].includes(name);
@@ -56,15 +69,23 @@ export function BrowserConfigEditor({ onToast }) {
         method: 'POST', body: JSON.stringify({ action: name, confirmed, allow_replace: needsConsent && replace }),
       });
       if (!response.ok) throw new Error(await parseResponseMessage(response, uiText("Browser configuration failed.")));
-      setState(await response.json());
+      const next = await response.json();
+      const message = immediateFeedback[name];
+      if (name === 'cancel') {
+        trackedOperation.current = { ...(trackedOperation.current || { name, before: state }), cancelled: true };
+      } else {
+        trackedOperation.current = message ? null : { name, before: state };
+      }
+      setState(next); setError('');
       setConsent(false); setReplace(false); setConfirmReplace(false);
-      if (name === 'keep_existing_logins') onToast('success', uiText("Existing logins kept. Import will not resume."));
-      if (name === 'replace_logins') onToast('success', uiText("Login replacement requested. Keep Haish open and refresh open pages after it finishes."));
-      if (name === 'disable') onToast('success', uiText("Disabled. Future browser calls use your original Chrome connection."));
+      if (message) onToast?.('success', uiText(message));
     } catch (failure) {
       setConfirmReplace(false);
-      onToast('error', failure.message || uiText("Browser configuration failed."));
-    } finally { setBusy(false); setPendingAction(''); }
+      onToast?.('error', failure.message || uiText("Browser configuration failed."));
+    } finally {
+      request.inFlight = false;
+      setBusy(false); setPendingAction('');
+    }
   };
   const mismatch = ['version_mismatch', 'invalid'].includes(state?.dependency_status);
   const syncing = state?.sync_running || state?.status === 'syncing';
@@ -74,7 +95,15 @@ export function BrowserConfigEditor({ onToast }) {
   const dependency = browserDependencyAction(state);
   const showConsent = state && !running && dependency.consent;
   const canReplace = Boolean(state?.replace_available) && !running;
-  const runtimeIssue = state ? dependency.issue || '' : '';
+  const runtimeIssue = dependency.issue || (state?.error_code && state.error_code !== 'setup_cancelled'
+    ? browserSetupHeading(state) : state?.status === 'needs_repair' ? 'Browser needs attention' : '');
+  useEffect(() => {
+    const operation = trackedOperation.current;
+    if (!operation || !state || busy || running || error) return;
+    trackedOperation.current = null;
+    const feedback = browserOperationFeedback(operation.name, operation.before, state, operation.cancelled);
+    if (feedback) onToast?.(feedback[0], uiText(feedback[1]));
+  }, [busy, error, onToast, running, state]);
   // A pending confirmation never outlives the state that offered it.
   useEffect(() => { if (!canReplace) setConfirmReplace(false); }, [canReplace]);
   const blocked = busy || Boolean(error);
@@ -91,9 +120,9 @@ export function BrowserConfigEditor({ onToast }) {
         <div className="browser-connection" aria-label={uiText("One-time local login import")}>
           <span><Monitor size={16} /><strong>{uiText("Personal Chrome")}</strong></span><ArrowRight size={16} aria-hidden="true" /><span><PanelsTopLeft size={16} /><strong>{uiText("Haish browser")}</strong></span>
         </div>
-        {runtimeIssue && !running && !state.message && <p className="browser-runtime-issue" role="status"><Info size={14} />{uiText(runtimeIssue)}{dependency.action === 'check' ? ` ${uiText('Run Check browser.')}` : ''}</p>}
+        {runtimeIssue && !running && <p className="browser-runtime-issue" role="status"><Info size={14} />{uiText(runtimeIssue)}</p>}
       </div>
-      {(running || state?.message) && <div className={`browser-setup-status ${running || !state?.error_code ? '' : 'needs-attention'}`} role="status">{running ? <LoaderCircle size={16} className="settings-spin" /> : <Info size={16} />}<div><strong>{uiText(browserSetupHeading(state))}</strong><p>{state.message || uiText("Preparing dependencies and browser configuration…")}</p></div></div>}
+      {running && <div className="browser-setup-status" role="status"><LoaderCircle size={16} className="settings-spin" aria-hidden="true" /><div><strong>{uiText(browserSetupHeading(state))}</strong><p>{uiText(state.message || 'Preparing dependencies and browser configuration…')}</p></div></div>}
       {showConsent && <div className="browser-setup-fields">
         <Field orientation="horizontal" className="browser-consent" data-disabled={blocked}>
           <Checkbox id="browser-sync-consent" checked={consent} onCheckedChange={value => setConsent(value === true)} disabled={blocked} aria-describedby="browser-sync-consent-description" />
@@ -141,6 +170,7 @@ export function BrowserConfigEditor({ onToast }) {
           {state && <div><dt>{uiText("Runtime")}</dt><dd><span>browser-use {state.required_version} · Chrome</span></dd></div>}
           <div><dt>{uiText("Imported")}</dt><dd>{uiText("Cookies only · site data stays in Chrome")}</dd></div>
           <div><dt>{uiText("Updates")}</dt><dd>{uiText("Manual · Replace logins re-copies Chrome Cookies")}</dd></div>
+          {!running && state?.message && <div><dt>{uiText('Diagnostic details')}</dt><dd className="browser-diagnostic">{uiText(state.message)}</dd></div>}
           {hasBrowserImportSummary(state) && <><div><dt>{uiText("Last sync")}</dt><dd>{formatBrowserSyncTime(state?.last_operation?.at || state?.last_sync)}</dd></div><div><dt>{uiText("Cookies")}</dt><dd>{formatBrowserCookieCount(state)}</dd></div></>}
         </dl>
       </div></CollapsibleContent>

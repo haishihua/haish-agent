@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { executionConfigError } from '../../../src/core/execution-config.js';
+import { configItemsForSection } from '../../../src/features/settings/model/settings-payload.js';
 import { getLocale, setLocale, translate } from '../../../src/shared/lib/locale.js';
 
 test('execution validation switches language and preserves node names', () => {
@@ -63,6 +64,27 @@ test('dynamic status copy and interval counts support both languages', () => {
   const vision = readFileSync(new URL('../../../src/features/chat/components/VisionToolDetail.jsx', import.meta.url), 'utf8');
   assert.match(vision, /remainingUiText\(status\)/);
   assert.match(vision, /\{result \|\| progress\}/);
+});
+
+test('provider rows localize the unset model placeholder and retain provider names', () => {
+  const unnamed = { id: 'unnamed', provider: 'custom', model: '' };
+  const named = { id: 'named', provider: 'custom', name: 'Custom', model: 'not set' };
+  const draft = {
+    chat: { provider: 'openai', model: 'gpt-example' },
+    profiles: [unnamed, named],
+    vision: { providers: [unnamed] },
+    image: { providers: [unnamed] },
+    compact: { providers: [unnamed] },
+    embedding: { ...unnamed, enabled: true },
+  };
+  const rows = (section, subtab, language) => configItemsForSection(
+    section, draft, {}, subtab, null, null, (text) => translate(text, language),
+  ).map(({ title, summary }) => [title, summary]);
+  assert.deepEqual(rows('llm', 'chat', 'zh'), [['OpenAI', 'gpt-example'], ['Custom', '未设置'], ['Custom', 'not set']]);
+  assert.deepEqual(rows('llm', 'chat', 'en'), [['OpenAI', 'gpt-example'], ['Custom', 'not set'], ['Custom', 'not set']]);
+  for (const [section, subtab] of [['llm', 'vision'], ['llm', 'image'], ['compact', ''], ['embedding', '']]) {
+    assert.deepEqual(rows(section, subtab, 'zh'), [['Custom', '未设置']]);
+  }
 });
 
 test('selected feedback is translated while server output stays unchanged', () => {

@@ -76,6 +76,33 @@ export function browserSetupHeading(state) {
   return label ? `${label} failed` : 'Browser needs attention';
 }
 
+export function browserOperationFeedback(action, before, state, cancelled) {
+  if (state.setup_running || state.sync_running || state.status === 'syncing') return null;
+  // Maintenance can finish while the runtime retains an unrelated diagnostic.
+  const maintenance = action === 'check' || action === 'repair';
+  const previousIssue = maintenance && state.error_code && state.error_code === before?.error_code && state.step === before?.step
+    && !['check', 'repair', 'dependencies'].includes(state.step);
+  if (previousIssue) return ['warn', 'Browser still needs attention. See Details.'];
+  if (state.error_code === 'setup_cancelled' || state.status === 'cancelled') return ['info', 'Browser operation cancelled.'];
+  if (state.error_code) return ['error', browserSetupHeading(state)];
+
+  if (maintenance && state.step === action) {
+    if (state.dependency_status !== 'compatible' || state.managed_dependency_status !== 'compatible') {
+      return ['warn', 'Browser dependencies need repair.'];
+    }
+    return ['success', action === 'check' ? 'Browser dependencies verified.' : 'Browser dependencies repaired.'];
+  }
+  if (action === 'import_logins' && !before?.initial_import_complete && state.initial_import_complete && !state.initial_import_error) {
+    return ['success', 'Chrome logins imported.'];
+  }
+  if (action === 'replace_logins' && state.last_operation?.mode === 'replace' && state.last_operation.at
+    && state.last_operation.at !== before?.last_operation?.at) {
+    return ['success', 'Browser logins replaced. Refresh any open pages.'];
+  }
+  if (cancelled) return ['info', 'Browser operation cancelled.'];
+  return null;
+}
+
 export function hasBrowserImportSummary(state) {
   return Boolean(state?.initial_import_complete && !state.initial_import_error
     && !state.setup_running && !state.sync_running && state.status !== 'syncing'

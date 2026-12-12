@@ -1,4 +1,4 @@
-import { translate as uiText, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
+import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
 import { Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '../../../shared/ui/settings-elements/ui/dialog.tsx';
@@ -36,21 +36,22 @@ export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
               className={`agent-avatar-tab${category === item.id ? ' is-active' : ''}`}
               onClick={() => setCategory(item.id)}
             >
-              {item.label}
+              {uiText(item.label)}
             </button>
           ))}
         </div>
         <div className="agent-avatar-grid" role="listbox" aria-label={uiText("Avatars")}>
           {options.map((item) => {
             const selected = item.id === value;
+            const label = uiText(item.label);
             return (
               <button
                 key={item.id}
                 type="button"
                 role="option"
                 aria-selected={selected}
-                aria-label={item.label}
-                title={item.label}
+                aria-label={label}
+                title={label}
                 className={`agent-avatar-option${selected ? ' is-selected' : ''}`}
                 onClick={() => onSelect(item.id)}
               >
@@ -65,7 +66,7 @@ export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
           })}
         </div>
         <p className="agent-avatar-picker-hint">
-          {options.length} {uiText("of")} {AGENT_AVATARS.length} {uiText("avatars")}
+          {uiFormat('{count} of {total} avatars', { count: options.length, total: AGENT_AVATARS.length })}
         </p>
       </DialogContent>
     </Dialog>

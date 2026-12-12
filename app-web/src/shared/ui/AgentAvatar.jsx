@@ -1,4 +1,5 @@
 import { Pencil } from 'lucide-react';
+import { uiFormat, useLocale } from '../lib/locale.js';
 import { useAgentAvatars } from '../lib/useAgentAvatars.js';
 import { agentAvatarById, agentAvatarIdFor, agentAvatarImageSrc } from '../lib/agent-avatars.js';
 
@@ -9,6 +10,7 @@ import { agentAvatarById, agentAvatarIdFor, agentAvatarImageSrc } from '../lib/a
  * 传 onChange 才出铅笔按钮；没选过头像时回落到素材库第一只企鹅。
  */
 export function AgentAvatar({ agentId, avatarId, size = 'list', label = '', onChange }) {
+  const { t } = useLocale();
   const { avatars } = useAgentAvatars();
   const selectedId = agentAvatarById(avatarId)?.id || agentAvatarIdFor(agentId, avatars);
   return (
@@ -21,8 +23,8 @@ export function AgentAvatar({ agentId, avatarId, size = 'list', label = '', onCh
           type="button"
           className="agent-avatar-edit"
           onClick={onChange}
-          aria-label={label ? `Change avatar for ${label}` : 'Change avatar'}
-          title="Change avatar"
+          aria-label={label ? uiFormat('Change avatar for {name}', { name: label }) : t('Change avatar')}
+          title={t('Change avatar')}
         >
           <Pencil size={11} strokeWidth={2.2} aria-hidden="true" />
         </button>

@@ -5,10 +5,25 @@ import { SETTINGS_SUBTABS } from '../../../src/features/settings/model/settings-
 import { createDefaultSettingsRecords } from '../../../src/features/settings/model/settings-records.js';
 import { buildToolsSettingsPayload } from '../../../src/features/settings/model/settings-payload.js';
 import { appShellSource } from '../../helpers/shell-source.js';
-import { browserDependencyAction, browserStatusMeta, browserSetupHeading, hasBrowserImportSummary, formatBrowserSyncTime, formatBrowserCookieCount } from '../../../src/features/settings/model/browser-settings.js';
+import { browserDependencyAction, browserStatusMeta, browserSetupHeading, browserOperationFeedback, hasBrowserImportSummary, formatBrowserSyncTime, formatBrowserCookieCount } from '../../../src/features/settings/model/browser-settings.js';
 
 const editor = fs.readFileSync(new URL('../../../src/features/settings/components/BrowserConfigEditor.jsx', import.meta.url), 'utf8');
 const tools = fs.readFileSync(new URL('../../../src/features/settings/components/ToolsConfigEditor.jsx', import.meta.url), 'utf8');
+
+function stubBrowserAction(overrides) {
+  const source = editor.slice(editor.indexOf('const action = async'), editor.indexOf('\n  const mismatch'));
+  const feedback = editor.slice(editor.indexOf('const immediateFeedback ='), editor.indexOf('// Server owns installation'));
+  const noop = () => {};
+  const bindings = {
+    API_BASE: '', uiText: key => key, consent: false, replace: false, state: null,
+    actionRequest: { current: null }, trackedOperation: { current: null },
+    parseResponseMessage: async (_, fallback) => fallback,
+    setBusy: noop, setPendingAction: noop, setState: noop, setError: noop,
+    setConsent: noop, setReplace: noop, setConfirmReplace: noop, onToast: noop,
+    ...overrides,
+  };
+  return new Function(...Object.keys(bindings), `${feedback}\n${source}\nreturn action;`)(...Object.values(bindings));
+}
 
 test('Browser pane is independent of old Tools drafts and save payloads', () => {
   assert.ok(SETTINGS_SUBTABS.tools.some(item => item.id === 'tools-browser'));
@@ -28,7 +43,7 @@ test('opening Browser settings only reads state; consent and version replacement
 });
 
 test('Settings explains compatibility and no destructive cleanup semantics', () => {
-  assert.match(editor, /<dt>Runtime<\/dt>/);
+  assert.match(editor, /<dt>\{uiText\("Runtime"\)\}<\/dt>/);
   assert.match(editor, /Cookies only · site data stays in Chrome/);
 });
 
@@ -91,8 +106,8 @@ test('maintenance buttons sit on one row and replacement confirms in a second st
 
 test('Disable explains original-route selection without disabling the entire browser tool', () => {
   assert.match(editor, /import \{ PortalTooltip \} from/);
-  assert.match(editor, /<PortalTooltip text="Use original Chrome connection for new calls" position="above" multiline>/);
-  assert.match(editor, /\{pendingAction === 'disable' \? 'Disabling…' : 'Disable'\}/);
+  assert.match(editor, /<PortalTooltip text=\{uiText\("Use original Chrome connection for new calls"\)\} position="above" multiline>/);
+  assert.match(editor, /\{pendingAction === 'disable' \? uiText\("Disabling…"\) : uiText\("Disable"\)\}/);
   const fixture = fs.readFileSync(new URL('../../fixtures/browser-settings.jsx', import.meta.url), 'utf8');
   assert.match(fixture, /<AppTooltipProvider>/);
 });
@@ -101,9 +116,11 @@ test('healthy runtime does not repeat the Enabled badge with another Ready statu
   const details = editor.slice(editor.indexOf('<Collapsible className="browser-settings-details"'));
   assert.ok(!details.includes('Enabled'));
   assert.ok(!details.includes('Ready'));
-  assert.match(details, /<dt>Runtime<\/dt>/);
+  assert.match(details, /<dt>\{uiText\("Runtime"\)\}<\/dt>/);
   assert.match(editor, /const dependency = browserDependencyAction\(state\)/);
-  assert.match(editor, /runtimeIssue && !running && !state.message/);
+  assert.match(editor, /runtimeIssue && !running/);
+  assert.match(editor, /\{running && <div className="browser-setup-status"/);
+  assert.match(details, /browser-diagnostic">\{uiText\(state.message\)\}/);
   assert.ok(!editor.includes('opening a browser or changing logins'));
 });
 
@@ -117,26 +134,47 @@ test('Browser action feedback is wired to the existing app toast, not panel noti
   assert.ok(!editor.includes('browser-action-notice'));
   // Persistent status/read failures remain visible without polling toasts.
   const effect = editor.slice(editor.indexOf('useEffect(() =>'), editor.indexOf('const action ='));
-  assert.ok(!effect.includes('onToast('));
+  assert.ok(!effect.includes('onToast'));
   assert.ok(effect.includes('setError('));
+  assert.match(editor, /trackedOperation.current = null;\s*const feedback = browserOperationFeedback/);
 });
 
-test('keep-logins/disable feedback and action failures release busy state', async () => {
-  const actionBody = editor.slice(editor.indexOf('const action = async (name) => {') + 'const action = async (name) => {'.length, editor.indexOf('\n  const mismatch'));
-  const makeAction = new Function('apiFetch', 'API_BASE', 'parseResponseMessage', 'consent', 'replace', 'setBusy', 'setPendingAction', 'setState', 'setConsent', 'setReplace', 'setConfirmReplace', 'onToast', 'state', `return async (name) => {${actionBody}`);
-  for (const [name, ok] of [['keep_existing_logins', true], ['disable', true], ['repair', false]]) {
+test('immediate feedback follows the confirmed write and failures release the busy state', async () => {
+  for (const [name, ok, text] of [
+    ['keep_existing_logins', true, 'Existing logins kept. Import will not resume.'],
+    ['enable', true, 'Haish Browser enabled.'],
+    ['disable', true, 'Disabled. Future browser calls use your original Chrome connection.'],
+    ['repair', false, 'Browser configuration failed.'],
+  ]) {
     const events = [];
-    const next = { enabled: name !== 'disable' };
-    const action = makeAction(async () => ({ ok, json: async () => next }), '', async () => 'Browser configuration failed.', false, false,
-      value => events.push(['busy', value]), value => events.push(['pending', value]), value => events.push(['state', value]),
-      () => {}, () => {}, () => {}, (kind, message) => events.push(['toast', kind, message]));
+    const action = stubBrowserAction({
+      apiFetch: async () => ({ ok, json: async () => ({ enabled: name !== 'disable' }) }),
+      setBusy: value => events.push(['busy', value]), setPendingAction: value => events.push(['pending', value]),
+      setState: value => events.push(['state', value]), onToast: (kind, message) => events.push(['toast', kind, message]),
+    });
     await action(name);
-    const toast = events.find(event => event[0] === 'toast');
-    assert.equal(toast[1], ok ? 'success' : 'error');
-    assert.match(toast[2], name === 'keep_existing_logins' ? /Existing logins kept/ : name === 'disable' ? /Disabled/ : /configuration failed/);
+    assert.deepEqual(events.find(event => event[0] === 'toast'), ['toast', ok ? 'success' : 'error', text]);
     assert.equal(events.some(event => event[0] === 'state'), ok);
     assert.deepEqual(events.slice(-2), [['busy', false], ['pending', '']]);
   }
+});
+
+test('completion feedback distinguishes operation results from earlier failures and sync records', () => {
+  const installed = { dependency_status: 'compatible', managed_dependency_status: 'compatible', step: 'check' };
+  assert.equal(browserOperationFeedback('check', {}, { ...installed, setup_running: true }), null);
+  assert.deepEqual(browserOperationFeedback('check', {}, installed), ['success', 'Browser dependencies verified.']);
+  assert.deepEqual(browserOperationFeedback('check', {}, { ...installed, managed_dependency_status: 'missing' }), ['warn', 'Browser dependencies need repair.']);
+  assert.deepEqual(browserOperationFeedback('check', {}, { ...installed, error_code: 'setup_cancelled' }), ['info', 'Browser operation cancelled.']);
+  const priorFailure = { ...installed, step: 'manual_sync', error_code: 'replace_failed' };
+  assert.deepEqual(browserOperationFeedback('check', priorFailure, priorFailure), ['warn', 'Browser still needs attention. See Details.']);
+  const priorCancellation = { ...priorFailure, status: 'cancelled', error_code: 'setup_cancelled' };
+  assert.deepEqual(browserOperationFeedback('check', priorCancellation, priorCancellation), ['warn', 'Browser still needs attention. See Details.']);
+  assert.equal(browserOperationFeedback('check', { step: '', error_code: null }, { step: '', error_code: null }), null);
+  assert.deepEqual(browserOperationFeedback('replace_logins', {}, priorFailure, true), ['error', 'Login replacement failed']);
+  const previous = { last_operation: { mode: 'replace', at: 'before' } };
+  assert.equal(browserOperationFeedback('replace_logins', previous, previous), null);
+  assert.deepEqual(browserOperationFeedback('replace_logins', previous, previous, true), ['info', 'Browser operation cancelled.']);
+  assert.deepEqual(browserOperationFeedback('replace_logins', previous, { last_operation: { mode: 'replace', at: 'after' } }, true), ['success', 'Browser logins replaced. Refresh any open pages.']);
 });
 
 test('initial import shows progress and cancellation without repeat sync', () => {
@@ -198,7 +236,7 @@ test('existing runtime without a completion record uses Check browser, not a mis
 
 test('status icons and labels have explicit centered geometry scoped to Browser', () => {
   const css = fs.readFileSync(new URL('../../../src/features/settings/settings.css', import.meta.url), 'utf8');
-  assert.match(editor, /<span className="browser-status-label">\{status.label\}<\/span>/);
+  assert.match(editor, /<span className="browser-status-label">\{uiText\(status.label\)\}<\/span>/);
   assert.match(css, /\.browser-status \{[^}]*align-items: center;[^}]*line-height: 16px/);
   assert.match(css, /\.browser-status > svg \{[^}]*width: 12px; height: 12px;[^}]*margin: 0/);
   assert.match(css, /\.browser-setup-status strong \{[^}]*display: block;[^}]*line-height: 20px/);
@@ -217,7 +255,7 @@ test('import summary is hidden until dependencies and successful import statisti
     { last_sync: null }, { last_sync: 'invalid' }, { cookie_count: undefined },
     { cookie_count: -1 }, { cookie_count: '752' }, { cookie_count: 1.5 },
   ]) assert.equal(hasBrowserImportSummary({ ...complete, ...patch }), false, JSON.stringify(patch));
-  assert.match(editor, /hasBrowserImportSummary\(state\) && <><div><dt>Last sync<\/dt>/);
+  assert.match(editor, /hasBrowserImportSummary\(state\) && <><div><dt>\{uiText\("Last sync"\)\}<\/dt>/);
 });
 
 test('Check lives only in the maintenance actions; selection never re-enters setup consent', () => {
@@ -227,8 +265,9 @@ test('Check lives only in the maintenance actions; selection never re-enters set
   assert.equal((primary.match(/action\('check'\)/g) || []).length, 1);
   assert.ok(!details.includes("action('check')"));
   assert.ok(!details.includes('browser-details-actions'));
-  assert.ok(!primary.includes('<dt>Last sync</dt>'));
-  assert.ok(details.includes('<dt>Last sync</dt>'));
+  const lastSync = '<dt>{uiText("Last sync")}</dt>';
+  assert.ok(!primary.includes(lastSync));
+  assert.ok(details.includes(lastSync));
   assert.ok(!editor.includes('Verify and enable'));
   assert.deepEqual(browserDependencyAction({ enabled: true, initial_import_complete: true, dependency_status: 'compatible', managed_dependency_status: 'compatible' }), { label: '', action: null });
 });
@@ -247,12 +286,13 @@ test('first setup labels and maintenance status do not conflate installation, se
   }
 });
 
-test('Check and Enable do not inherit checked installation consent in their request', async () => {
-  const actionBody = editor.slice(editor.indexOf('const action = async (name) => {') + 'const action = async (name) => {'.length, editor.indexOf('\n  const mismatch'));
-  const makeAction = new Function('apiFetch', 'API_BASE', 'parseResponseMessage', 'consent', 'replace', 'setBusy', 'setPendingAction', 'setState', 'setConsent', 'setReplace', 'setConfirmReplace', 'onToast', 'state', `return async (name) => {${actionBody}`);
+test('Check, Enable and Disable do not inherit checked installation consent', async () => {
   for (const name of ['check', 'enable', 'disable', 'repair', 'import_logins']) {
     let payload;
-    const action = makeAction(async (url, options) => { payload = JSON.parse(options.body); return { ok: true, json: async () => ({}) }; }, '', () => {}, true, true, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
+    const action = stubBrowserAction({
+      consent: true, replace: true,
+      apiFetch: async (_, options) => { payload = JSON.parse(options.body); return { ok: true, json: async () => ({}) }; },
+    });
     await action(name);
     const needsConsent = ['import_logins', 'repair'].includes(name);
     assert.deepEqual(payload, { action: name, confirmed: needsConsent, allow_replace: needsConsent });
@@ -268,23 +308,12 @@ test('Browser only has Enable/Disable selection; removed controls have no state 
   for (const removed of ['mode_switch_running', 'control_mode', 'auto_yielded', 'foreground_unknown', 'active_browser_calls', 'AlertDialog', 'Manual login']) assert.ok(!editor.includes(removed));
 });
 
-test('Enable/Disable requests do not confirm restart, install or shared-runtime replacement', async () => {
-  const actionBody = editor.slice(editor.indexOf('const action = async (name) => {') + 'const action = async (name) => {'.length, editor.indexOf('\n  const mismatch'));
-  const makeAction = new Function('apiFetch', 'API_BASE', 'parseResponseMessage', 'consent', 'replace', 'setBusy', 'setPendingAction', 'setState', 'setConsent', 'setReplace', 'setConfirmReplace', 'onToast', 'state', `return async (name) => {${actionBody}`);
-  for (const name of ['enable', 'disable']) {
-    let payload;
-    const action = makeAction(async (url, options) => { payload = JSON.parse(options.body); return { ok: true, json: async () => ({}) }; }, '', () => {}, true, true, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
-    await action(name);
-    assert.deepEqual(payload, { action: name, confirmed: false, allow_replace: false });
-  }
-});
-
 test('manual replacement confirms after the click instead of requiring a pre-checkbox', async () => {
   assert.ok(!editor.includes('browser-login-replace-consent'));
   assert.ok(!editor.includes('Replace all Haish Browser logins'));
   assert.match(editor, /const \[confirmReplace, setConfirmReplace\] = useState\(false\)/);
   assert.match(editor, /open=\{Boolean\(confirmReplace && canReplace\)\}/);
-  assert.match(editor, /title="Replace Haish Browser logins"/);
+  assert.match(editor, /title=\{uiText\("Replace Haish Browser logins"\)\}/);
   assert.match(editor, /Copy the current personal Chrome Cookies over the Haish Browser profile\./);
   assert.match(editor, /onClick=\{\(\) => setConfirmReplace\(true\)\}/);
   assert.match(editor, /onClick=\{\(\) => setConfirmReplace\(false\)\}/);
@@ -292,10 +321,10 @@ test('manual replacement confirms after the click instead of requiring a pre-che
   assert.equal(browserStatusMeta({ sync_running: true, sync_mode: 'replace' }).label, 'Replacing');
   assert.equal(browserSetupHeading({ sync_running: true, sync_mode: 'replace' }), 'Replacing logins');
   assert.equal(browserSetupHeading({ status: 'needs_repair', error_code: 'replace_failed' }), 'Login replacement failed');
-  const actionBody = editor.slice(editor.indexOf('const action = async (name) => {') + 'const action = async (name) => {'.length, editor.indexOf('\n  const mismatch'));
-  const makeAction = new Function('apiFetch', 'API_BASE', 'parseResponseMessage', 'consent', 'replace', 'setBusy', 'setPendingAction', 'setState', 'setConsent', 'setReplace', 'setConfirmReplace', 'onToast', 'state', `return async (name) => {${actionBody}`);
   let payload;
-  const action = makeAction(async (url, options) => { payload = JSON.parse(options.body); return { ok: true, json: async () => ({}) }; }, '', () => {}, false, false, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
+  const action = stubBrowserAction({
+    apiFetch: async (_, options) => { payload = JSON.parse(options.body); return { ok: true, json: async () => ({}) }; },
+  });
   await action('replace_logins');
   // The click that opens the confirmation sends nothing; the confirmed click always reports confirmed.
   assert.deepEqual(payload, { action: 'replace_logins', confirmed: true, allow_replace: false });
@@ -317,5 +346,5 @@ test('unknown sync statistics are not displayed as an empty persisted browser', 
   assert.equal(formatBrowserCookieCount({ ...synced, last_sync: 'bad-date' }), '—');
   assert.match(editor, /formatBrowserCookieCount\(state\)/);
   assert.ok(!editor.includes('Number(state.cookie_count || 0)'));
-  assert.match(editor, /<dt>Cookies<\/dt>/);
+  assert.match(editor, /<dt>\{uiText\("Cookies"\)\}<\/dt>/);
 });

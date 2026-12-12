@@ -4,7 +4,8 @@ from playwright.sync_api import sync_playwright
 STATES = ['first', 'prepared', 'setup', 'install', 'ready', 'missing',
           'update', 'mismatch', 'retry', 'disabled', 'imported', 'empty', 'importing',
           'unverified', 'checking', 'repairing', 'stopped', 'checkFailed',
-          'replacing', 'replaced', 'replaceFailed']
+          'replacing', 'replaced', 'replaceFailed', 'checked']
+NO_CHECK = {'first', 'prepared', 'setup', 'install', 'disabled', 'importing', 'checking', 'repairing', 'replacing'}
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, channel='chrome')
@@ -14,7 +15,7 @@ with sync_playwright() as p:
         page.on('pageerror', lambda error: errors.append(str(error)))
 
         def open_state(state):
-            page.goto('http://127.0.0.1:5187/tests/fixtures/browser-settings.html?state=' + state)
+            page.goto(f'http://127.0.0.1:5187/tests/fixtures/browser-settings.html?state={state}&lang=en')
             page.locator('.browser-status-label').wait_for()
             page.wait_for_timeout(100)
 
@@ -32,8 +33,10 @@ with sync_playwright() as p:
                 assert not writes()
                 assert page.get_by_role('button', name='Pause', exact=True).count() == 0
                 assert page.get_by_role('button', name='Resume', exact=True).count() == 0
-                assert page.locator('.browser-runtime-summary').count() == 0  # Details collapsed.
-                assert page.get_by_role('button', name='Check browser', exact=True).count() == 0
+                assert page.locator('.browser-details-list').count() == 0  # Details collapsed.
+                check = page.locator('.browser-action-buttons').get_by_role('button', name='Check browser', exact=True)
+                assert check.count() == (state not in NO_CHECK), state
+                assert page.evaluate('window.__browserFixture.toasts.length') == 0
                 info = page.evaluate('''() => {
                   const badge=document.querySelector('.browser-status'), text=badge.querySelector('span'), icon=badge.querySelector('svg');
                   if(icon) icon.style.animation='none';
@@ -56,23 +59,28 @@ with sync_playwright() as p:
                           'disabled': 'Enable', 'stopped': 'Keep existing logins'}
                 if state in labels:
                     assert labels[state] in info['buttons'], info
-                if state in ['ready', 'imported', 'empty']:
-                    assert info['buttons'] == ['Disable', 'Replace logins'], info
-                    # Disable and Replace logins share one row instead of stacking.
+                if state in ['ready', 'imported', 'empty', 'checked']:
+                    assert info['buttons'] == ['Check browser', 'Disable', 'Replace logins'], info
+                    # Maintenance controls share one row.
                     boxes = page.evaluate('''() => [...document.querySelectorAll('.browser-maintenance-actions button')]
                       .map(e => { const r = e.getBoundingClientRect(); return {left: r.x, right: r.right, center: r.y + r.height / 2}; })''')
-                    assert len(boxes) == 2, (width, state, boxes)
-                    assert abs(boxes[0]['center'] - boxes[1]['center']) < 0.5, (width, state, boxes)
-                    assert boxes[0]['right'] <= boxes[1]['left'], (width, state, boxes)
+                    assert len(boxes) == 3, (width, state, boxes)
+                    for left, right in zip(boxes, boxes[1:]):
+                        assert abs(left['center'] - right['center']) < 0.5, (width, state, boxes)
+                        assert left['right'] <= right['left'], (width, state, boxes)
                 if state in ['disabled', 'unverified', 'checkFailed']:
                     assert page.get_by_role('checkbox').count() == 0, state
                 # Replacement is confirmed by a click, so it never pre-checks a box.
                 if state in ['ready', 'imported', 'empty', 'replaced']:
                     assert page.get_by_role('checkbox').count() == 0, state
                 page.get_by_role('button', name='Details', exact=True).click()
-                expected_check = 'Checking…' if state == 'checking' else 'Check browser'
-                assert page.get_by_role('button', name=expected_check, exact=True).count() == 1
-                assert page.locator('.browser-runtime-summary').count() == (state in ['imported', 'empty', 'replaced']), state
+                details = page.locator('.browser-details-list')
+                details.wait_for()
+                assert check.count() == (state not in NO_CHECK), state
+                assert details.get_by_text('Last sync', exact=True).count() == (state in ['imported', 'empty', 'replaced']), state
+                if state == 'checked':
+                    assert details.locator('.browser-diagnostic').inner_text() == 'Browser dependencies verified.'
+                    assert page.locator('.browser-setup-status').count() == 0
                 assert not page.evaluate('document.documentElement.scrollWidth>innerWidth'), (width, state)
                 assert not writes()  # Expanding Details never probes.
                 if width == 1100 and state in ['ready', 'first', 'unverified']:
@@ -122,9 +130,8 @@ with sync_playwright() as p:
             expect_write(action)
             print('PASS unified action dispatch', action)
 
-        for state in ['ready', 'unverified', 'disabled', 'checkFailed']:
+        for state in ['ready', 'unverified', 'checkFailed']:
             open_state(state)
-            page.get_by_role('button', name='Details', exact=True).click()
             assert not writes()
             page.get_by_role('button', name='Check browser', exact=True).click()
             expect_write('check')

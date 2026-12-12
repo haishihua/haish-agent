@@ -10,6 +10,7 @@ import {
   agentAvatarImageSrc,
   agentAvatarsInCategory,
 } from '../../../src/shared/lib/agent-avatars.js';
+import { translate } from '../../../src/shared/lib/locale.js';
 
 const avatarDir = new URL('../../../assets/ui/agent-avatars/', import.meta.url);
 const files = readdirSync(avatarDir)
@@ -73,6 +74,22 @@ test('picker categories are the five tabs and only filter the catalog', () => {
   );
   assert.equal(agentAvatarById('penguin-14').label, 'Keyboard');
   assert.equal(agentAvatarById('penguin-22').label, 'Basketball');
+});
+
+test('the picker localizes every category and avatar label', () => {
+  assert.deepEqual(
+    AGENT_AVATAR_CATEGORIES.map(({ label }) => translate(label, 'zh')),
+    ['全部', '工作', '运动', '生活', '其他'],
+  );
+  for (const { label } of [...AGENT_AVATAR_CATEGORIES, ...AGENT_AVATARS]) {
+    assert.match(translate(label, 'zh'), /\p{Script=Han}/u, label);
+    assert.equal(translate(label, 'en'), label);
+  }
+  assert.equal(translate('{count} of {total} avatars', 'zh', { count: 7, total: 54 }), '显示 7 / 54 个头像');
+  assert.equal(translate('{count} of {total} avatars', 'en', { count: 7, total: 54 }), '7 of 54 avatars');
+  assert.match(picker, /\{uiText\(item\.label\)\}/);
+  assert.match(picker, /const label = uiText\(item\.label\);/);
+  assert.match(picker, /aria-label=\{label\}\s+title=\{label\}/);
 });
 
 test('the agent list, editor hero and picker all render the avatar', () => {

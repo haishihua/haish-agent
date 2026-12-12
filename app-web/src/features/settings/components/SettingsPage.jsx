@@ -1,9 +1,8 @@
-import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
+import { translate as uiText, uiFormat, useLocale } from '../../../shared/lib/locale.js';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../../../shared/ui/settings-elements/ui/alert-dialog.tsx';
 import React from 'react';
 import './workflow-back-glass.css';
 import { GlassButtonGroup, GlassButtonGroupItem } from '../../../shared/ui/liquid-glass/glass-button-group';
-import { useLocale } from '../../../shared/lib/locale.js';
 import { ChevronRight, ArrowLeft, Plus, FlaskConical, LoaderCircle } from 'lucide-react';
 import {
   SETTINGS_SECTIONS,
@@ -107,7 +106,7 @@ export function SettingsPage({
   openEditorRequest = null,
   onOpenEditorRequestConsumed,
 }) {
-  useUiLocale();
+  const { t } = useLocale();
   const [editingSettings, setEditingSettings] = useState(null);
   const [settingsSearch, setSettingsSearch] = useState('');
   const [leaveConfirm, setLeaveConfirm] = useState(false);
@@ -159,7 +158,7 @@ export function SettingsPage({
     : (subtabs[0]?.id || '');
 
   const showConfigList = activeSection !== 'tools';
-  const displayItems = configItemsForSection(activeSection, llmDraft, records, activeSubtab, agentSettings, workflowSettings);
+  const displayItems = configItemsForSection(activeSection, llmDraft, records, activeSubtab, agentSettings, workflowSettings, t);
   const items = showConfigList ? displayItems : [];
   const selectionKey = activeSection === 'llm' ? 'llmConfig' : activeSection;
   const selectedConfigId = selectionBySection[selectionKey] || '';
@@ -444,7 +443,7 @@ export function SettingsPage({
   const panelSection = editingSettings?.section || '';
   const panelSelectedId = editingSettings?.id || '';
   const panelMode = editingSettings?.mode || 'edit';
-  const panelItems = panelSection === activeSection ? displayItems : configItemsForSection(panelSection, llmDraft, records, activeSubtab, agentSettings, workflowSettings);
+  const panelItems = panelSection === activeSection ? displayItems : configItemsForSection(panelSection, llmDraft, records, activeSubtab, agentSettings, workflowSettings, t);
   const panelSelectedItem = panelItems.find((item) => item.id === panelSelectedId) || null;
   const panelEyebrow = panelMode === 'new' ? 'New' : (panelMode === 'detail' ? 'Details' : 'Edit');
   const panelUsesLlmTest = isLlmProviderSection(panelSection);
@@ -611,7 +610,6 @@ export function SettingsPage({
 
   const workflowDetailOpen = showSideEditor && panelSection === 'workflow';
   const ordinaryEditorOpen = showSideEditor && !workflowDetailOpen;
-  const { t } = useLocale();
   const navCount = (section, tab) => isLlmProviderSection(section) ? configItemsForSection(section, llmDraft, records, tab, agentSettings).length : section === 'agent' || section === 'workflow' ? configItemsForSection(section, llmDraft, records, '', agentSettings, workflowSettings).length : null;
   const addButton = canAddItem && <SettingsGlassButton size="sm" onClick={addItem} disabled={Boolean(panelBusy)}><Plus size={16} />{t(isLlmProviderSection(activeSection) ? 'Add provider' : activeSection === 'agent' ? 'Create agent' : 'Create workflow')}</SettingsGlassButton>;
   return <div className="settings-page settings-modern settings-theme dark">

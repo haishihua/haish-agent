@@ -110,11 +110,9 @@ const RECORD_KINDS = {
   },
 };
 
-function getLlmConfigItems(draft, activeSubtab = 'chat') {
-  const titleForConfig = (config) => {
-    if (!config?.provider) return 'Provider';
-    return runtimeProviderLabel(config);
-  };
+function getLlmConfigItems(draft, activeSubtab, translate) {
+  const titleForConfig = (config) => config?.provider ? runtimeProviderLabel(config) : 'Provider';
+  const unsetModel = translate('not set');
   if (activeSubtab === 'vision' || activeSubtab === 'compact' || activeSubtab === 'image') {
     return (draft[activeSubtab]?.providers || []).map((provider) => ({
       id: provider.id,
@@ -122,7 +120,7 @@ function getLlmConfigItems(draft, activeSubtab = 'chat') {
       provider: provider.provider,
       badge: providerAuthBadge(provider.provider, provider.auth_mode),
       kind: activeSubtab === 'compact' ? 'Compact Provider' : (activeSubtab === 'image' ? 'Image Provider' : 'Vision Provider'),
-      summary: provider.model || 'not set',
+      summary: provider.model || unsetModel,
       protected: true,
       canDelete: true,
       canToggle: true,
@@ -137,7 +135,7 @@ function getLlmConfigItems(draft, activeSubtab = 'chat') {
         provider: draft.embedding.provider,
         badge: providerAuthBadge(draft.embedding.provider, draft.embedding.auth_mode),
         kind: 'Embedding Provider',
-        summary: draft.embedding.model || 'not set',
+        summary: draft.embedding.model || unsetModel,
         protected: true,
         canDelete: true,
       },
@@ -150,7 +148,7 @@ function getLlmConfigItems(draft, activeSubtab = 'chat') {
       provider: draft.chat.provider,
       badge: providerAuthBadge(draft.chat.provider, draft.chat.auth_mode),
       kind: 'Provider',
-      summary: draft.chat.model || 'not set',
+      summary: draft.chat.model || unsetModel,
       protected: true,
       canDelete: true,
     }] : []),
@@ -160,17 +158,17 @@ function getLlmConfigItems(draft, activeSubtab = 'chat') {
       provider: profile.provider,
       badge: providerAuthBadge(profile.provider, profile.auth_mode),
       kind: 'Provider',
-      summary: profile.model || 'not set',
+      summary: profile.model || unsetModel,
       protected: false,
       canDelete: true,
     })) : []),
   ];
 }
 
-export function configItemsForSection(section, llmDraft, records, activeSubtab = '', agentSettings = null, workflowSettings = null) {
-  if (section === 'llm') return getLlmConfigItems(llmDraft, activeSubtab);
-  if (section === 'embedding') return getLlmConfigItems(llmDraft, 'embedding');
-  if (section === 'compact') return getLlmConfigItems(llmDraft, 'compact');
+export function configItemsForSection(section, llmDraft, records, activeSubtab = '', agentSettings = null, workflowSettings = null, translate = (label) => label) {
+  if (section === 'llm') return getLlmConfigItems(llmDraft, activeSubtab, translate);
+  if (section === 'embedding') return getLlmConfigItems(llmDraft, 'embedding', translate);
+  if (section === 'compact') return getLlmConfigItems(llmDraft, 'compact', translate);
   if (section === 'agent') return agentListItems(agentSettings);
   if (section === 'workflow') return workflowListItems(workflowSettings);
   if (section === 'memory') {
