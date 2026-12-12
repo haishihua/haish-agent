@@ -36,11 +36,11 @@ const BUNDLED_RUNTIME_EXECUTABLE = path.join('bin', 'haish-runtime', WINDOWS ? '
 // from 60s to give headroom under load / large saved state, so we don't
 // kill a backend that's just slow to reach ready.
 const START_TIMEOUT_MS = 120_000;
-// Allow the backend to clean conversation-owned groups, including orphaned children.
-const SHUTDOWN_GRACE_MS = 5_000;
+// Desktop quit has one five-second budget: graceful cleanup, then termination.
+const SHUTDOWN_TOTAL_MS = 5_000;
+const SHUTDOWN_GRACE_MS = 2_000;
 const SHUTDOWN_FORCE_REAP_MS = 250;
-// Browser shutdown may need CDP close and worker cleanup before escalation.
-const RUNTIME_SHUTDOWN_GRACE_MS = 45_000;
+const RUNTIME_SHUTDOWN_GRACE_MS = 3_000;
 
 // Dev-mode lookup order for the Python backend repo (haish-agent-core):
 //   1. HAISH_LOCAL_RUNTIME_CWD env var (explicit override)
@@ -514,13 +514,13 @@ export function getLocalRuntimeState(): LocalRuntimeState {
   return state;
 }
 
-async function stopWindowsRuntimeTree(proc: ChildProcessWithoutNullStreams): Promise<void> {
+async function stopWindowsRuntimeTree(proc: ChildProcessWithoutNullStreams, timeoutMs = SHUTDOWN_TOTAL_MS): Promise<void> {
   const pid = proc.pid;
   if (!pid || proc.exitCode !== null || proc.signalCode !== null) return;
   try {
     const { execFile } = await import('node:child_process');
     await new Promise<void>((resolve, reject) => {
-      execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 },
+      execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: Math.max(1, timeoutMs) },
         (error) => error ? reject(error) : resolve());
     });
   } catch (error) {
@@ -531,6 +531,8 @@ async function stopWindowsRuntimeTree(proc: ChildProcessWithoutNullStreams): Pro
 }
 
 export async function stopLocalRuntime(): Promise<void> {
+  const deadline = Date.now() + SHUTDOWN_TOTAL_MS;
+  const remaining = () => Math.max(0, deadline - Date.now());
   const ownedChild = child;
   const runtimePid = ownedChild?.pid ?? state.pid;
   const workdir = currentWorkdir;
@@ -540,17 +542,18 @@ export async function stopLocalRuntime(): Promise<void> {
   if (ownedChild?.pid && processAlive(ownedChild.pid)) {
     ownedChild.stdin.on('error', () => {});
     ownedChild.stdin.end('shutdown\n');
-    await waitForProcessTreeExit([ownedChild.pid], RUNTIME_SHUTDOWN_GRACE_MS);
+    await waitForProcessTreeExit([ownedChild.pid], Math.min(RUNTIME_SHUTDOWN_GRACE_MS, remaining()));
   }
   if (WINDOWS) {
-    if (ownedChild?.pid && processAlive(ownedChild.pid)) await stopWindowsRuntimeTree(ownedChild);
+    if (ownedChild?.pid && processAlive(ownedChild.pid)) await stopWindowsRuntimeTree(ownedChild, remaining());
   } else if (runtimePid && processAlive(runtimePid)) {
     const trackedPids = runtimeProcessTree(runtimePid);
     signalProcesses(trackedPids, 'SIGTERM');
-    if (!await waitForProcessTreeExit(trackedPids, SHUTDOWN_GRACE_MS)) {
+    if (!await waitForProcessTreeExit(trackedPids, Math.min(SHUTDOWN_GRACE_MS, remaining()))) {
       const forceTargets = [...new Set([...trackedPids, ...runtimeProcessTree(runtimePid)])];
       signalProcesses(forceTargets, 'SIGKILL');
-      await waitForProcessTreeExit(forceTargets, SHUTDOWN_FORCE_REAP_MS);
+      console.warn('[local-runtime] Shutdown budget exhausted; force-stopping remaining owned processes.');
+      await waitForProcessTreeExit(forceTargets, Math.min(SHUTDOWN_FORCE_REAP_MS, remaining()));
     }
   }
 

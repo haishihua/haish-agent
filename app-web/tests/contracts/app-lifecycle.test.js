@@ -37,7 +37,9 @@ test('runtime shutdown owns both spawned and reused backend processes', () => {
 });
 
 test('runtime shutdown allows managed process-group cleanup before escalation', () => {
-  assert.match(runtimeSource, /const SHUTDOWN_GRACE_MS = 5_000/);
+  assert.match(runtimeSource, /const SHUTDOWN_TOTAL_MS = 5_000/);
+  assert.match(runtimeSource, /const SHUTDOWN_GRACE_MS = 2_000/);
+  assert.match(runtimeSource, /const RUNTIME_SHUTDOWN_GRACE_MS = 3_000/);
   assert.match(runtimeSource, /const SHUTDOWN_FORCE_REAP_MS = 250/);
   assert.match(runtimeSource, /execFileSync\('ps', \['-axo', 'pid=,ppid='\]/);
 });
@@ -46,10 +48,13 @@ test('owned runtime requests graceful shutdown before platform-specific escalati
   assert.match(runtimeSource, /'--parent-stdin'/);
   const shutdown = runtimeSource.slice(runtimeSource.indexOf('export async function stopLocalRuntime'));
   const request = shutdown.indexOf("ownedChild.stdin.end('shutdown\\n')");
-  const windowsFallback = shutdown.indexOf('stopWindowsRuntimeTree(ownedChild)');
+  const windowsFallback = shutdown.indexOf('stopWindowsRuntimeTree(ownedChild, remaining())');
   const unixFallback = shutdown.indexOf("signalProcesses(trackedPids, 'SIGTERM')");
   assert.ok(request >= 0 && windowsFallback > request && unixFallback > request);
-  assert.match(shutdown, /waitForProcessTreeExit\(\[ownedChild\.pid\], RUNTIME_SHUTDOWN_GRACE_MS\)/);
+  assert.match(shutdown, /waitForProcessTreeExit\(\[ownedChild\.pid\], Math\.min\(RUNTIME_SHUTDOWN_GRACE_MS, remaining\(\)\)\)/);
+  assert.match(shutdown, /const deadline = Date\.now\(\) \+ SHUTDOWN_TOTAL_MS/);
+  assert.match(shutdown, /waitForProcessTreeExit\(trackedPids, Math\.min\(SHUTDOWN_GRACE_MS, remaining\(\)\)\)/);
+  assert.match(shutdown, /waitForProcessTreeExit\(forceTargets, Math\.min\(SHUTDOWN_FORCE_REAP_MS, remaining\(\)\)\)/);
 });
 
 test('updates use normal shutdown and wait for app exit before replacement', () => {
