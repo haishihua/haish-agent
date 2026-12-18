@@ -20,11 +20,13 @@ export function createDraftLifecycleHandlers(ctx) {
     draftServerCreateRef,
     flushRuntimeTasksToWorkspace,
     generateHexId,
+    hasChatDraftText,
     mutateRuntime,
     normalizeWorkspaceOrdering,
     pendingCreatedDetailRef,
     rekeyChatDraft,
     resetContextUsage,
+    retainedDraftRef,
     runtimesRef,
     setComposerAttachment,
     setConversationAttachments,
@@ -127,6 +129,12 @@ export function createDraftLifecycleHandlers(ctx) {
     if (keepServerConversation) {
       forgetDraftConversationId(draftConversationIdsRef.current, draft?.projectId, draft?.localDraftId || draft?.id);
     }
+    // 离开草稿去真会话时留一份快照：选过项目或写过字的草稿，下次「新建会话」原样回来。
+    if (draft && retainedDraftRef && !keepServerConversation && !sendInFlight && !draft.serverCreated
+      && !pendingDetail && !draftServerCreateRef?.current
+      && (draft.projectChosen || hasChatDraftText?.(draft.id))) {
+      retainedDraftRef.current = { ...draft };
+    }
     draftConversationRef.current = null;
     pendingCreatedDetailRef.current = null;
     if (clearComposer) {
@@ -135,7 +143,7 @@ export function createDraftLifecycleHandlers(ctx) {
     }
   }
 
-  function openDraftConversation(projectId, projectOverride = null) {
+  function openDraftConversation(projectId, projectOverride = null, { resumeDraft = false } = {}) {
     const requestSeq = invalidateConversationActivation();
     conversationDetailAbortRef.current?.abort?.();
     conversationDetailAbortRef.current = null;
@@ -146,12 +154,19 @@ export function createDraftLifecycleHandlers(ctx) {
     // 调用方刚刚才建好项目时 React 还没 flush，这个闭包里的 workspaceState 看不到它，
     // 所以允许直接把项目对象传进来，不再回退到别的项目。
     const executionMode = viewModeRef.current === 'chat' ? 'chat' : 'bot';
+    // 从会话那边点「新建会话」：上次离开的草稿选过项目或写过字就恢复它，
+    // 没选过的空草稿才按调用方给的项目（上一个停留的会话所属）继承。
+    const retained = retainedDraftRef?.current;
+    const retainedProject = retained && retained.executionMode === executionMode
+      && (resumeDraft || retained.projectId === (projectOverride?.id || projectId))
+      && workspaceState.projects.find((item) => item.id === retained.projectId);
+    if (retainedDraftRef) retainedDraftRef.current = null;
     const modeProjects = workspaceState.projects.filter((item) => item.executionMode === executionMode);
-    const project = projectOverride?.id ? projectOverride : (modeProjects.find((item) => item.id === projectId)
+    const project = retainedProject || (projectOverride?.id ? projectOverride : (modeProjects.find((item) => item.id === projectId)
       || modeProjects[0]
       || workspaceState.projects.find((item) => item.id === projectId)
       || workspaceState.projects[0]
-      || createDefaultProject(executionMode));
+      || createDefaultProject(executionMode)));
     const previousId = conversationIdRef.current;
     const previousDraftId = draftConversationRef.current?.id || null;
     if (previousId) flushRuntimeTasksToWorkspace(previousId);
@@ -169,13 +184,14 @@ export function createDraftLifecycleHandlers(ctx) {
 
     // Stable per project: leaving the draft and opening a new conversation again
     // must land on the same id, or the unsent text stored under it is orphaned.
-    const draftId = rememberDraftConversationId(
-      draftConversationIdsRef.current,
-      project.id,
-      generateHexId,
-    );
+    const draftId = retainedProject
+      ? retained.id
+      : rememberDraftConversationId(draftConversationIdsRef.current, project.id, generateHexId);
+    if (retainedProject && draftConversationIdsRef.current.get(project.id) !== draftId) {
+      draftConversationIdsRef.current.set(project.id, draftId);
+    }
     const now = Date.now();
-    draftConversationRef.current = {
+    const nextDraft = retainedProject ? { ...retained } : {
       id: draftId,
       composerScopeId: `draft-project:${project.id}`,
       projectId: project.id,
@@ -185,6 +201,7 @@ export function createDraftLifecycleHandlers(ctx) {
       name: project.type === 'system' ? DEFAULT_SESSION_NAME : 'New Conversation',
       createdAt: now,
     };
+    draftConversationRef.current = nextDraft;
 
     conversationIdRef.current = draftId;
     setConversationId(draftId);
@@ -192,8 +209,8 @@ export function createDraftLifecycleHandlers(ctx) {
     setStoredConversationId(null);
     setConversationAttachments([]);
     setLocalWorkspace({
-      path: project.workspacePath || window.haish?.homePath || null,
-      label: project.workspaceLabel || project.name || null,
+      path: nextDraft.workspacePath || window.haish?.homePath || null,
+      label: nextDraft.workspaceLabel || null,
     });
     // 新会话没有读数：换一块空表盘（不写存储，历史会话的读数不受影响）。
     resetContextUsage();
@@ -244,7 +261,7 @@ export function createDraftLifecycleHandlers(ctx) {
     forgetDraftConversationId(draftConversationIdsRef.current, draft.projectId, draft.id);
     if (!existingDraftId || existingDraftId === draft.id) draftConversationIdsRef.current.set(project.id, draft.id);
     draftConversationRef.current = {
-      ...draft, projectId: project.id, workspacePath: project.workspacePath || null,
+      ...draft, projectChosen: true, projectId: project.id, workspacePath: project.workspacePath || null,
       workspaceLabel: project.workspaceLabel || project.name || null,
     };
     setLocalWorkspace({ path: project.workspacePath || window.haish?.homePath || null,

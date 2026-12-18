@@ -32,7 +32,7 @@ export function MessageQueue({ queued, onCancel, onSteer, className = '', ...pro
           {onSteer && <button type="button" disabled={!message.id} aria-label={t('Send now')} title={t('Send now')} onClick={() => onSteer(message.id)}>
             <ArrowUpIcon size={12} aria-hidden="true" />
           </button>}
-          {onCancel && <button type="button" disabled={!message.id} aria-label={t('Remove from queue')} onClick={() => onCancel(message.id)}>
+          {onCancel && <button type="button" disabled={!message.id} aria-label={t('Remove from queue')} title={t('Remove from queue')} onClick={() => onCancel(message.id)}>
             <XIcon size={14} />
           </button>}
         </li>)}

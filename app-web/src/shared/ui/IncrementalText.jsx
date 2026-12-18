@@ -1,28 +1,34 @@
 import React from 'react';
+import {
+  advanceIncrementalSnapshot,
+  createIncrementalSnapshot,
+} from '../../core/incremental-text.js';
 
 // Highlight received chunks only; preserve whitespace and never replay history.
-export function IncrementalText({ text = '', streaming = false }) {
+// `tailLimit` keeps only the visible tail in the DOM while still tracking the
+// full source for prefix comparisons, so long collapsed previews stay cheap.
+export function IncrementalText({ text = '', streaming = false, tailLimit = 0 }) {
   const source = String(text);
-  const [snapshot, setSnapshot] = React.useState(() => ({ text: source, prefix: source, chunks: [] }));
+  const [snapshot, setSnapshot] = React.useState(
+    () => createIncrementalSnapshot(source, { tailLimit }),
+  );
   if (source !== snapshot.text) {
-    if (streaming && source.startsWith(snapshot.text)) {
-      const now = Date.now();
-      const settled = snapshot.chunks.filter((chunk) => now - chunk.at >= 700);
-      const recent = snapshot.chunks.filter((chunk) => now - chunk.at < 700);
-      setSnapshot({
-        text: source,
-        prefix: snapshot.prefix + settled.map((chunk) => chunk.text).join(''),
-        chunks: [...recent, { text: source.slice(snapshot.text.length), offset: snapshot.text.length, at: now }],
-      });
-    } else {
-      setSnapshot({ text: source, prefix: source, chunks: [] });
-    }
+    const next = advanceIncrementalSnapshot(
+      snapshot,
+      source,
+      streaming,
+      Date.now(),
+      { tailLimit },
+    );
+    if (next !== snapshot) setSnapshot(next);
   }
   return (
     <span className="chat-timeline-text-body">
-      {snapshot.prefix}
+      {snapshot.blocks.map((block) => (
+        <React.Fragment key={`block-${block.id}`}>{block.text}</React.Fragment>
+      ))}
       {snapshot.chunks.map((chunk) => (
-        <span key={chunk.offset} className="chat-incremental-text">{chunk.text}</span>
+        <span key={`chunk-${chunk.offset}`} className="chat-incremental-text">{chunk.text}</span>
       ))}
     </span>
   );

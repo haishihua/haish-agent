@@ -23,6 +23,8 @@ test('completed context compaction keeps its summary snapshot and metrics', () =
   const timeline = buildChatTimeline({ eventLog: [started, event] }, 'done').items;
 
   assert.equal(timeline.length, 1);
+  assert.equal(timeline[0].summary, 'Context compacted');
+  assert.equal(timeline[0].metaType, 'context_compaction');
   assert.equal(timeline[0].summaryText, '## Goal\nKeep the implementation focused.');
   assert.deepEqual(timeline[0].details, [
     '7 messages',
@@ -40,9 +42,12 @@ test('context compaction summary is rendered only after expanding the card', () 
 test('unfinished compactions settle with terminal tasks without changing active snapshots', () => {
   const task = { eventLog: [runtimeEventToLog({ type: 'context_compaction_started', event_id: 'compact-start' })] };
   const running = buildChatTimeline(task, 'running');
+  assert.equal(running.items[0].summary, 'Auto-Compacting context');
   for (const [status, expected] of [['done', 'done'], ['completed', 'done'], ['failed', 'failed'], ['cancelled', 'cancelled'], ['aborted', 'cancelled']]) {
     const live = buildChatTimeline(task, status);
     assert.equal(live.items[0].status, expected, status);
+    assert.equal(live.items[0].summary, expected === 'done' ? 'Context compacted'
+      : expected === 'failed' ? 'Context compaction failed' : 'Context compaction cancelled');
     assert.equal(live.items[0].id, running.items[0].id);
     assert.equal(buildChatTimeline({ ...task, status }).items[0].status, expected);
   }
@@ -58,6 +63,7 @@ test('compaction failure closes its running row even while the task continues', 
       const items = buildChatTimeline({ eventLog }, status).items;
       assert.equal(items.length, 1);
       assert.equal(items[0].status, 'failed');
+      assert.equal(items[0].summary, 'Context compaction failed');
     }
   }
 });

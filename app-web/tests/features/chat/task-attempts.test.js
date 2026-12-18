@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collapseFullTaskAttempts } from '../../../src/core/task-attempts.js';
+import { buildChatRows } from '../../../src/features/app/model/chat-rows.js';
 
-globalThis.window = {};
+globalThis.window = { addEventListener() {}, removeEventListener() {} };
 const { createAttemptHarness } = await import('../../fixtures/task-attempt-runtime.js');
 const { createConversationHandlers } = await import('../../../src/features/conversations/hooks/createConversationHandlers.js');
 const { taskOrderTimestamp } = await import('../../../src/features/conversations/model/workspace-state.js');
@@ -320,4 +321,89 @@ test('a pending turn only replaces the attempt it actually succeeds', () => {
     ['cancelled', 'node'],
   );
   assert.deepEqual(collapseFullTaskAttempts(tasks).map((task) => task.taskId), ['cancelled', 'node']);
+});
+
+function chatRowsFor(tasks) {
+  const tasksById = Object.fromEntries(tasks.map((task) => [task.taskId, task]));
+  return buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(), conversationId: 'conversation',
+    currentConversation: {}, settledRuntimeTaskIds: new Set(),
+    taskRuntimeState: { taskOrder: tasks.map((task) => task.taskId), latestTaskId: tasks.at(-1).taskId, tasksById, pendingTask: null } });
+}
+
+test('a retry keeps the executed trace and changed files of the failed source attempt', () => {
+  const source = { ...sourceTurn(), status: 'failed', error: 'Old model failure', runtimeHydrated: true,
+    eventLog: [
+      { event_id: 'start', type: 'tool_call_started', callId: 'call-1', toolName: 'write_file', toolInput: { path: 'draft.md' } },
+      { event_id: 'end', type: 'tool_call_completed', callId: 'call-1', toolName: 'write_file',
+        toolResponse: { result_state: 'resolved', subject: { path: 'draft.md' }, data: { added_lines: 3, removed_lines: 1 } } },
+    ] };
+  const retry = { ...sourceTurn(), taskId: 'retry', sourceTaskId: 'source', status: 'failed',
+    error: 'Request failed', runtimeHydrated: true, eventLog: [] };
+  const rows = chatRowsFor([source, retry]);
+  assert.equal(rows.length, 2, 'only the retry turn is displayed, with its original user message');
+  assert.equal(rows[0].role, 'user');
+  assert.equal(rows[0].text, 'Old message');
+  const agent = rows[1];
+  assert.equal(agent.taskId, 'retry');
+  assert.equal(agent.text, 'Request failed');
+  assert.ok(agent.traceTimeline.some((item) => item.kind === 'tool'));
+  assert.equal(agent.traceHydrated, true);
+  assert.equal(agent.hasStoredSteps, false);
+  assert.deepEqual(agent.changedFiles.files.map((file) => file.path), ['draft.md']);
+});
+
+test('summary-only retry attempts load every missing attempt trace together', () => {
+  const source = { ...sourceTurn(), status: 'failed', runtimeHydrated: false, hasSteps: true, eventLog: [] };
+  const retry = { ...sourceTurn(), taskId: 'retry', sourceTaskId: 'source', status: 'failed',
+    runtimeHydrated: false, hasSteps: true, eventLog: [] };
+  const rows = chatRowsFor([source, retry]);
+  const agent = rows.find((row) => row.role === 'agent');
+  assert.equal(agent.traceHydrated, false);
+  assert.equal(agent.hasStoredSteps, true);
+  assert.deepEqual(agent.traceTaskIds, ['source', 'retry']);
+});
+
+test('an edit gets a fresh turn instead of inheriting the source trace', () => {
+  const source = { ...sourceTurn(), status: 'failed', runtimeHydrated: true,
+    eventLog: [{ event_id: 'start', type: 'tool_call_started', callId: 'call-1', toolName: 'read_file', toolInput: { path: 'a.txt' } }] };
+  const edit = { ...sourceTurn(), taskId: 'edit', sourceTaskId: 'source', userMessageId: 'edited-user',
+    displayText: 'Revised message', title: 'Revised message', status: 'done', runtimeHydrated: true, eventLog: [] };
+  const rows = chatRowsFor([source, edit]);
+  assert.equal(rows[0].text, 'Revised message');
+  const agent = rows[1];
+  assert.deepEqual(agent.traceTimeline, []);
+  assert.equal(agent.traceTaskIds, undefined);
+});
+
+test('summary-only continuation loads both the cancelled source and continuation traces', () => {
+  const source = { ...sourceTurn(), status: 'cancelled', runtimeHydrated: false, hasSteps: true, eventLog: [] };
+  const continuation = { ...sourceTurn(), taskId: 'next', continuationOfTaskId: 'source', userMessageId: 'hidden-user',
+    status: 'done', runtimeHydrated: false, hasSteps: true, eventLog: [] };
+  const rows = chatRowsFor([source, continuation]);
+  const agent = rows.find((row) => row.role === 'agent');
+  assert.equal(agent.id, 'source-agent');
+  assert.equal(agent.taskId, 'next');
+  assert.equal(agent.traceHydrated, false);
+  assert.equal(agent.hasStoredSteps, true);
+  assert.deepEqual(agent.traceTaskIds, ['source', 'next']);
+});
+
+test('a retry after a failed continuation still merges into the original turn once', () => {
+  const source = { ...sourceTurn(), status: 'cancelled', runtimeHydrated: true,
+    eventLog: [{ event_id: 's1', type: 'tool_call_started', callId: 's', toolName: 'read_file', toolInput: { path: 'a.txt' } }] };
+  const continuation = { ...sourceTurn(), taskId: 'next', continuationOfTaskId: 'source', userMessageId: 'hidden-user',
+    status: 'failed', error: 'Continuation failed', runtimeHydrated: true,
+    eventLog: [{ event_id: 'c1', type: 'tool_call_started', callId: 'c', toolName: 'read_file', toolInput: { path: 'b.txt' } }] };
+  const retry = { ...sourceTurn(), taskId: 'retry', sourceTaskId: 'next', continuationOfTaskId: 'source',
+    userMessageId: 'hidden-user', status: 'failed', error: 'Retry failed', runtimeHydrated: true, eventLog: [] };
+  const rows = chatRowsFor([source, continuation, retry]);
+  assert.equal(rows.filter((row) => row.role === 'user').length, 1);
+  assert.equal(rows[0].taskId, 'source');
+  assert.equal(rows.filter((row) => row.role === 'agent').length, 1);
+  const agent = rows.find((row) => row.role === 'agent');
+  assert.equal(agent.id, 'source-agent');
+  assert.equal(agent.taskId, 'retry');
+  assert.equal(agent.status, 'failed');
+  assert.equal(agent.text, 'Retry failed');
+  assert.equal(agent.traceTimeline.filter((item) => item.kind === 'tool').length, 2);
 });

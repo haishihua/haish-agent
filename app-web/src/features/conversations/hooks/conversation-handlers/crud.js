@@ -344,10 +344,10 @@ export function createConversationCrudHandlers(deps) {
     return detail;
   }
 
-  async function handleAddConversation(projectId) {
+  async function handleAddConversation(projectId, options) {
     // Open a local blank chat only. The sidebar entry appears when the user
     // actually sends the first message (see materializeDraftConversationForSend).
-    openDraftConversation(projectId);
+    openDraftConversation(projectId, null, options);
   }
 
   async function handleAddProject({ draftOnly = false, switchDraftProject, isDraftCurrent, openDraft = false } = {}) {

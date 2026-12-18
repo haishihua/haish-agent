@@ -200,7 +200,7 @@ export function createDeployHandlers(ctx) {
         if (targetRuntime && getRuntime(targetConvId) === targetRuntime) {
           await recoverConversationTasks(targetConvId, {
             expectedRuntime: targetRuntime,
-            stoppedTaskId: confirmedId || (payload.cancelled ? payload.task_id : null),
+            stoppedTaskId: confirmedId || (payload.cancelled ? payload.task_id : null) || taskId,
           });
           if (getRuntime(targetConvId) === targetRuntime) {
             mutateRuntime(targetConvId, (rt) => { rt.stopError = null; });
@@ -263,7 +263,7 @@ export function createDeployHandlers(ctx) {
     return turnStaysVisible ? '' : restoreText;
   }
 
-  function buildDeployRequest(text, attachment, modelId, reasoningEffort, imageAttachments, selectionId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}) {
+  function buildDeployRequest(text, attachment, modelId, reasoningEffort, imageAttachments, selectionId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}, continuationOfTaskId = null) {
     const viewedSourceId = viewedWorkflowTask?.projectId === workspaceState?.activeProjectId
       ? viewedWorkflowTask?.taskId : null;
     const taskState = getRuntime?.(resolveDeployTargetConversationId({
@@ -285,6 +285,7 @@ export function createDeployHandlers(ctx) {
       nodeRuntimeConfigs,
       historySourceTaskId: viewModeRef.current !== 'chat' && !draftConversationRef.current
         ? (canContinue ? sourceId : null) : null,
+      continuationOfTaskId,
       // 「以任务产出为上下文」：只带引用（task_id / title / conversation_id），报告正文
       // 由服务端在起跑时取；没挂上下文就是空数组。投影留在工厂里，因为 contextTask 是
       // shell 的输入框状态，只有工厂知道它此刻指向哪一条任务。
@@ -325,6 +326,7 @@ export function createDeployHandlers(ctx) {
     pendingTask.annotations = request.annotations;
     pendingTask.contextTasks = Array.isArray(request.contextTasks) ? request.contextTasks : [];
     pendingTask.historySourceTaskId = request.historySourceTaskId;
+    pendingTask.continuationOfTaskId = request.continuationOfTaskId || null;
     pendingTask.displayText = request.displayText;
     pendingTask.requestedModelId = request.modelId || '';
     pendingTask.requestedAgentId = request.executionMode === 'chat'
@@ -526,8 +528,8 @@ export function createDeployHandlers(ctx) {
     }, () => false);
   }
 
-  function handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}, onFollowUp) {
-    const request = buildDeployRequest(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs);
+  function handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText = text, annotations = [], nodeRuntimeConfigs = {}, onFollowUp, continuationOfTaskId = null) {
+    const request = buildDeployRequest(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs, continuationOfTaskId);
     const activeId = conversationIdRef.current || conversationId;
     const activeRuntime = activeId ? getRuntime(activeId) : null;
     if (!activeId || !activeRuntime) {
@@ -541,7 +543,7 @@ export function createDeployHandlers(ctx) {
           showToast('error', 'The previous task is still stopping. Your message has not been sent.');
           return false;
         }
-        return handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs, onFollowUp);
+        return handleDeploy(text, attachment, modelId, reasoningEffort, imageAttachments, agentId, providerRequest, displayText, annotations, nodeRuntimeConfigs, onFollowUp, continuationOfTaskId);
       });
     }
     if (activeRuntime.stopError) { showToast('error', activeRuntime.stopError); return false; }

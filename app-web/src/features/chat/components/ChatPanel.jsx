@@ -43,12 +43,19 @@ const ChatRowGroup = React.memo(function ChatRowGroup({ group, hidden = false })
           onLoadTaskSteps={hidden ? undefined : group.onLoadTaskSteps}
           hookRuns={runsForRow(row)}
           annotationNumbers={group.annotationNumbers}
+          editingAnnotations={row.id === group.editAnnotationTarget?.rowId ? group.editAnnotationTarget.items : null}
+          onBeginEditAnnotations={group.onBeginEditAnnotations}
+          onEditAnnotation={group.onEditAnnotation}
+          onRemoveEditAnnotation={group.onRemoveEditAnnotation}
+          onEndEditAnnotations={group.onEndEditAnnotations}
           onPreviewImage={group.onPreviewImage}
           onAnnotationJump={group.onAnnotationJump}
+          onToast={group.onToast}
           actionsDisabled={group.actionsDisabled}
           retryPending={Boolean(row.taskId && row.taskId === group.retryPendingTaskId)}
           onFork={row.role === 'agent' && row.status === 'done' && row.messageId ? group.onForkMessage : null}
-          onEdit={row.role === 'user' && !row.supersededInput && ['done', 'failed', 'cancelled'].includes(row.status) && row.taskId === group.lastTaskId ? group.onEditMessage : null}
+          onEdit={row.role === 'user' && !row.supersededInput && ['done', 'failed', 'cancelled'].includes(row.status) && (row.editTaskId || row.taskId) === group.lastTaskId ? group.onEditMessage : null}
+          skills={group.skills}
           onRetry={row.role === 'agent' && row.status === 'failed' && row.taskId && row.taskId === group.lastTaskId ? group.onRetryTask : null}
         />
       )))}
@@ -77,6 +84,7 @@ export function ChatPanel({
   submitPending = false,
   stopError = '',
   onSend,
+  onSteerInput,
   onGoalCommand,
   onStop,
   onSelectFile,
@@ -110,15 +118,38 @@ export function ChatPanel({
 }) {
   useUiLocale();
   const followUpTaskId = running ? (petTask?.taskId || petTask?.task_id || petTask?.id || latestTaskId) : null;
-  const followUps = useFollowUpQueue(followUpTaskId, onToast, petTask?.eventLog);
+  const followUps = useFollowUpQueue(followUpTaskId, onToast, petTask?.eventLog,
+    (taskId, input) => onSteerInput(taskId, input, conversationId));
+  const latestAgentRow = latestTaskId
+    ? messages.findLast((row) => row.role === 'agent' && row.taskId === latestTaskId)
+    : null;
+  const continuationTaskId = !running && !taskActionsPending && latestAgentRow?.status === 'cancelled'
+    ? latestTaskId
+    : null;
   const [searchActive, setSearchActive] = React.useState(false);
   const [sendScrollKey, setSendScrollKey] = React.useState(0);
+  const [editAnnotationTarget, setEditAnnotationTarget] = React.useState(null);
+  const activeEditAnnotationTarget = editAnnotationTarget?.conversationId === conversationId ? editAnnotationTarget : null;
+  const editAnnotationTargetRef = React.useRef(activeEditAnnotationTarget);
+  editAnnotationTargetRef.current = activeEditAnnotationTarget;
   const selectAnnotationMessages = React.useMemo(() => createAnnotationMessageSelector(), []);
   const annotationMessages = selectAnnotationMessages(messages, conversationId);
   const { items: annotationSnapshots, update: updateAnnotations, storageError } = useAnnotationDraft(conversationId, annotationMessages);
   const annotationDrafts = React.useMemo(() => visibleAnnotationDrafts(annotationSnapshots, annotationMessages), [annotationSnapshots, annotationMessages]);
   // Conversation-scoped: a marker, its composer draft and the sent quote share one number.
-  const annotationNumbers = React.useMemo(() => numberAnnotations(annotationMessages, annotationDrafts), [annotationMessages, annotationDrafts]);
+  const baseAnnotationNumbers = React.useMemo(() => numberAnnotations(annotationMessages, annotationDrafts), [annotationMessages, annotationDrafts]);
+  const annotationNumbers = React.useMemo(() => {
+    const target = activeEditAnnotationTarget;
+    if (!target) return baseAnnotationNumbers;
+    const hasSource = annotationMessages.some((message) => message.id === target.rowId);
+    const projected = hasSource
+      ? annotationMessages.map((message) => message.id === target.rowId ? { ...message, annotations: target.items } : message)
+      : [...annotationMessages, { id: target.rowId, messageId: target.messageId, status: target.status, role: 'user', annotations: target.items }];
+    const targetEntry = projected.find((message) => message.id === target.rowId);
+    const drafts = annotationDrafts.filter((draft) => !target.originalIds.includes(draft.id));
+    if (!targetEntry || !isSubmittedAnnotationMessage(targetEntry)) drafts.push(...target.items);
+    return numberAnnotations(projected, drafts);
+  }, [activeEditAnnotationTarget, annotationDrafts, annotationMessages, baseAnnotationNumbers]);
   // 会话详情里的日期头：只在消息自身的 created_at 跨天处出现（见 model/day-separators.js）。
   // 只给渲染用——批注、↑ 历史回填、「最后一轮才能重试/编辑」这些判据继续拿原样的 messages。
   const listRows = React.useMemo(() => withDaySeparators(messages), [messages]);
@@ -198,6 +229,23 @@ export function ChatPanel({
     if (pending?.conversationId === conversationId) pending?.action?.();
   }, [rowWindow, conversationId]);
   const saveAnnotation = (item) => {
+    const editTarget = activeEditAnnotationTarget;
+    const editItem = Boolean(editTarget) && (
+      editTarget.items.some((draft) => draft.id === item.id)
+        || editTarget.originalIds.includes(item.id)
+        || !annotationSnapshots.some((draft) => draft.id === item.id)
+    );
+    if (editItem) {
+      const exists = editTarget.items.some((draft) => draft.id === item.id);
+      const next = exists
+        ? editTarget.items.map((draft) => draft.id === item.id ? item : draft)
+        : [...editTarget.items, item];
+      const error = annotationError(next);
+      if (error) { onToast?.('warn', error); return false; }
+      setEditAnnotationTarget((current) => current && current.conversationId === editTarget.conversationId
+        && current.rowId === editTarget.rowId ? { ...current, items: next } : current);
+      return true;
+    }
     const exists = annotationSnapshots.some((draft) => draft.id === item.id);
     const next = exists ? annotationSnapshots.map((draft) => draft.id === item.id ? item : draft) : [...annotationSnapshots, item];
     const error = annotationError(next);
@@ -208,11 +256,50 @@ export function ChatPanel({
       : [...previous, item]);
     return true;
   };
-  const highlightedAnnotations = React.useMemo(() => [
-    ...annotationMessages.filter(isSubmittedAnnotationMessage).flatMap((m) => (m.annotations || [])
-      .map((item) => ({ item, index: annotationNumbers.get(item.id), key: `${m.messageId || m.id}:${item.id}` }))),
-    ...annotationDrafts.map((item) => ({ item, index: annotationNumbers.get(item.id), key: `draft:${item.id}` })),
-  ], [annotationMessages, annotationDrafts, annotationNumbers]);
+  const beginEditAnnotations = React.useCallback((message) => {
+    const items = Array.isArray(message?.annotations) ? message.annotations.map((item) => ({ ...item })) : [];
+    setEditAnnotationTarget({
+      conversationId,
+      rowId: message.id,
+      messageId: message.messageId || null,
+      status: message.status || null,
+      originalIds: items.map((item) => item.id),
+      items,
+    });
+  }, [conversationId]);
+  const removeEditAnnotation = React.useCallback((item) => {
+    setEditAnnotationTarget((current) => current && current.conversationId === conversationId
+      ? { ...current, items: current.items.filter((draft) => draft.id !== item.id) }
+      : current);
+  }, [conversationId]);
+  const endEditAnnotations = React.useCallback((rowId) => {
+    setEditAnnotationTarget((current) => (!rowId || current?.rowId === rowId ? null : current));
+  }, []);
+  const highlightedAnnotations = React.useMemo(() => {
+    const target = activeEditAnnotationTarget;
+    if (!target) {
+      return [
+        ...annotationMessages.filter(isSubmittedAnnotationMessage).flatMap((m) => (m.annotations || [])
+          .map((item) => ({ item, index: annotationNumbers.get(item.id), key: `${m.messageId || m.id}:${item.id}` }))),
+        ...annotationDrafts.map((item) => ({ item, index: annotationNumbers.get(item.id), key: `draft:${item.id}` })),
+      ];
+    }
+    const hidden = new Set([...target.originalIds, ...target.items.map((item) => item.id)]);
+    const entries = [];
+    for (const m of annotationMessages.filter(isSubmittedAnnotationMessage)) {
+      if (m.id === target.rowId) continue;
+      for (const item of m.annotations || []) {
+        if (!hidden.has(item.id)) entries.push({ item, index: annotationNumbers.get(item.id), key: `${m.messageId || m.id}:${item.id}` });
+      }
+    }
+    for (const item of annotationDrafts) {
+      if (!hidden.has(item.id)) entries.push({ item, index: annotationNumbers.get(item.id), key: `draft:${item.id}` });
+    }
+    for (const item of target.items) {
+      entries.push({ item, index: annotationNumbers.get(item.id), key: `edit:${target.rowId}:${item.id}` });
+    }
+    return entries;
+  }, [activeEditAnnotationTarget, annotationDrafts, annotationMessages, annotationNumbers]);
 
   // Collect user messages for ArrowUp history navigation (most recent first).
   const userMessageHistory = React.useMemo(() => {
@@ -224,10 +311,20 @@ export function ChatPanel({
 
   // run config（provider/model/reasoning）现在由 ChatComposer 持有——它选哪个模型，
   // 重跑和编辑就用哪个，所以这里只记它通报回来的那一份。
+  const [composerAgentId, setComposerAgentId] = React.useState('');
   const composerRunConfigRef = React.useRef(null);
   const handleComposerRunConfig = React.useCallback((config) => {
     composerRunConfigRef.current = config;
+    const nextAgentId = String(config?.agentId || '');
+    setComposerAgentId((previous) => previous === nextAgentId ? previous : nextAgentId);
   }, []);
+  // 编辑重发和重试一样按当前输入框的 Agent 发送，所以斜杠面板也取同一份 skill 目录。
+  const editSkills = React.useMemo(() => {
+    const options = Array.isArray(agentOptions) ? agentOptions : [];
+    const selectedAgentId = composerAgentId || lockedAgentId || defaultAgentId || options[0]?.id || '';
+    const selectedAgent = options.find((item) => item.id === selectedAgentId);
+    return Array.isArray(selectedAgent?.skills) ? selectedAgent.skills : [];
+  }, [agentOptions, composerAgentId, lockedAgentId, defaultAgentId]);
 
   // AppShell's handler factories return fresh functions on each stream batch.
   // Stable row callbacks dispatch to the latest *committed* handlers/config.
@@ -235,8 +332,8 @@ export function ChatPanel({
   React.useLayoutEffect(() => {
     rowActionRef.current = { onForkMessage, onRetryTask, onEditMessage, onLoadTaskSteps };
   });
-  const loadTaskSteps = React.useCallback((id, taskId, signal) => (
-    rowActionRef.current.onLoadTaskSteps?.(id, taskId, signal)
+  const loadTaskSteps = React.useCallback((id, taskId, signal, traceTaskIds) => (
+    rowActionRef.current.onLoadTaskSteps?.(id, taskId, signal, traceTaskIds)
   ), []);
   const stepsHandler = onLoadTaskSteps ? loadTaskSteps : undefined;
   // Fork failures are server rejections (stale history, missing resource), not
@@ -259,7 +356,7 @@ export function ChatPanel({
     const onRetry = rowActionRef.current.onRetryTask;
     return onRetry?.(message.taskId, { ensureSaved: current.ensureSaved, inputId: message.inputId });
   }, []);
-  const editMessage = React.useCallback(async (text, message) => {
+  const editMessage = React.useCallback(async (text, message, editPayload) => {
     const current = composerRunConfigRef.current;
     if (!current?.provider || !current.modelId) {
       throw new Error(uiText('Select an available provider and model before resending. Your changes have not been sent.'));
@@ -267,7 +364,7 @@ export function ChatPanel({
     // Claim the edit in its source runtime before waiting for configuration,
     // just like Retry, so Stop can cancel it and navigation cannot retarget it.
     const onEdit = rowActionRef.current.onEditMessage;
-    return onEdit?.(message.taskId, text, { ensureSaved: current.ensureSaved, inputId: message.inputId });
+    return onEdit?.(message.editTaskId || message.taskId, text, { ensureSaved: current.ensureSaved, inputId: message.inputId }, editPayload);
   }, []);
 
   // 批注校验要赶在送出发文之前跑，并把批注快照一起交给 onSend。
@@ -408,20 +505,31 @@ export function ChatPanel({
     below: range.below,
     annotationNumbers,
     actionsDisabled: running || submitPending || taskActionsPending || Boolean(stopError),
-    lastTaskId: latestTaskId || messages.at(-1)?.taskId,
+    editAnnotationTarget: activeEditAnnotationTarget,
+    onBeginEditAnnotations: beginEditAnnotations,
+    onEditAnnotation: editAnnotation,
+    onRemoveEditAnnotation: removeEditAnnotation,
+    onEndEditAnnotations: endEditAnnotations,
+    lastTaskId: messages.findLast((row) => row.taskId)?.taskId || latestTaskId || null,
     retryPendingTaskId,
     onForkMessage: forkMessage,
     onRetryTask: retryMessage,
     onEditMessage: editMessage,
+    skills: editSkills,
     onPreviewImage: openImagePreview,
     onAnnotationJump: jumpToAnnotation,
-  }), [stepsHandler, conversationId, windowedRows, rowWindow, range, annotationNumbers, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, openImagePreview, jumpToAnnotation]);
+    onToast,
+  }), [stepsHandler, conversationId, windowedRows, rowWindow, range, annotationNumbers, activeEditAnnotationTarget, beginEditAnnotations, editAnnotation, removeEditAnnotation, endEditAnnotations, running, submitPending, latestTaskId, taskActionsPending, retryPendingTaskId, stopError, messages, forkMessage, retryMessage, editMessage, editSkills, openImagePreview, jumpToAnnotation, onToast]);
   // 下一次会话切换时，这一份就是被留在原地的那个分组。
   liveGroupRef.current = liveGroup;
   const composerInputRef = React.useRef(null);
   // 保存批注后把光标交回输入框：FloatingFocusManager 的 returnFocus 只在“焦点没被
   // 移走”时才还原，所以先同步聚焦一次，下一帧再兜一次，避免被它抢回去。
   const focusComposerInput = React.useCallback(() => {
+    if (editAnnotationTargetRef.current) {
+      const editor = document.querySelector('.chat-row-group:not([hidden]) .aui-edit-message textarea');
+      if (editor) { editor.focus(); return; }
+    }
     composerInputRef.current?.focusAtEnd?.();
     requestAnimationFrame(() => composerInputRef.current?.focusAtEnd?.());
   }, []);
@@ -489,6 +597,7 @@ export function ChatPanel({
         onToast={onToast}
         onStop={onStop}
         onSent={showLatest}
+        continuationTaskId={continuationTaskId}
         activeTaskText={activeTaskText}
         petRunState={petRunState}
         petActivityState={petActivityFromMessages(messages, petTask?.taskId || petTask?.task_id || petTask?.id, petRunState)}
@@ -533,7 +642,7 @@ export function ChatPanel({
         contextUsage={contextUsage}
       />
       <MessageAnnotations key={conversationId || 'draft'} ref={annotationUiRef} onNavigate={stopFollowingLatest} listRef={listRef}
-        items={highlightedAnnotations} drafts={annotationDrafts} onSave={saveAnnotation} onSaved={focusComposerInput} onError={(message) => { if (message) onToast?.('warn', message); }} />
+        items={highlightedAnnotations} drafts={activeEditAnnotationTarget ? activeEditAnnotationTarget.items : annotationDrafts} onSave={saveAnnotation} onSaved={focusComposerInput} onError={(message) => { if (message) onToast?.('warn', message); }} />
       <ImagePreviewOverlay image={previewImage} onClose={closeImagePreview} />
     </section>
   );

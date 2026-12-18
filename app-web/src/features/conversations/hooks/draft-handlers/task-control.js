@@ -1,3 +1,5 @@
+import { normalizeRuntimeEvent, runtimeEventToLog } from '../../../../core/runtime-events.js';
+
 // 任务控制与清理：排队指令、取消任务、删除会话前先把这一轮停下来。
 export function createTaskControlHandlers(ctx) {
   const {
@@ -99,6 +101,52 @@ export function createTaskControlHandlers(ctx) {
     return payload;
   }
 
+  async function steerTaskInput(taskId, input, ownerConversationId) {
+    if (!ownerConversationId) throw new Error('task input requires a conversation owner');
+    function updateLog(change) {
+      updateTaskRuntimeState((state) => {
+        const task = state?.tasksById?.[taskId];
+        if (!task) return state;
+        const eventLog = change(task.eventLog || []);
+        if (eventLog === task.eventLog) return state;
+        return { ...state, tasksById: { ...state.tasksById, [taskId]: { ...task, eventLog } } };
+      }, ownerConversationId);
+    }
+    const optimistic = {
+      type: 'task_input_promoted', eventId: crypto.randomUUID(),
+      inputId: input.id, inputMode: 'steering', message: input.text,
+      timestamp: new Date().toISOString(),
+    };
+    updateLog((events) => {
+      const queued = events.find((event) => event.type === 'task_input_queued'
+        && (event.inputId || event.input_id) === input.id);
+      return [...events, { ...optimistic,
+        annotations: queued?.annotations || input.annotations || [],
+        imageAttachments: queued?.imageAttachments || input.imageAttachments || [],
+      }];
+    });
+    const rollback = () => updateLog((events) => events.filter((event) => event.eventId !== optimistic.eventId));
+    try {
+      const response = await apiFetch(`${API_BASE}/api/tasks/${taskId}/inputs/${input.id}/steer`, { method: 'POST' });
+      if (response.status === 409) { rollback(); return; }
+      if (!response.ok) throw new Error('Failed to send queued message.');
+      const payload = await response.json();
+      if (payload.event) {
+        const receipt = runtimeEventToLog(normalizeRuntimeEvent(payload.event));
+        updateLog((events) => {
+          if (!events.some((event) => event.eventId === optimistic.eventId)) return events;
+          return events.flatMap((event) => {
+            if (event.eventId === optimistic.eventId) return [receipt];
+            return event.eventId === receipt.eventId ? [] : [event];
+          });
+        });
+      }
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+  }
+
   async function cancelActiveConversationTask(nextConversationId) {
     if (!nextConversationId) return null;
     return apiFetch(`${API_BASE}/api/conversations/${nextConversationId}/tasks/cancel`, {
@@ -156,6 +204,7 @@ export function createTaskControlHandlers(ctx) {
   return {
     cancelActiveTask,
     queueTaskInput,
+    steerTaskInput,
     cancelActiveConversationTask,
     stopConversationRuntimeBeforeDelete,
   };

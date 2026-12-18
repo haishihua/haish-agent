@@ -75,6 +75,7 @@ export function FileTree({
   totalAdditions,
   totalDeletions,
   defaultOpen,
+  onPreviewRequest,
   className = '',
   ...rest
 }) {
@@ -89,6 +90,7 @@ export function FileTree({
   const hideTimer = useRef(0);
   const tipRef = useRef(null);
   const pointerRef = useRef(null);
+  const tipNode = tip ? rows.find((node) => node.kind === 'file' && node.path === tip.path) || tip.node : null;
 
   // Keep the card open while the pointer travels toward its facing edge.
   // This safe triangle bridges the gap without delaying intentional dismissal.
@@ -157,7 +159,7 @@ export function FileTree({
     card.style.left = `${Math.max(8, left)}px`;
     card.style.top = `${Math.max(8, Math.min(top, topLimit))}px`;
     card.style.visibility = 'visible';
-  }, [tip]);
+  }, [tip, tipNode]);
 
   useEffect(() => () => {
     window.clearTimeout(showTimer.current);
@@ -199,6 +201,7 @@ export function FileTree({
       hideTimer.current = window.setTimeout(() => setTip(null), TIP_HIDE_DELAY);
       return;
     }
+    onPreviewRequest?.();
     showTimer.current = window.setTimeout(() => {
       if (!element?.isConnected) return;
       const rect = element.getBoundingClientRect();
@@ -229,6 +232,7 @@ export function FileTree({
   };
   const toggleTree = () => {
     dropTip();
+    if (!open) onPreviewRequest?.();
     setOpen((value) => !value);
   };
   const toggleDir = (dir) => {
@@ -291,7 +295,7 @@ export function FileTree({
             onMouseEnter={keepTip}
             onMouseLeave={scheduleTipHide}
           >
-            {tip.node.diffs?.length ? tip.node.diffs.map((diff, index) => (
+            {tipNode?.diffs?.length ? tipNode.diffs.map((diff, index) => (
               <DiffDetail key={index} view={{ path: tip.path, body: diff,
                 added: diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).length,
                 removed: diff.split('\n').filter(line => line.startsWith('-') && !line.startsWith('---')).length }} />

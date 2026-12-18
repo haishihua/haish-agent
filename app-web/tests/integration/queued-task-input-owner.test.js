@@ -64,6 +64,42 @@ function harness() {
   return { drafts, deploy, conversationIdRef, runtimes, post, upload, requests, uploads, writes, append, resolvePost, inputs, taskB };
 }
 
+test('send now appears in the trace before HTTP confirmation, then reconciles SSE and replay', async () => {
+  const h = harness();
+  h.append({ ...queued, payload: { ...input, mode: 'follow_up' } });
+  const sending = h.drafts.steerTaskInput('task-a', { id: 'input', text: 'steer' }, 'a');
+  assert.equal(h.requests[0].url, 'http://runtime/api/tasks/task-a/inputs/input/steer');
+  assert.equal(h.inputs().length, 1);
+  assert.equal(h.inputs()[0].status, 'pending');
+  assert.equal(h.inputs()[0].images[0].image_id, 'image');
+  const promotion = { ...queued, type: 'task_input_promoted', event_id: 'promoted',
+    payload: { ...input, mode: 'steering' } };
+  h.conversationIdRef.current = 'b';
+  h.append(promotion);
+  h.append(applied);
+  h.post.resolve({ ok: true, json: async () => ({ event: promotion }) });
+  await sending;
+  assert.equal(h.inputs().length, 1);
+  assert.equal(h.inputs()[0].status, 'applied');
+  assert.equal(h.runtimes.get('a').taskRuntimeState.tasksById['task-a'].eventLog
+    .filter((event) => event.type === 'task_input_promoted').length, 1);
+  assert.equal(h.runtimes.get('b').taskRuntimeState.tasksById['task-b'], h.taskB);
+});
+
+for (const status of [500, 409]) {
+  test(`send now removes the temporary trace entry on HTTP ${status}`, async () => {
+    const h = harness();
+    h.append({ ...queued, payload: { ...input, mode: 'follow_up' } });
+    const sending = h.drafts.steerTaskInput('task-a', { id: 'input', text: 'steer' }, 'a');
+    assert.equal(h.inputs().length, 1);
+    const settled = status === 409 ? sending : assert.rejects(sending, /Failed to send/);
+    h.post.resolve({ ok: false, status });
+    await settled;
+    assert.deepEqual(h.inputs(), []);
+    assert.equal(h.runtimes.get('a').taskRuntimeState.tasksById['task-a'].eventLog.length, 1);
+  });
+}
+
 test('a follow-up appears before upload and receives the server input ID on acceptance', async () => {
   const h = harness();
   const receipts = [];

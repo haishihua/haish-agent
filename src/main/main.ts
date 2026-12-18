@@ -712,16 +712,24 @@ ipcMain.handle('fs:read-file', async (_event, projectId: string, relativePath: s
   };
 });
 
-// Markdown answers link to files this machine produced. Opening one is always a
-// user click and always the OS default application (the same thing a Finder
-// double-click does); the renderer never reads the target itself.
+// Electron shows the item in the platform's file manager and selects it when supported.
 ipcMain.handle('fs:open-path', async (_event, target: string): Promise<OpenPathResult> => {
-  const value = typeof target === 'string' ? target.trim() : '';
+  const value = typeof target === 'string' ? target : '';
   if (!value || value.includes('\0') || /[\r\n]/.test(value) || !path.isAbsolute(value)) {
-    return { ok: false, error: 'Only absolute local paths can be opened.' };
+    return { ok: false, error: 'Only absolute local paths can be shown in the file manager.' };
   }
-  const error = await shell.openPath(value);
-  return error ? { ok: false, error: `Could not open ${value}: ${error}` } : { ok: true };
+  // The Windows shell requires native path separators.
+  const localPath = path.normalize(value);
+  try {
+    await fs.lstat(localPath);
+    shell.showItemInFolder(localPath);
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      ? 'The target does not exist.'
+      : error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Could not show ${localPath} in the file manager. ${message}` };
+  }
 });
 
 app

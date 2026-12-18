@@ -6,6 +6,12 @@ export const EMPTY_SKILLS = [];
 export const EMPTY_HISTORY = [];
 export const EMPTY_ANNOTATIONS = [];
 
+// ChatComposer 与消息编辑框共用同一份图片准入规则，避免两边能发的图不一致。
+export const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+export const CHAT_IMAGE_ACCEPTED_MIME = new Set([
+  'image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif',
+]);
+
 // 路径引用超过 Lexical 文本上限时的同一句提示：insertLocalPaths 与 onPathLimit
 // 两个入口共用，措辞必须完全一致，否则用户会看到两种说法。
 export const PATH_LIMIT_NOTICE =

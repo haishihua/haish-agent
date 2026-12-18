@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLocale } from '../../../../shared/lib/locale.js';
 import './submission-loading.css';
-import { ArrowUp, LoaderCircle, Square } from 'lucide-react';
+import { ArrowUp, LoaderCircle, Play, Square } from 'lucide-react';
 import { PortalTooltip } from '../../../../shared/ui/PortalTooltip.jsx';
 import { MetalActionEffect } from '../../../../shared/ui/MotionEffects.jsx';
 import { resolveSendGate } from '../../model/send-gate.js';
@@ -33,6 +33,7 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
     sendBeamActive,
     goal,
     sendGate,
+    continuing = false,
   } = sendState;
   // 纠偏分支只换上下文、不换判据：这次发送复用已经在跑的那条任务，不写 run config，
   // 所以配置同步 / Agent 可用 / 模型路由三条不参与，多出来的只有「上一笔纠偏还在飞」。
@@ -69,11 +70,13 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
           </button>
         </MetalActionEffect>
       ) : (
-        <PortalTooltip text={t(sendGate.blockedReason)} position="above">
+        <PortalTooltip text={sendGate.blockedReason} position="above">
           <span className="chat-send-tooltip-trigger" tabIndex={sendGate.blockedReason ? 0 : undefined}>
             <MetalActionEffect active={sendBeamActive}>
-              <button type="submit" className="chat-send" disabled={!sendGate.canSend} aria-busy={waitingForSend} aria-label={t(goal ? 'Run Goal Loop' : 'Send')}>
-                <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />
+              <button type="submit" className={`chat-send${continuing ? ' is-continue' : ''}`} disabled={!sendGate.canSend} aria-busy={waitingForSend} aria-label={t(continuing ? 'Continue task' : (goal ? 'Run Goal Loop' : 'Send'))}>
+                {continuing
+                  ? <Play className="chat-send-icon chat-continue-icon" strokeWidth={2} aria-hidden="true" />
+                  : <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />}
               </button>
             </MetalActionEffect>
           </span>

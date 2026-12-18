@@ -86,6 +86,7 @@ export function handleRunFinished(scope, event) {
         run.workflowSnapshot || null,
       ),
       sourceTaskId: persistedTask?.source_task_id || run.sourceTaskId || null,
+      continuationOfTaskId: persistedTask?.continuation_of_task_id || run.continuationOfTaskId || null,
       userMessageId: persistedTask?.user_message_id || run.userMessageId || null,
       annotations: persistedTask?.annotations ?? run.annotations ?? [],
       displayText: persistedTask?.display_text ?? run.displayText ?? null,
@@ -109,6 +110,9 @@ export function handleRunFinished(scope, event) {
       answerImages: persistedAnswerImages.length > 0
         ? persistedAnswerImages
         : (run.answerImages || []),
+      changedFiles: Array.isArray(persistedTask?.changed_files)
+        ? persistedTask.changed_files
+        : (run.changedFiles || []),
       // 终态是服务端落盘后的权威答案：图片固化会改写路径，不能因为
       // final_answer 已经先到就继续保留旧文本；没有终态正文时才回退到
       // 流式缓冲。

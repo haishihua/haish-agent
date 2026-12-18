@@ -21,6 +21,11 @@ export function stripChatImageAugmentation(value) {
   return { text, imageRefs };
 }
 
+export function injectedSkillName(value) {
+  const match = String(value || '').match(/^\s*Use the ([a-z0-9_.-]+) skill\.(?:\s+|$)/i);
+  return match ? match[1] : '';
+}
+
 export function stripInjectedSkillInstruction(value) {
   return String(value || '')
     .replace(/^\s*Use the [a-z0-9_.-]+ skill\.(?:\s+|$)/i, '')

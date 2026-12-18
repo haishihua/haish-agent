@@ -81,6 +81,21 @@ function entriesOf(task) {
   return entries;
 }
 
+// 历史回答只有任务摘要、不加载事件日志时，用服务端折叠好的改文件汇总兜底。
+function summaryFilesOf(task) {
+  const files = [];
+  for (const entry of Array.isArray(task?.changedFiles) ? task.changedFiles : []) {
+    const path = normalizeFilePath(entry?.path);
+    if (!path) continue;
+    files.push({
+      path,
+      additions: Math.max(Number(entry?.additions) || 0, 0),
+      deletions: Math.max(Number(entry?.deletions) || 0, 0),
+    });
+  }
+  return files;
+}
+
 /**
  * 折叠一轮任务里的写文件调用：按 path 去重、跳过没有改动的终态、累加 resolved 调用的增删。
  * 纯函数（不碰 React、不读缓存），行数一律来自工具结果。
@@ -222,10 +237,12 @@ const CHANGED_FILES_CACHE = new WeakMap();
 export function changedFilesForTask(task) {
   if (!task || typeof task !== 'object') return emptyChangedFiles();
   const cached = CHANGED_FILES_CACHE.get(task);
-  if (cached && cached.eventLog === task.eventLog && cached.toolCalls === task.toolCalls) {
+  if (cached && cached.eventLog === task.eventLog && cached.toolCalls === task.toolCalls
+    && cached.changedFiles === task.changedFiles) {
     return cached.result;
   }
-  const files = collectChangedFiles(task);
+  const collected = collectChangedFiles(task);
+  const files = collected.length ? collected : summaryFilesOf(task);
   const nodes = fileTreeNodes(files);
   const result = {
     files,
@@ -234,10 +251,50 @@ export function changedFilesForTask(task) {
     totalAdditions: files.reduce((total, file) => total + file.additions, 0),
     totalDeletions: files.reduce((total, file) => total + file.deletions, 0),
   };
-  CHANGED_FILES_CACHE.set(task, { eventLog: task.eventLog, toolCalls: task.toolCalls, result });
+  CHANGED_FILES_CACHE.set(task, {
+    eventLog: task.eventLog,
+    toolCalls: task.toolCalls,
+    changedFiles: task.changedFiles,
+    result,
+  });
   return result;
 }
 
 function emptyChangedFiles() {
   return { files: [], nodes: [], count: 0, totalAdditions: 0, totalDeletions: 0 };
+}
+
+/** 合并同一轮多次尝试真正改过的文件；同一路径的增删行数累加。 */
+export function mergeChangedFiles(...groups) {
+  const files = new Map();
+  for (const group of groups) {
+    for (const file of Array.isArray(group?.files) ? group.files : []) {
+      const path = normalizeFilePath(file?.path);
+      if (!path) continue;
+      const additions = Math.max(Number(file?.additions) || 0, 0);
+      const deletions = Math.max(Number(file?.deletions) || 0, 0);
+      const diffs = Array.isArray(file?.diffs) ? file.diffs.filter(Boolean) : [];
+      const existing = files.get(path);
+      if (existing) {
+        existing.additions += additions;
+        existing.deletions += deletions;
+        if (diffs.length) (existing.diffs ||= []).push(...diffs);
+        continue;
+      }
+      files.set(path, {
+        path,
+        additions,
+        deletions,
+        ...(diffs.length ? { diffs: [...diffs] } : {}),
+      });
+    }
+  }
+  const entries = [...files.values()];
+  return {
+    files: entries,
+    nodes: fileTreeNodes(entries),
+    count: entries.length,
+    totalAdditions: entries.reduce((total, file) => total + file.additions, 0),
+    totalDeletions: entries.reduce((total, file) => total + file.deletions, 0),
+  };
 }

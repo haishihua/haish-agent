@@ -14,7 +14,7 @@ import {
 } from '../lib/image-generation-effect.js';
 import { PATH_IMAGE_RETRY_DELAYS_MS, probeImageStatus, withRetryParam } from '../lib/markdown-image-retry.js';
 import { prefersReducedMotion } from '../lib/reduced-motion.js';
-import { localFileHref, localFilePath, openLocalFile } from '../lib/local-file-link.js';
+import { localFileHref, localFilePath, openLocalFile, rehypeLocalFileLinks } from '../lib/local-file-link.js';
 import { notifyToast } from '../lib/toast.js';
 import { MarkdownBlockCode } from './deferred-code-block.jsx';
 import { AppIcon } from './AppIcon.jsx';
@@ -37,6 +37,7 @@ const ImagePreviewContext = React.createContext(null);
 const [sanitizePlugin, sanitizeSchema] = defaultRehypePlugins.sanitize;
 const MARKDOWN_REHYPE_PLUGINS = [
   defaultRehypePlugins.raw,
+  rehypeLocalFileLinks,
   [sanitizePlugin, {
     ...sanitizeSchema,
     protocols: {
@@ -66,20 +67,25 @@ const HARD_BREAK_REMARK_PLUGINS = [...STREAMDOWN_REMARK_PLUGINS, remarkHardBreak
 const CODE_COMPONENTS = { pre: MarkdownBlockCode };
 const LINK_CLASS = 'wrap-anywhere font-medium text-primary underline';
 
-// 答案里的链接指向本机文件时，点击必须去打开那个文件，而不是让渲染层导航走：
-// `file://`、绝对路径、`sandbox:` 和相对路径都先解析成绝对路径（见
-// shared/lib/local-file-link.js），再交给桌面端用系统默认应用打开。
-// 解析不出来的目标保持原来的普通链接行为（http(s) 等）。
+// 本地路径由桌面端在系统文件管理器中定位。
 function MarkdownLink({ href, children, className, node, title, ...rest }) {
   const value = String(href || '');
   const classes = className ? `${LINK_CLASS} ${className}` : LINK_CLASS;
   if (value === 'streamdown:incomplete-link') {
     return <span className="wrap-anywhere font-medium" data-incomplete="true" data-streamdown="link">{children}</span>;
   }
+  if (!value) return <span>{children}</span>;
   const target = localFilePath(value);
   if (!target) {
     return <a {...rest} className={classes} data-streamdown="link" href={href} rel="noreferrer" target="_blank" title={title}>{children}</a>;
   }
+  const reveal = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openLocalFile(value).then((result) => {
+      if (!result.ok) notifyToast('error', result.error);
+    });
+  };
   return (
     <a
       {...rest}
@@ -89,13 +95,9 @@ function MarkdownLink({ href, children, className, node, title, ...rest }) {
       href={href}
       rel="noreferrer"
       title={title || target}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        openLocalFile(value).then((result) => {
-          if (result.ok) return;
-          notifyToast('error', result.error);
-        });
+      onClick={reveal}
+      onAuxClick={(event) => {
+        if (event.button === 1) reveal(event);
       }}
     >{children}</a>
   );
@@ -335,8 +337,7 @@ function safeMarkdownUrl(url, key) {
   if (key === 'src' && (parseImageMarker(value) || isChatImagePreviewUrl(value))) return value;
   if (key === 'href') {
     if (/^(?:mailto:|#)/i.test(value)) return value;
-    // Local targets keep a real `file://` href so the anchor stays a link (and a
-    // middle-click still lands on the file); MarkdownLink intercepts the click.
+    // MarkdownLink uses the canonical file URI for native reveal actions.
     return localFileHref(value) || null;
   }
   return null;

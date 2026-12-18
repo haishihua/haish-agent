@@ -39,7 +39,7 @@ export function petActivityFromWorkflow(task, runState) {
 export function petTargetState({ runState, running, submitPending, activityState }) {
   if (runState === 'waiting_input' || runState === 'approval') return 'thinking';
   if (running || submitPending || runState === 'running') {
-    // The activity resolver calls the displayed "Thinking" state composing.
+    // The activity resolver calls the displayed "Reasoning" state composing.
     // Listening stays in the thinking pose while awaiting user input or approval.
     if (!activityState || ['composing', 'thinking', 'searching', 'listening'].includes(activityState)) return 'thinking';
     return 'working';

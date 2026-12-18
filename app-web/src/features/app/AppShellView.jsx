@@ -25,6 +25,7 @@ import { AppToastStack } from './components/AppToast.jsx';
 import { GoalPreparingPage } from './components/GoalPreparingPage.jsx';
 import { latestChatTaskId } from './model/chat-rows.js';
 import { isDraftEntrySelected } from '../conversations/model/new-entry.js';
+import { useLatestCallbacks } from '../../shared/lib/useLatestCallbacks.js';
 
 const SettingsPage = React.lazy(() => import('../settings/components/SettingsPage.jsx').then((module) => ({ default: module.SettingsPage })));
 
@@ -76,7 +77,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
     loadTaskSteps, chatMessages, taskRuntimeState, conversationStopState, conversationRetryPending,
     viewedWorkflowTask,
     getRuntime, conversationLoading, currentConversationRunning, currentConversationRunState, petTask, composerDisabled, submitPending,
-    handleDeploy, handleGoalCommand, handleStop, handleAttachmentSelect, handleAttachmentClear,
+    handleDeploy, steerTaskInput, handleGoalCommand, handleStop, handleAttachmentSelect, handleAttachmentClear,
     composerImageDraftsRef, composerAttachment, uploadState, contextUsage, localWorkspace, activeTaskText,
     llmProviderOptions, llmCatalogReady, openAddChatProvider, chatAgentSelection, defaultAgentId, agentLoading, agentState, setAgentRetry,
     runConfigStorageKey, handleForkMessage, getTaskById,
@@ -86,6 +87,20 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
     setViewedWorkflowTask, executeWorkflowNodeRerun, workflowLoading, workflowOptions, defaultWorkflowId,
     setSelectedWorkflowId, botRunConfigStorageKey,
   } = workflow;
+
+  const stableActions = useLatestCallbacks({
+    showToast, handleToggleViewMode, handleToggleSettings,
+    handleDeleteWorkflowTask, handleRenameProject, handleOpenTaskReport, handleRetryTask,
+    markConversationTaskCompletionsViewed,
+  });
+  const conversationNotices = React.useMemo(
+    () => conversationNoticesFromTasks(taskCompletionNotices),
+    [taskCompletionNotices],
+  );
+  const taskNotices = React.useMemo(
+    () => taskNoticesByTaskId(taskCompletionNotices),
+    [taskCompletionNotices],
+  );
 
   const environmentProjectId = draftConversationRef.current?.id === conversationId
     ? draftConversationRef.current?.projectId : panelWorkspaceState.activeProjectId;
@@ -168,7 +183,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
             workflowSettings={workflowSettingsDraft}
             onWorkflowSettingsChange={setWorkflowSettingsDraft}
             onSave={handleSaveSettingsDraft}
-            onSaveTools={handleSaveToolsSettingsDraft} onToast={showToast}
+            onSaveTools={handleSaveToolsSettingsDraft} onToast={stableActions.showToast}
             onDeleteLlmProvider={handleDeleteLlmProvider}
             onToggleLlmProvider={handleToggleLlmProvider}
             onTogglePresetAgent={handleTogglePresetAgent}
@@ -197,8 +212,8 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
             <ConversationsPanel
               {...panelActions}
               workspaceState={visiblePanelWorkspaceState}
-              terminalNotices={conversationNoticesFromTasks(taskCompletionNotices)}
-              taskTerminalNotices={taskNoticesByTaskId(taskCompletionNotices)}
+              terminalNotices={conversationNotices}
+              taskTerminalNotices={taskNotices}
               activityNotices={taskCompletionNotices}
               activityOwnerId={ownerId}
               activityOpen={activityOpen}
@@ -207,16 +222,16 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
               onSelectActivity={panelActions.onSelectActivity}
               windowFocused={windowFocused}
               acknowledgeActiveConversation={viewMode === 'chat'}
-              onViewConversationCompletions={markConversationTaskCompletionsViewed}
+              onViewConversationCompletions={stableActions.markConversationTaskCompletionsViewed}
               collapsed={conversationPanelCollapsed}
-              onToast={showToast}
+              onToast={stableActions.showToast}
               showTaskRecords={viewMode === 'chat'}
               workflowTaskMode={viewMode !== 'chat'}
               activeTaskId={currentWorkflowTask?.taskId || currentWorkflowTask?.id || null}
-              onDeleteTask={handleDeleteWorkflowTask}
-              onRenameProject={handleRenameProject}
-              onOpenTaskReport={handleOpenTaskReport}
-              onRetryTask={(task) => handleRetryTask(task)}
+              onDeleteTask={stableActions.handleDeleteWorkflowTask}
+              onRenameProject={stableActions.handleRenameProject}
+              onOpenTaskReport={stableActions.handleOpenTaskReport}
+              onRetryTask={stableActions.handleRetryTask}
             />
             {viewMode === 'chat' ? (
               <div className="app-chat-stage">
@@ -239,8 +254,9 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
                         disabledPlaceholder={environmentBlocked ? environmentPlaceholder : undefined}
 	                    submitPending={submitPending}
 	                    onSend={handleDeploy}
+                        onSteerInput={steerTaskInput}
                     onGoalCommand={handleGoalCommand}
-                    onToast={showToast}
+                    onToast={stableActions.showToast}
                     onStop={handleStop}
                     onSelectFile={(file, selectedAgentId) => { handleAttachmentSelect(file, selectedAgentId, 'chat').catch((error) => console.error('attachment upload failed', error)); }}
                     onClearFile={handleAttachmentClear}
@@ -261,7 +277,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
                     onAgentRetry={() => setAgentRetry((attempt) => attempt + 1)}
                     selectionStorageKey={runConfigStorageKey}
                     onForkMessage={handleForkMessage}
-                    onEditMessage={(taskId, text, runConfig) => handleRetryTask(getTaskById(taskId, conversationId), text, runConfig)}
+                    onEditMessage={(taskId, text, runConfig, editPayload) => handleRetryTask(getTaskById(taskId, conversationId), text, runConfig, editPayload)}
                     onRetryTask={(taskId, runConfig) => {
                       const pendingTask = taskRuntimeState.pendingTask;
                       const pendingTaskId = pendingTask?.taskId || pendingTask?.id;
@@ -304,7 +320,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
                       draftScopeId={currentWorkflowTask?.taskId ? `workflow:${currentWorkflowTask.taskId}` : undefined}
                       approvalDraft={Boolean(draftConversationRef.current && !draftConversationRef.current.serverCreated)}
                       executionMode="bot"
-                      onToast={showToast}
+                      onToast={stableActions.showToast}
                       scheduleNodeRuntimeConfigs={botNodeConfigs} onRestoreNodeConfigs={nodeConfigSelection.restore}
                       scopeId={draftConversationRef.current?.id === conversationId ? draftConversationRef.current.composerScopeId : conversationId}
                       onSend={async (text, attachment, modelId, effort, images, agentId, provider, displayText, annotations = []) => {

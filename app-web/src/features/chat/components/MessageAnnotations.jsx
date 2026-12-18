@@ -226,7 +226,7 @@ export const MessageAnnotations = React.forwardRef(function MessageAnnotations({
         role={editor ? 'dialog' : undefined} aria-label={editor ? uiText('Comment on selected text') : undefined}>
         {editor ? <div className="haish-annotation-editor">
           <QuoteBlock item={{ ...editor, comment: '' }} preview />
-          <textarea ref={inputRef} value={comment} maxLength={2000} rows={2} placeholder={uiText('Add an optional comment…')} aria-label={uiText('Optional comment')}
+          <textarea ref={inputRef} value={comment} maxLength={2000} rows={2} placeholder={uiText('Add an optional comment')} aria-label={uiText('Optional comment')}
             onChange={(event) => setComment(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;

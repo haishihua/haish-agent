@@ -15,14 +15,27 @@ export function reconcileFollowUps(previous, inputs) {
   return inputs.map((item) => byId.get(item.id) || item);
 }
 
-export function useFollowUpQueue(taskId, onError, eventLog) {
+// Promoted inputs are already visible as steering in the execution trace.
+export function reconcileEventLog(inputs, eventLog) {
+  if (!inputs.length || !eventLog?.length) return inputs;
+  const delivered = new Set();
+  for (const event of eventLog) {
+    if (event.type === 'task_input_promoted') delivered.add(event.inputId || event.input_id || event.payload?.input_id);
+    if (event.type !== 'task_input_applied') continue;
+    for (const item of event.inputs) delivered.add(item.input_id || item.inputId);
+  }
+  const remaining = inputs.filter((item) => item.sending || !item.id || !delivered.has(item.id));
+  return remaining.length === inputs.length ? inputs : remaining;
+}
+
+export function useFollowUpQueue(taskId, onError, eventLog, onSteer) {
   const [queue, setQueue] = React.useState({ taskId: null, inputs: EMPTY });
   const inputs = queue.taskId === taskId ? queue.inputs : EMPTY;
   const url = `${API_BASE}/api/tasks/${taskId}/inputs`;
 
-  function begin(targetTaskId, { id: key, displayText: text }) {
+  function begin(targetTaskId, { id: key, displayText: text, annotations, imageAttachments }) {
     if (targetTaskId !== taskId) return;
-    const draft = { key, text, id: null };
+    const draft = { key, text, annotations, imageAttachments, id: null };
     setQueue((current) => ({ taskId, inputs: [...(current.taskId === taskId ? current.inputs : EMPTY), draft] }));
     return (id) => {
       setQueue((current) => {
@@ -35,9 +48,9 @@ export function useFollowUpQueue(taskId, onError, eventLog) {
   }
 
   React.useEffect(() => {
-    // While a POST is unresolved a GET might already include its server ID.
-    // Resume reconciliation after the receipt so the card never appears twice.
-    if (!taskId || inputs.some((item) => !item.id)) return;
+    // Pause while a POST is unresolved, so stale snapshots cannot resurrect a
+    // promoted card or duplicate a submission before its server ID arrives.
+    if (!taskId || inputs.some((item) => !item.id || item.sending)) return;
     const controller = new AbortController();
     let timer;
     function schedule() {
@@ -66,28 +79,31 @@ export function useFollowUpQueue(taskId, onError, eventLog) {
   }, [taskId, url, inputs, queue]);
 
   async function act(id, steer) {
+    const input = inputs.find((item) => item.id === id);
+    if (!input || input.sending) return;
+    if (steer) setQueue((current) => current.taskId !== taskId ? current : {
+      taskId, inputs: current.inputs.map((item) => item.id === id ? { ...item, sending: true } : item),
+    });
     try {
-      const response = await apiFetch(`${url}/${id}${steer ? '/steer' : ''}`, { method: steer ? 'POST' : 'DELETE' });
-      if (!response.ok && response.status !== 409) {
-        throw new Error(steer ? 'Failed to send queued message.' : 'Failed to remove queued message.');
+      if (steer) await onSteer(taskId, input);
+      else {
+        const response = await apiFetch(`${url}/${id}`, { method: 'DELETE' });
+        if (!response.ok && response.status !== 409) throw new Error('Failed to remove queued message.');
       }
       setQueue((current) => current.taskId !== taskId ? current : {
         taskId, inputs: current.inputs.filter((item) => item.id !== id),
       });
-    } catch (error) { onError?.('error', translate(error.message)); }
+    } catch (error) {
+      if (steer) setQueue((current) => current.taskId !== taskId ? current : {
+        taskId, inputs: current.inputs.map((item) => item.id === id ? input : item),
+      });
+      onError?.('error', translate(error.message));
+    }
   }
 
-  // A live consumption event can arrive before the POST receipt. Discard the
-  // matching item before paint so later event-log compaction cannot revive it.
   React.useLayoutEffect(() => {
-    if (!inputs.length || !eventLog?.length) return;
-    const applied = new Set();
-    for (const event of eventLog) {
-      if (event.type !== 'task_input_applied') continue;
-      for (const item of event.inputs) applied.add(item.input_id || item.inputId);
-    }
-    const remaining = inputs.filter((item) => !item.id || !applied.has(item.id));
-    if (remaining.length !== inputs.length) setQueue({ taskId, inputs: remaining });
+    const remaining = reconcileEventLog(inputs, eventLog);
+    if (remaining !== inputs) setQueue({ taskId, inputs: remaining });
   }, [taskId, inputs, eventLog]);
-  return { queued: inputs, begin, remove: (id) => act(id, false), steer: (id) => act(id, true) };
+  return { queued: inputs.filter((item) => !item.sending), begin, remove: (id) => act(id, false), steer: (id) => act(id, true) };
 }

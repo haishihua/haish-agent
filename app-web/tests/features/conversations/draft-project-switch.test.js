@@ -25,7 +25,7 @@ function setup() {
 test('switching project keeps the draft identity and composer while changing its execution workspace', () => {
   const { ctx, handlers, workspace, localWorkspace } = setup();
   assert.equal(handlers.switchDraftProject('b'), true);
-  assert.deepEqual(ctx.draftConversationRef.current, { id: 'draft-1', projectId: 'b', workspacePath: '/b', workspaceLabel: 'Beta', executionMode: 'chat', composerScopeId: 'draft-project:a' });
+  assert.deepEqual(ctx.draftConversationRef.current, { id: 'draft-1', projectId: 'b', workspacePath: '/b', workspaceLabel: 'Beta', executionMode: 'chat', composerScopeId: 'draft-project:a', projectChosen: true });
   assert.equal(workspace().activeProjectId, 'b');
   assert.deepEqual(localWorkspace(), { path: '/b', label: 'Beta' });
   assert.equal(ctx.draftConversationIdsRef.current.get('b'), 'draft-1');

@@ -74,6 +74,7 @@ import {
   conversationSettledTaskIds,
   taskIdOf,
 } from '../conversations/model/conversation-run-state.js';
+import { isTerminalStatus } from '../../core/run-status.js';
 import { useConversationRunState } from '../conversations/hooks/useConversationRunState.js';
 import {
   createEmptyTaskRuntimeState,
@@ -231,11 +232,13 @@ export function AppShell() {
   // One remembered blank-chat id per project, so unsent text typed in a new
   // conversation survives switching to another conversation and back.
   const draftConversationIdsRef = useRef(new Map());
+  // 离开草稿切去真会话时留的快照：选过项目或写过字的草稿，回来「新建会话」要恢复它。
+  const retainedDraftRef = useRef(null);
   // Unsent composer text is stored per conversation so switching chats keeps
   // each input box independent. Declared early so draft materialization can rekey it.
   // 只拿动作、不订阅草稿值：草稿存在模块级外置 store 里，由 ChatComposer 自己
   // 订阅（见 usePerConversationDraft），打字不再重渲染整个 shell。
-  const { rekeyDraft: rekeyChatDraft } = usePerConversationDraft(conversationId);
+  const { rekeyDraft: rekeyChatDraft, hasDraftText: hasChatDraftText } = usePerConversationDraft(conversationId);
   // Server conversation created for a draft (e.g. image/file upload) but not yet
   // revealed in the sidebar because the user still has not sent a message.
   const pendingCreatedDetailRef = useRef(null);
@@ -508,7 +511,7 @@ export function AppShell() {
     handleOpenTaskReport, handleRetryTask, handleForkMessage, removeConversationTaskFromWorkspace,
     handleStop, buildDeployRequest, canStartDeployForConversation, failPendingDeploy,
     startDeploy, deployTask, handleSelectWorkflowTask, handleDeleteWorkflowTask,
-    loadTaskSteps, recoverConversationTasks,
+    loadTaskSteps, recoverConversationTasks, steerTaskInput,
   } = useShellHandlers({
     activationApiRef, activeTab, agentContextKey, agentContextKeyRef,
     agentSettingsDraft, applyContextUsage, getContextWindowTokens, beginLlmSettingsWrite, beginToolsSettingsSave,
@@ -517,10 +520,10 @@ export function AppShell() {
     conversationIdRef, conversationReady, conversationReorderChainsRef, conversationReorderVersionsRef,
     conversationSelectionPending, defaultAgentId, defaultWorkflowId, deployApiRef,
     draftApiRef, draftConversationIdsRef, draftConversationRef, draftFirstSendRef,
-    draftServerCreateRef, llmProviderOptions, llmSettingsDraft, modeLocationRef,
+    draftServerCreateRef, hasChatDraftText, llmProviderOptions, llmSettingsDraft, modeLocationRef,
     notifyTaskComplete, ownerIdRef, pendingCreatedDetailRef, projectReorderChainRef,
     projectReorderVersionRef, queuedDeploy, rekeyChatDraft, removeMissingTask,
-    resetContextUsage, runtimeApiRef, runtimesRef, selectedConversationId,
+    resetContextUsage, retainedDraftRef, runtimeApiRef, runtimesRef, selectedConversationId,
     setActiveTab, setAgentCatalog, setAgentLoadState, setAgentRetry,
     setAgentSettingsDraft, setBusy, setComposerAttachment, setContextTask,
     setConversationAttachments, setConversationError, setConversationId, setConversationReady,
@@ -807,7 +810,8 @@ export function AppShell() {
     conversation: currentConversation, options: agentOptions, messages: chatMessages,
     pendingTask: taskRuntimeState.pendingTask, running: currentConversationRunning, queued: queuedDeploy, setWorkspaceState,
   });
-  const submitPending = Boolean(taskRuntimeState.submission || taskRuntimeState.pendingTask || queuedDeploy || conversationStopState.pending || conversationRetryPending);
+  const pendingTaskActive = Boolean(taskRuntimeState.pendingTask && !isTerminalStatus(taskRuntimeState.pendingTask.status));
+  const submitPending = Boolean(taskRuntimeState.submission || pendingTaskActive || queuedDeploy || conversationStopState.pending || conversationRetryPending);
 
   const composerDisabled = Boolean(conversationStopState.error) || uploadState.active
     || settingsMode
@@ -819,12 +823,12 @@ export function AppShell() {
     workspaceState, viewMode, setConversationPanelCollapsed, setTaskCompletionNotices,
     markConversationTaskCompletionsViewed, showToast, handleAddProject, handleSelectProject,
     handleToggleProject, handleRemoveProject,
-    handleAddConversation: async (projectId) => {
+    handleAddConversation: async (projectId, options) => {
       const inherited = viewMode !== 'chat'
         ? inheritedTaskNodeConfigs(selectedWorkflow, currentWorkflowTask, botNodeConfigs, llmProviderOptions)
         : null;
       const workflowId = selectedWorkflow?.workflow_id || selectedWorkflow?.id;
-      await handleAddConversation(projectId);
+      await handleAddConversation(projectId, options);
       if (inherited && draftConversationRef.current?.id === conversationIdRef.current) {
         const targetKey = `${buildRunConfigStorageKey(ownerId, 'chat', conversationIdRef.current)}.bot`;
         nodeConfigSelection.restore(inherited, workflowId, targetKey);
@@ -882,7 +886,7 @@ export function AppShell() {
         },
         viewedWorkflowTask,
         getRuntime, conversationLoading, currentConversationRunning, currentConversationRunState, petTask, composerDisabled, submitPending,
-        handleDeploy, handleGoalCommand, handleStop, handleAttachmentSelect, handleAttachmentClear,
+        handleDeploy, steerTaskInput, handleGoalCommand, handleStop, handleAttachmentSelect, handleAttachmentClear,
         composerImageDraftsRef, composerAttachment, uploadState, contextUsage, localWorkspace, activeTaskText,
         llmProviderOptions, llmCatalogReady, openAddChatProvider, chatAgentSelection, defaultAgentId, agentLoading, agentState, setAgentRetry,
         runConfigStorageKey, handleForkMessage, getTaskById,

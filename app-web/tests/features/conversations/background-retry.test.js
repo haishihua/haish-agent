@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-globalThis.window = {};
+globalThis.window = { addEventListener() {}, removeEventListener() {} };
 const { createConversationRuntime } = await import('../../../src/features/conversations/hooks/createConversationRuntime.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');
 const { createConversationHandlers } = await import('../../../src/features/conversations/hooks/createConversationHandlers.js');

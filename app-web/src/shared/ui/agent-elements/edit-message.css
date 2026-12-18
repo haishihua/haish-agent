@@ -1,6 +1,6 @@
 /* Keep the reading width, with the separate inset field from Elements. */
 .chat-message-row.user .message-speech-body.is-editing {
-  border-radius: 20px; border-color: rgb(218 221 239 / 12%); background: #202126;
+  border-radius: 20px; border-color: transparent; background: #202126;
 }
 /* 编辑框宽度固定成“消息区域的内容宽”，不再跟着被编辑消息的气泡宽度走，也不外扩。
    和输入框等宽靠 chat.css 里的 --chat-gutter（消息列表内边距 == 输入框外边距）保证；
@@ -19,6 +19,19 @@
 .aui-edit-message {
   display: flex; flex-direction: column; gap: 12px; width: 100%; box-sizing: border-box;
   min-width: 0; color: inherit; font-family: var(--conversation-font);
+}
+.aui-edit-message .aui-edit-attachments { margin-bottom: -4px; min-width: 0; }
+.aui-edit-skill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin-bottom: -4px; }
+.aui-edit-skill-token {
+  display: inline-flex; align-items: center; gap: 4px; margin-right: 0; padding: 2px 7px;
+  border-radius: 7px; background: rgb(132 207 255 / 12%); color: #84cfff;
+  font-size: 13px; line-height: 1.4; cursor: pointer;
+}
+.aui-edit-skill-token .chat-skill-menu-icon { margin-right: 0; }
+.aui-edit-skill-token:focus-visible { outline: 2px solid rgb(132 207 255 / 72%); outline-offset: 2px; }
+.aui-edit-message .aui-edit-skill-menu {
+  position: static; inset: auto; width: min(460px, 100%); max-height: min(240px, 36vh);
+  margin-top: -6px; z-index: 1;
 }
 .aui-edit-message textarea {
   display: block; width: 100%; min-width: 0; box-sizing: border-box; resize: none; border: 0; border-radius: 14px;

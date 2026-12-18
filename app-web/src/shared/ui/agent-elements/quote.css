@@ -4,15 +4,15 @@
 .haish-selection-toolbar button { display:flex; align-items:center; gap:6px; padding:4px 10px; border:0; border-radius:4px; color:#efefef; background:transparent; font:inherit; font-size:13px; cursor:pointer; }
 .haish-selection-toolbar button:hover { background:#ffffff12; }
 .haish-quote-block { display:flex; align-items:flex-start; gap:6px; margin:0 0 8px; min-width:0; color:#aeb3be; text-align:left; }
-.haish-quote-block.is-preview { gap:8px; padding:10px 12px; margin:0; border-radius:8px; background:#ffffff08; }
-.haish-quote-icon { flex-shrink:0; margin-top:3px; opacity:.7; }
+.haish-quote-block.is-preview { gap:8px; padding:12px; margin:0; border-radius:8px; background:#ffffff08; }
+.haish-quote-icon { flex-shrink:0; width:14px; height:14px; margin-top:3px; opacity:.7; }
 .haish-quote-content { flex:1; min-width:0; }
-.haish-quote-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; font-size:13px; line-height:1.5; font-style:normal; text-align:left; overflow-wrap:anywhere; white-space:pre-wrap; }
+.haish-quote-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; font-size:13px; line-height:20px; font-style:normal; text-align:left; overflow-wrap:anywhere; white-space:pre-wrap; }
 button.haish-quote-text { cursor:pointer; }
 button.haish-quote-text:hover { color:#e5e7eb; }
-.haish-quote-number { display:inline-block; margin-right:6px; color:#e5b354; font-size:12px; font-style:normal; font-weight:600; }
-.haish-quote-comment { margin:5px 0 0; color:#d8dce4; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-.haish-quote-actions { display:flex; flex-shrink:0; gap:2px; }
+.haish-quote-number { display:inline-flex; align-items:center; justify-content:center; min-width:14px; height:20px; margin-right:4px; vertical-align:top; color:#e5b354; font-size:12px; line-height:1; font-style:normal; font-weight:600; font-variant-numeric:tabular-nums; }
+.haish-quote-comment { margin:5px 0 0; color:#d8dce4; font-size:13px; line-height:20px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.haish-quote-actions { display:flex; align-items:center; flex-shrink:0; height:20px; gap:2px; }
 .haish-quote-actions button { display:grid; place-items:center; width:24px; height:24px; padding:4px; border:0; border-radius:4px; color:#aeb3be; background:transparent; cursor:pointer; }
 .haish-quote-actions button:hover { background:#ffffff12; color:#f2f2f2; }
 .haish-selection-toolbar button:focus-visible, .haish-quote-block button:focus-visible { outline:2px solid #edb853; outline-offset:2px; }

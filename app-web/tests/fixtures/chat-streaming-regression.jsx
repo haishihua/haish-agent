@@ -4,6 +4,8 @@ import { flushSync } from 'react-dom';
 import { ChatPanel } from '../../src/features/chat/components/ChatPanel.jsx';
 import { MessageAnnotations } from '../../src/features/chat/components/MessageAnnotations.jsx';
 import { AppTooltipProvider } from '../../src/shared/ui/PortalTooltip.jsx';
+import { buildChatRows } from '../../src/features/app/model/chat-rows.js';
+import { applyTerminalTaskState, taskDetailToRuntimeTask } from '../../src/core/task-runtime.js';
 import '../../styles/chat.css';
 
 const checks = [];
@@ -352,13 +354,57 @@ async function checkPagingRecovery() {
   await tick();
 }
 
+async function checkCancelledTrace() {
+  let task = taskDetailToRuntimeTask({
+    task_id: 'cancelled-tools', conversation_id: 'cancelled-trace', title: 'Inspect files',
+    status: 'running', answer_text: 'First step Second step', events: [
+      { type: 'agent_progress_delta', payload: { message: 'First step' } },
+      { type: 'tool_call_started', payload: { call_id: 'read', tool_name: 'read_file', arguments: { path: 'fixture.txt' } } },
+      { type: 'tool_call_completed', payload: { call_id: 'read', tool_name: 'read_file', success: true } },
+      { type: 'agent_progress_delta', payload: { message: 'Second step' } },
+      { type: 'tool_call_started', payload: { call_id: 'last', tool_name: 'read_file', arguments: { path: 'last.txt' } } },
+    ],
+  });
+  const draw = () => render(<ChatPanel conversationId="cancelled-trace" running={task.status === 'running'}
+    messages={buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(),
+      conversationId: 'cancelled-trace', currentConversation: {}, settledRuntimeTaskIds: new Set(),
+      taskRuntimeState: { taskOrder: ['cancelled-tools'], tasksById: { 'cancelled-tools': task } } })} />);
+  const row = () => document.querySelector('[data-message-id="cancelled-tools-agent"]');
+  draw();
+  await tick();
+  const toolCount = row().querySelectorAll('.chat-tool-node').length;
+  check(toolCount > 0, 'Running trace shows tool cards');
+  task = applyTerminalTaskState(task, 'cancelled', { aborted: true });
+  draw();
+  await tick();
+  check(row().querySelectorAll('.chat-tool-node').length === toolCount,
+    'Stop preserves visible tool cards without a details click');
+  check(row().querySelector('.chat-timeline-collapsed')?.getAttribute('aria-expanded') === 'true',
+    'Cancelled trace stays expanded by default');
+  check([...row().querySelectorAll('.chat-timeline-text')].map(node => node.textContent).join('|') === 'First step|Second step'
+    && !row().querySelector('.chat-bubble-text'), 'Cancelled text keeps its tool chronology instead of a merged answer');
+  render(null);
+  await tick();
+  draw();
+  await tick();
+  check(row().querySelectorAll('.chat-tool-node').length === toolCount,
+    'Reopening a hydrated cancelled turn displays its tools immediately');
+  render(null);
+  await tick();
+}
+
 (async () => {
   try {
     await document.fonts.ready;
-    for (const mode of ['top', 'visible', 'search']) await checkEarlierSteps(mode);
-    await checkRows();
-    await checkAnnotationWork();
-    await checkPagingRecovery();
+    if (new URLSearchParams(location.search).has('cancelled-trace')) {
+      await checkCancelledTrace();
+    } else {
+      for (const mode of ['top', 'visible', 'search']) await checkEarlierSteps(mode);
+      await checkRows();
+      await checkAnnotationWork();
+      await checkPagingRecovery();
+      await checkCancelledTrace();
+    }
     report.dataset.result = 'PASS';
     document.title = `PASS: ${checks.length} chat streaming checks`;
   } catch (error) {

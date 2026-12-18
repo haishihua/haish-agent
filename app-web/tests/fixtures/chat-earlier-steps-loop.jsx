@@ -84,9 +84,8 @@ window.__earlierStepsChecks = async () => {
   const isStatic = id => timer(id)?.matches('.chat-timeline-elapsed-pill') && timer(id).tabIndex === -1
     && !timer(id).closest('button, [role="button"]') && getComputedStyle(timer(id)).cursor === 'default';
   check(isStatic(23) && timer(23).textContent === '12s', 'A known empty trace is a non-interactive timer before any click');
-  check(isStatic(22), 'Inherited turns without a copied log have no clickable timer');
+  check(Boolean(timer(22)) && !isStatic(22), 'Inherited turns keep their source steps clickable');
   timer(23).click();
-  timer(22).click();
   await sleep(30);
   check(log.length === 0, 'Clicking a static timer never requests events');
   check(timer(25)?.textContent === '12s' && timer(24)?.getAttribute('aria-expanded') === 'false', 'Done and cancelled turns have their original timer');
@@ -139,6 +138,11 @@ window.__earlierStepsChecks = async () => {
   timer(2).click();
   for (let n = 0; n < 80 && !row(2)?.querySelector('.chat-timeline'); n++) await sleep(25);
   check(row(2).textContent.includes('Verify') && log.length === 4, 'A task with only a todo panel can still expand');
+  timer(22).click();
+  for (let n = 0; n < 80 && !row(22)?.querySelector('.chat-timeline'); n++) await sleep(25);
+  check(row(22)?.querySelector('.chat-timeline') && log.length === 6
+    && ['step-first', 'step-tail'].every(text => row(22).textContent.includes(text))
+    && timer(22).textContent === '12s', 'Inherited turn lazily loads its source steps');
   document.title = `${results.every(r => r.pass) ? 'PASS' : 'FAIL'} ${results.length} timer checks`;
   return results;
 };

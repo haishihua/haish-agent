@@ -22,7 +22,8 @@ test('agent activity follows the active runtime work instead of rotating copy', 
   assert.deepEqual(resolveAgentActivity([tool('ask_user')], true), { state: 'working', label: 'Working…' });
   assert.deepEqual(resolveAgentActivity([tool('search_text')], true), { state: 'searching', label: 'Searching…' });
   assert.deepEqual(resolveAgentActivity([tool('exec_command')], true), { state: 'working', label: 'Working…' });
-  assert.deepEqual(resolveAgentActivity([{ kind: 'thinking', streaming: true }], true), { state: 'composing', label: 'Thinking…' });
+  assert.deepEqual(resolveAgentActivity([{ kind: 'thinking', streaming: true }], true), { state: 'composing', label: 'Reasoning…' });
+  assert.deepEqual(resolveAgentActivity([], true), { state: 'composing', label: 'Reasoning…' });
   assert.deepEqual(resolveAgentActivity([tool('read_file', 'done')], true), { state: 'solving', label: 'Solving…' });
   assert.equal(resolveAgentActivity([tool('search_text')], false), null);
   // 用户答完的那一瞬间：快照已清空，文案立刻回到在跑（不再停留在 Waiting for you…）。

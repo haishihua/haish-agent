@@ -12,7 +12,7 @@ import { isLiveTaskStatus, isTerminalTaskStatus, normalizeTaskStatus } from './r
 import { isToolInFlight } from './tool-status.js';
 import { skillTrigger } from './tool-presentation.js';
 import { mergeChatImageRefs, normalizeChatImageRefs } from './task-record.js';
-import { llmRetrySummary } from './progress-text.js';
+import { contextCompactionText, llmRetrySummary } from './progress-text.js';
 import {
   atPath,
   categorizeToolCall,
@@ -99,6 +99,7 @@ function incrementalTextTimeline(task, status) {
   const nextText = eventDeltaText(event);
   let text;
   if (kind === 'thinking') {
+    if (tail.blockId !== (event.thinkingBlockId || '')) return null;
     if (!oldText || !tail.text.endsWith(oldText)) return null;
     text = tail.text.slice(0, -oldText.length) + nextText;
   } else if (tail.text === oldText.trim()) {
@@ -174,6 +175,9 @@ export function buildChatTimeline(task, taskStatus) {
   let textBufBlockId = '';
   let thinkingBuf = '';
   let thinkingSegmentIndex = 0;
+  let thinkingBlockId = '';
+  let thinkingStartedAt = '';
+  let activeThinkingItem = null;
   let currentSkillItem = null;
   let currentCompactionItem = null;
   let latestTodos = null;
@@ -190,6 +194,7 @@ export function buildChatTimeline(task, taskStatus) {
     finalStatus,
   });
   const runtimeInputItemsById = new Map();
+  const thinkingItemsById = new Map();
   const canNestToolChildren = (toolItem) => {
     if (!toolItem) return false;
     const status = String(toolItem.status || '').toLowerCase();
@@ -236,19 +241,98 @@ export function buildChatTimeline(task, taskStatus) {
     appendToolProgress(toolItem, event, terminalState);
   };
 
-  const flushThinking = (streaming = false) => {
-    const value = thinkingBuf;
-    thinkingBuf = '';
-    if (!value.trim()) return;
-    items.push({
+  const timestampMs = (value) => {
+    const parsed = Date.parse(String(value || ''));
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const resolveThinkingDurationMs = (startedAt, completedAt, durationMs) => {
+    if (Number.isFinite(durationMs)) return durationMs;
+    if (!completedAt) return null;
+    const startedMs = timestampMs(startedAt);
+    const completedMs = timestampMs(completedAt);
+    return startedMs != null && completedMs != null
+      ? Math.max(0, completedMs - startedMs)
+      : null;
+  };
+
+  const createThinkingPlaceholder = (blockId, startedAt) => {
+    const existing = blockId ? thinkingItemsById.get(blockId) : null;
+    if (existing) {
+      activeThinkingItem = existing;
+      return existing;
+    }
+    const item = {
       kind: 'thinking',
-      id: `thinking-${thinkingSegmentIndex}`,
-      text: value,
-      status: streaming ? 'running' : 'done',
-      streaming,
-    });
-    thinkingSegmentIndex += 1;
+      id: blockId ? `thinking-${blockId}` : `thinking-${thinkingSegmentIndex}`,
+      blockId,
+      text: '',
+      status: 'running',
+      streaming: true,
+      startedAt: startedAt || null,
+      completedAt: null,
+      durationMs: null,
+    };
+    if (!blockId) thinkingSegmentIndex += 1;
+    if (blockId) thinkingItemsById.set(blockId, item);
+    items.push(item);
+    activeThinkingItem = item;
     currentSkillItem = null;
+    return item;
+  };
+
+  const settleThinkingItem = (item, { status = 'done', completedAt = null, durationMs = null } = {}) => {
+    if (!item) return;
+    item.status = status;
+    item.streaming = false;
+    item.completedAt = completedAt || item.completedAt || null;
+    item.durationMs = resolveThinkingDurationMs(item.startedAt, item.completedAt, durationMs);
+    if (activeThinkingItem === item) activeThinkingItem = null;
+    currentSkillItem = null;
+  };
+
+  const flushThinking = (streaming = false, options = {}) => {
+    const value = thinkingBuf;
+    const blockId = thinkingBlockId;
+    const startedAt = thinkingStartedAt;
+    thinkingBuf = '';
+    thinkingBlockId = '';
+    thinkingStartedAt = '';
+    if (!value.trim()) {
+      if (!streaming && activeThinkingItem && !String(activeThinkingItem.text || '').trim()) {
+        settleThinkingItem(activeThinkingItem, {
+          status: options.status || 'done',
+          completedAt: options.completedAt || null,
+          durationMs: options.durationMs,
+        });
+      }
+      return;
+    }
+    const status = options.status || (streaming ? 'running' : 'done');
+    const completedAt = status === 'running' ? null : (options.completedAt || null);
+    const durationMs = resolveThinkingDurationMs(startedAt, completedAt, options.durationMs);
+    let item = activeThinkingItem;
+    if (!item || (blockId && item.blockId && item.blockId !== blockId)) {
+      item = (blockId && thinkingItemsById.get(blockId)) || null;
+    }
+    if (!item) item = createThinkingPlaceholder(blockId, startedAt || null);
+    if (!item.blockId && blockId) {
+      item.blockId = blockId;
+      item.id = `thinking-${blockId}`;
+      thinkingItemsById.set(blockId, item);
+    }
+    item.text = value;
+    item.status = status;
+    item.streaming = status === 'running';
+    item.startedAt = item.startedAt || startedAt || null;
+    item.completedAt = completedAt;
+    item.durationMs = durationMs;
+    if (status === 'running') {
+      activeThinkingItem = item;
+    } else {
+      if (activeThinkingItem === item) activeThinkingItem = null;
+      currentSkillItem = null;
+    }
   };
 
   let textBufSource = 'progress';
@@ -271,20 +355,32 @@ export function buildChatTimeline(task, taskStatus) {
     currentSkillItem = null;
   };
 
+  const queuedInputs = new Map();
   for (const event of events) {
     const type = event.type;
-    if (type === 'task_input_queued') {
-      // Follow-ups stay in the composer queue until the runtime consumes them.
-      if ((event.inputMode || event.mode) === 'follow_up') continue;
-      flushThinking(false);
-      if (textBuf.trim()) flushText();
+    if (type === 'task_input_queued' || type === 'task_input_promoted') {
       const inputId = event.inputId || event.input_id || event.id || `task-input-${items.length}`;
+      if (type === 'task_input_queued') queuedInputs.set(inputId, event);
+      // Follow-ups stay above the composer; Send now renders steering at the
+      // click's position, before the runtime reaches its consumption boundary.
+      if (type === 'task_input_queued' && (event.inputMode || event.mode) === 'follow_up') continue;
+      if (runtimeInputItemsById.has(inputId)) continue;
+      const queued = queuedInputs.get(inputId);
+      const content = type === 'task_input_promoted' ? {
+        ...event,
+        message: event.message || queued?.message,
+        annotations: event.annotations?.length ? event.annotations : queued?.annotations,
+        imageAttachments: event.imageAttachments?.length ? event.imageAttachments : queued?.imageAttachments,
+      } : event;
+      flushThinking(false, { completedAt: event.timestamp || null });
+      if (textBuf.trim()) flushText();
       const item = {
         kind: 'user_input',
         id: inputId,
-        annotations: event.annotations || [],
-        text: stripInjectedSkillInstruction(event.message),
-        images: normalizeChatImageRefs(event.imageAttachments || event.image_attachments, conversationId),
+        mode: 'steering',
+        annotations: content.annotations || [],
+        text: stripInjectedSkillInstruction(content.message),
+        images: normalizeChatImageRefs(content.imageAttachments || content.image_attachments, conversationId),
         status: 'pending',
         timestamp: event.timestamp || null,
       };
@@ -294,7 +390,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     if (type === 'task_input_applied') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       if (textBuf.trim()) flushText();
       const inputs = Array.isArray(event.inputs) ? event.inputs : [];
       for (const input of inputs) {
@@ -327,15 +423,68 @@ export function buildChatTimeline(task, taskStatus) {
       currentSkillItem = null;
       continue;
     }
+    if (type === 'llm_thinking_started') {
+      const blockId = event.thinkingBlockId || '';
+      flushThinking(false, { completedAt: event.timestamp || null });
+      activeThinkingItem = null;
+      thinkingBlockId = blockId;
+      thinkingStartedAt = event.timestamp || '';
+      thinkingBuf = '';
+      createThinkingPlaceholder(blockId, thinkingStartedAt);
+      continue;
+    }
     if (type === 'llm_thinking_delta') {
+      const blockId = event.thinkingBlockId || thinkingBlockId;
+      if (thinkingBuf && blockId !== thinkingBlockId) flushThinking();
+      if (activeThinkingItem && activeThinkingItem.blockId && blockId
+        && activeThinkingItem.blockId !== blockId) {
+        settleThinkingItem(activeThinkingItem, { completedAt: event.timestamp || null });
+        thinkingBlockId = '';
+        thinkingStartedAt = '';
+      }
+      if (!thinkingBuf) {
+        thinkingBlockId = blockId;
+        thinkingStartedAt = activeThinkingItem?.startedAt || thinkingStartedAt || event.timestamp || '';
+      }
+      if (!activeThinkingItem) {
+        activeThinkingItem = createThinkingPlaceholder(blockId, thinkingStartedAt || event.timestamp || '');
+      } else if (!activeThinkingItem.blockId && blockId) {
+        activeThinkingItem.blockId = blockId;
+        activeThinkingItem.id = `thinking-${blockId}`;
+        thinkingItemsById.set(blockId, activeThinkingItem);
+      }
       thinkingBuf += eventDeltaText(event);
       continue;
     }
+    if (type === 'llm_thinking_completed') {
+      const blockId = event.thinkingBlockId || thinkingBlockId;
+      const status = event.status === 'interrupted' ? 'interrupted' : 'done';
+      const completedAt = event.timestamp || null;
+      const durationMs = Number.isFinite(event.durationMs) ? event.durationMs : null;
+      if (thinkingBuf.trim()) {
+        flushThinking(false, { status, completedAt, durationMs });
+      } else {
+        const mapped = blockId ? thinkingItemsById.get(blockId) : null;
+        const active = activeThinkingItem
+          && (!blockId || !activeThinkingItem.blockId || activeThinkingItem.blockId === blockId)
+          ? activeThinkingItem
+          : null;
+        const item = mapped || active;
+        if (item) settleThinkingItem(item, { status, completedAt, durationMs });
+      }
+      if (activeThinkingItem && (!blockId || !activeThinkingItem.blockId || activeThinkingItem.blockId === blockId)) {
+        activeThinkingItem = null;
+      }
+      continue;
+    }
     if (type === 'context_compaction_started' || type === 'context_compaction_completed' || type === 'context_compaction_failed') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       if (textBuf.trim()) flushText();
       if (type !== 'context_compaction_started') {
+        const compactionStatus = type === 'context_compaction_failed' ? 'failed' : 'done';
         const finishedItem = {
+          metaType: 'context_compaction',
+          summary: contextCompactionText(compactionStatus),
           summaryText: String(event.compactionSummary || event.summary_text || '').trim(),
           details: [
             (event.compactedMessageCount ?? event.message_count) != null
@@ -348,7 +497,7 @@ export function buildChatTimeline(task, taskStatus) {
               ? `${Number(event.summaryTokens ?? event.summary_tokens).toLocaleString()} summary tokens`
               : '',
           ].filter(Boolean),
-          status: type === 'context_compaction_failed' ? 'failed' : 'done',
+          status: compactionStatus,
         };
         if (currentCompactionItem) {
           Object.assign(currentCompactionItem, finishedItem);
@@ -356,7 +505,6 @@ export function buildChatTimeline(task, taskStatus) {
           items.push({
             kind: 'meta',
             id: event.event_id || `meta-${items.length}`,
-            summary: 'Auto-Compacting context',
             ...finishedItem,
           });
         }
@@ -364,8 +512,9 @@ export function buildChatTimeline(task, taskStatus) {
       } else {
         currentCompactionItem = {
           kind: 'meta',
+          metaType: 'context_compaction',
           id: event.event_id || `meta-${items.length}`,
-          summary: 'Auto-Compacting context',
+          summary: contextCompactionText('running'),
           details: [],
           status: 'running',
         };
@@ -375,7 +524,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     if (type === 'llm_answer_delta') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       const blockId = event.textBlockId || event.text_block_id || '';
       if (textBuf.trim() && blockId && textBufBlockId && blockId !== textBufBlockId) {
         flushText();
@@ -386,7 +535,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     if (type === 'llm_retry') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       if (textBuf.trim()) flushText();
       const operationId = String(event.operationId || '');
       if (!operationId) continue;
@@ -429,7 +578,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     if (type === 'agent_progress_delta') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       if (textBuf.trim()) flushText();
       textBuf += event.message || '';
       textBufBlockId = event.textBlockId || event.text_block_id || '';
@@ -456,7 +605,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     if (type === 'tool_call_started') {
-      flushThinking(false);
+      flushThinking(false, { completedAt: event.timestamp || null });
       if (textBufSource === 'unknown' || textBufSource === 'answer') textBufSource = 'commentary';
       if (textBuf.trim()) flushText();
       const callId = event.callId || '';
@@ -552,7 +701,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     // 元事件（run_started / provider_selected /
-    // context_usage_updated / tool_budget_applied / llm_thinking_started/completed）
+    // context_usage_updated / tool_budget_applied）
     // 不在聊天时间线里渲染——只保留 LLM 文本、reasoning 流和工具调用。
   }
 
@@ -560,12 +709,37 @@ export function buildChatTimeline(task, taskStatus) {
   // finish event. Settle only unfinished rows; keep recorded outcomes intact.
   if (isTerminalTaskStatus(finalStatus)) {
     for (const item of items) {
-      if (item.kind === 'meta' && item.status === 'running') item.status = finalStatus;
+      if (item.kind !== 'meta' || item.status !== 'running') continue;
+      item.status = finalStatus;
+      if (item.metaType === 'context_compaction'
+        || /^auto-compacting context$/i.test(String(item.summary || '').trim())) {
+        item.metaType = 'context_compaction';
+        item.summary = contextCompactionText(finalStatus);
+      }
     }
   }
 
   if (thinkingBuf.trim()) {
-    flushThinking(isRunning);
+    const interrupted = finalStatus === 'cancelled' || finalStatus === 'failed';
+    flushThinking(isRunning, isRunning ? {} : { status: interrupted ? 'interrupted' : 'done' });
+  } else if (!isRunning) {
+    const interrupted = finalStatus === 'cancelled' || finalStatus === 'failed';
+    flushThinking(false, { status: interrupted ? 'interrupted' : 'done' });
+  }
+  const liveThinking = task?.liveThinking;
+  if (isRunning && liveThinking && String(liveThinking.text || '').trim()) {
+    let liveItem = liveThinking.blockId ? thinkingItemsById.get(liveThinking.blockId) : null;
+    if (!liveItem) liveItem = createThinkingPlaceholder(liveThinking.blockId || '', '');
+    // A poll snapshot can race with newer SSE deltas or a completed marker.
+    // Only advance a running block, and never rewind text already streamed.
+    if (liveItem.status === 'running') {
+      const liveText = String(liveThinking.text);
+      if (liveText.length >= String(liveItem.text || '').length) liveItem.text = liveText;
+      liveItem.streaming = true;
+      liveItem.completedAt = null;
+      liveItem.durationMs = null;
+      activeThinkingItem = liveItem;
+    }
   }
   if (textBuf.trim()) {
     items.push({

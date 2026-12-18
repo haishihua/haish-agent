@@ -242,6 +242,7 @@ export function buildTaskRuntimeRecord(event, pendingTask) {
     nodeRuntimeConfigs: pendingTask?.nodeRuntimeConfigs || {},
     workflowRun: pendingTask?.workflowRun || null,
     sourceTaskId: pendingTask?.sourceTaskId || event.source_task_id || null,
+    continuationOfTaskId: pendingTask?.continuationOfTaskId || event.continuation_of_task_id || null,
     userMessageId: event.user_message_id || pendingTask?.userMessageId || null,
     annotations: event.annotations ?? pendingTask?.annotations ?? [],
     displayText: event.display_text ?? pendingTask?.displayText ?? null,
@@ -303,6 +304,7 @@ export function taskSummaryToRuntimeTask(task, fallbackImageAttachments = []) {
     workflowRun: task.workflow_run || null,
     nodeRuntimeConfigs: task.node_runtime_configs || {},
     sourceTaskId: task.source_task_id || null,
+    continuationOfTaskId: task.continuation_of_task_id || null,
     userMessageId: task.user_message_id || null,
     annotations: task.annotations || [],
     displayText: task.display_text ?? null,
@@ -328,28 +330,49 @@ export function taskSummaryToRuntimeTask(task, fallbackImageAttachments = []) {
       task.answer_images || task.answerImages || [],
       task.conversation_id,
     ),
+    // 服务端折叠的改文件汇总：历史回答不读事件日志也能画文件树。
+    changedFiles: Array.isArray(task.changed_files)
+      ? task.changed_files
+      : (Array.isArray(task.changedFiles) ? task.changedFiles : []),
     // 服务端实测的上下文输入量快照（值 + 采样时刻）：表盘读数的权威来源之一，
     // 归一任务时必须带过去，否则轮询/恢复回来的任务看不到读数。
     contextUsedTokens: task.context_used_tokens ?? null,
     contextUsedTokensAt: task.context_used_tokens_at || null,
     chatStreamText: '',
+    liveThinking: null,
     toolCalls: [],
     eventLog: [],
     error: task.error || null,
     // 刻意只认三个规范词：真实列表里还有 completed / success 这类历史别名，
     // 认了它们，「合并藏掉落地标记」的检测就失效（见 task-runtime-paging 的用例）。
     serverFinished: task.status === 'done' || task.status === 'failed' || task.status === 'cancelled',
-    hasSteps: task.inherited ? false : (task.has_steps ?? null),
+    hasSteps: task.has_steps ?? null,
     runtimeHydrated: false,
+  };
+}
+
+export function normalizeLiveThinking(value) {
+  if (!value || typeof value !== 'object') return null;
+  const text = String(value.text || '');
+  if (!text.trim()) return null;
+  const loopIndex = Math.trunc(Number(value.loop_index ?? value.loopIndex ?? 0) || 0);
+  return {
+    loopIndex,
+    blockId: String(value.thinking_block_id ?? value.thinkingBlockId ?? ''),
+    text,
   };
 }
 
 export function taskDetailToRuntimeTask(task, previousTask = null) {
   const events = normalizeRuntimeEvents(task.events);
   const summaryTask = taskSummaryToRuntimeTask(task, previousTask?.imageAttachments || []);
+  const liveThinking = task.live_thinking !== undefined
+    ? normalizeLiveThinking(task.live_thinking)
+    : (previousTask?.liveThinking || null);
   const nextTask = {
     ...(previousTask || summaryTask),
     ...summaryTask,
+    liveThinking,
     loopIndex: getLoopIndexFromEvents(events),
     eventLog: compactStreamEvents(events.map(runtimeEventToLog)),
     workflowSnapshot: usableWorkflowSnapshot(task.workflow_snapshot, previousTask?.workflowSnapshot || null),

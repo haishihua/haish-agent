@@ -238,10 +238,10 @@ export function resolveAgentActivity(items, streaming = false, waitState = '') {
 
   const latest = safeItems.at(-1);
   if (latest?.kind === 'thinking' && (latest.streaming || latest.status === 'running')) {
-    return { state: 'composing', label: 'Thinking…' };
+    return { state: 'composing', label: 'Reasoning…' };
   }
   if (latest?.kind === 'text' || tools.length) return { state: 'solving', label: 'Solving…' };
-  return { state: 'composing', label: 'Thinking…' };
+  return { state: 'composing', label: 'Reasoning…' };
 }
 
 // Walk a built timeline and collapse runs of consecutive tool chips (≥ 2) into

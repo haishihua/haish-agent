@@ -19,6 +19,7 @@ function createHarness({ viewMode = 'chat', projects = PROJECTS } = {}) {
     deletedConversationIds: [],
   };
   const draftConversationRef = { current: null };
+  const retainedDraftRef = { current: null };
   let hexCount = 0;
   let serverCount = 0;
   const handlers = createDraftConversationHandlers({
@@ -62,12 +63,14 @@ function createHarness({ viewMode = 'chat', projects = PROJECTS } = {}) {
     flushRuntimeTasksToWorkspace: () => {},
     generateHexId: () => `hex${++hexCount}`,
     getRuntime: () => null,
+    hasChatDraftText: (id) => Boolean(state.composerDrafts.get(id)),
     isDefaultConversationName: (name) => !name || name === 'New Conversation',
     isTaskActuallyActive: () => false,
     mutateRuntime: () => {},
     normalizeWorkspaceOrdering: (value) => value,
     normalizeRuntimeEvents: (events) => events || [],
     pendingCreatedDetailRef: { current: null },
+    retainedDraftRef,
     rekeyChatDraft: (fromId, toId) => {
       state.aliases.set(fromId, toId);
       if (state.composerDrafts.has(fromId)) state.composerDrafts.set(toId, state.composerDrafts.get(fromId));
@@ -101,6 +104,7 @@ function createHarness({ viewMode = 'chat', projects = PROJECTS } = {}) {
     handlers,
     state,
     draft: () => draftConversationRef.current,
+    retained: () => retainedDraftRef.current,
     draftText: (id) => state.composerDrafts.get(id),
     setDraftText: (id, text) => state.composerDrafts.set(id, text),
   };
@@ -120,6 +124,53 @@ test('leaving a blank new conversation keeps its unsent prompt for the next visi
   harness.handlers.openDraftConversation('project-1');
   assert.equal(harness.state.conversationId, draftId, 're-entering the blank chat must reuse the draft id');
   assert.equal(harness.draftText(draftId), '还没发送的 prompt');
+});
+
+test('a draft whose project was picked comes back after visiting another project conversation', () => {
+  const harness = createHarness();
+  harness.handlers.openDraftConversation('project-1');
+  const draftId = harness.state.conversationId;
+  harness.setDraftText(draftId, '发给 project-2 的消息');
+  assert.equal(harness.handlers.switchDraftProject('project-2'), true);
+
+  // 切去 project-1 的会话：草稿让位，但选过的项目和已经输入的文字都留着。
+  harness.handlers.clearDraftConversationState({ clearComposer: true });
+  assert.equal(harness.retained()?.projectId, 'project-2');
+
+  // 从那个会话点「新建会话」：入口带着 project-1 来，仍要回到刚才那张草稿。
+  harness.handlers.openDraftConversation('project-1', null, { resumeDraft: true });
+  assert.equal(harness.state.conversationId, draftId);
+  assert.equal(harness.draft().projectId, 'project-2');
+  assert.equal(harness.draft().composerScopeId, 'draft-project:project-1');
+  assert.equal(harness.draftText(draftId), '发给 project-2 的消息');
+  assert.equal(harness.retained(), null);
+});
+
+test('a draft with typed text but no project pick also survives the detour', () => {
+  const harness = createHarness();
+  harness.handlers.openDraftConversation('project-1');
+  const draftId = harness.state.conversationId;
+  harness.setDraftText(draftId, '还没发送的 prompt');
+
+  harness.handlers.clearDraftConversationState({ clearComposer: true });
+  harness.handlers.openDraftConversation('project-2', null, { resumeDraft: true });
+
+  assert.equal(harness.state.conversationId, draftId);
+  assert.equal(harness.draft().projectId, 'project-1');
+  assert.equal(harness.draftText(draftId), '还没发送的 prompt');
+});
+
+test('an untouched inherited draft still follows the conversation before it', () => {
+  const harness = createHarness();
+  harness.handlers.openDraftConversation('project-1');
+  const draftId = harness.state.conversationId;
+
+  harness.handlers.clearDraftConversationState({ clearComposer: true });
+  assert.equal(harness.retained(), null);
+
+  harness.handlers.openDraftConversation('project-2', null, { resumeDraft: true });
+  assert.notEqual(harness.state.conversationId, draftId);
+  assert.equal(harness.draft().projectId, 'project-2');
 });
 
 test('each project keeps its own blank new conversation', () => {

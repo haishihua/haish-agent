@@ -145,7 +145,7 @@ export type HaishDesktopApi = {
   listProjects: () => Promise<LocalProject[]>;
   listDirectory: (projectId: string, relativePath?: string) => Promise<FileEntry[]>;
   readFile: (projectId: string, relativePath: string) => Promise<ReadFileResult>;
-  /** Open an absolute path with the OS default application (Finder double-click). */
+  /** Show an absolute path in the system file manager. */
   openLocalPath: (absolutePath: string) => Promise<OpenPathResult>;
   readToolScreenshot: (imagePath: string, taskId: string) => Promise<string>;
   copyImage: (dataUrl: string) => Promise<boolean>;

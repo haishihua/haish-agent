@@ -1,6 +1,7 @@
 import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
+import { contextCompactionText } from '../../../core/progress-text.js';
 import React from 'react';
-import { Bot, LoaderCircle, Sparkles, Timer } from 'lucide-react';
+import { Bot, Brain, LoaderCircle, Sparkles, Timer } from 'lucide-react';
 import { TerminalDetail, DiffDetail } from '../../../shared/ui/agent-elements/ToolDetails.jsx';
 import { ToolCall, ToolStatus, isActiveToolStatus } from '../../../shared/ui/agent-elements/ToolCall.jsx';
 import { ToolTimeline } from '../../../shared/ui/agent-elements/ToolTimeline.jsx';
@@ -16,6 +17,8 @@ import { BrowserToolDetail } from './BrowserToolDetail.jsx';
 import { VisionToolDetail } from './VisionToolDetail.jsx';
 import { ImageGenerateToolDetail } from './ImageGenerateToolDetail.jsx';
 import { toolCardHeading } from '../../../core/tool-presentation.js';
+import { THINKING_PREVIEW_TAIL_CHARS, thinkingSummaryPreview } from '../../../core/thinking-preview.js';
+import { liveThinkingPendingText, subscribeLiveThinking } from '../../../core/live-thinking.js';
 import { selectActiveAskUserItemId } from '../model/pending-user-input.js';
 import { CATEGORY_ICON_CLASS } from '../../../core/run-catalog.js';
 import { normalizeToolName, TOOL_AWAITS_USER_NAMES } from '../../../core/tool-names.js';
@@ -106,7 +109,10 @@ function lastActiveToolItemId(items) {
 
 function ChatTimelineMetaNode({ item }) {
   const [open, setOpen] = React.useState(false);
-  const isContextCompaction = String(item.summary || '').toLowerCase() === 'auto-compacting context';
+  const rawSummary = String(item.summary || '').trim();
+  const summaryKey = rawSummary.toLowerCase();
+  const isContextCompaction = item.metaType === 'context_compaction'
+    || ['auto-compacting context', 'context compacted', 'context compaction failed', 'context compaction cancelled'].includes(summaryKey);
   const isRetry = item.metaType === 'llm_retry';
   const summaryText = String(item.summaryText || '').trim();
   const details = Array.isArray(item.details) ? item.details : [];
@@ -123,7 +129,9 @@ function ChatTimelineMetaNode({ item }) {
     <div
       className={`chat-timeline-meta chat-tool-node status-${item.status || 'done'} ${isContextCompaction ? 'is-compaction' : ''}`}
     >
-      <ToolCall label={item.summary || 'Thinking…'} status={item.status || 'done'}
+      <ToolCall label={isContextCompaction
+        ? contextCompactionText(item.status || 'done')
+        : item.summary || 'Thinking…'} status={item.status || 'done'}
         statusIcon={isContextCompaction ? metaActivityIcon(item.status || 'done') : undefined}
         open={open} onOpenChange={setOpen} expandable={expandable}
         icon={isContextCompaction ? <span className="chat-timeline-compaction-icon" /> : null}>
@@ -145,6 +153,105 @@ const TimelineText = React.memo(function TimelineText({ text, streaming }) {
     <div className={`chat-timeline-text ${streaming ? 'streaming' : ''}`}>
       {streaming ? <IncrementalText text={text} streaming /> : <Markdown source={text} />}
       {streaming ? <span className="chat-timeline-text-cursor" aria-hidden="true" /> : null}
+    </div>
+  );
+});
+
+function thinkingElapsedSeconds(item, nowMs) {
+  if (item.status === 'running') {
+    const startedAt = Date.parse(String(item.startedAt || ''));
+    return Number.isFinite(startedAt) ? Math.max(0, Math.floor((nowMs - startedAt) / 1000)) : null;
+  }
+  return Number.isFinite(item.durationMs) ? Math.max(1, Math.round(item.durationMs / 1000)) : null;
+}
+
+export const ChatTimelineThinkingNode = React.memo(function ChatTimelineThinkingNode({ item, conversationId = '', taskId = '' }) {
+  // 默认折叠显示实时滚动/一行摘要预览；用户展开后保持选择，流式结束不重置。
+  const [open, setOpen] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
+  const [previewOverflow, setPreviewOverflow] = React.useState(false);
+  const previewRef = React.useRef(null);
+  const previewRollRef = React.useRef(null);
+  const running = item.status === 'running';
+  const liveDelta = React.useSyncExternalStore(
+    subscribeLiveThinking,
+    () => liveThinkingPendingText(conversationId, taskId, item.blockId),
+    () => '',
+  );
+  const liveText = `${String(item.text || '')}${liveDelta}`;
+  React.useEffect(() => {
+    if (!running) return undefined;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [running, item.id]);
+  React.useLayoutEffect(() => {
+    if (!running || open) return undefined;
+    const sync = () => {
+      const node = previewRef.current;
+      const roll = previewRollRef.current;
+      if (!node || !roll) return;
+      node.scrollTop = node.scrollHeight;
+      const overflowing = roll.getBoundingClientRect().height > node.clientHeight + 1;
+      setPreviewOverflow((current) => (current === overflowing ? current : overflowing));
+    };
+    // Text changes run every ~32ms. Let ResizeObserver report the content height
+    // after layout instead of forcing a synchronous layout read per delta.
+    if (typeof ResizeObserver === 'undefined') {
+      const frame = window.requestAnimationFrame(sync);
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const observer = new ResizeObserver(sync);
+    if (previewRef.current) observer.observe(previewRef.current);
+    if (previewRollRef.current) observer.observe(previewRollRef.current);
+    return () => observer.disconnect();
+  }, [running, open, item.id]);
+
+  const seconds = thinkingElapsedSeconds(item, nowMs);
+  const interrupted = item.status === 'interrupted';
+  const label = interrupted
+    ? 'Thinking interrupted'
+    : running
+      ? (seconds == null ? 'Thinking' : `Thinking ${seconds}s`)
+      : `Thought for ${seconds ?? 0}s`;
+  const toolStatus = running ? 'running' : interrupted ? 'failed' : 'done';
+  const hasThinkingContent = Boolean(String(liveText).trim());
+  const previewText = running ? liveText : thinkingSummaryPreview(item.text);
+  // A no-thinking turn still keeps its status row, but an empty row has nothing
+  // to preview or expand.
+  const showPreview = !open && hasThinkingContent && Boolean(previewText.trim());
+  return (
+    <div className={`chat-timeline-tool chat-tool-node chat-thinking-node status-${item.status}`}>
+      <ToolCall
+        label={label}
+        status={toolStatus}
+        icon={<Brain size={14} aria-hidden="true" />}
+        open={open}
+        onOpenChange={setOpen}
+        expandable={hasThinkingContent}
+      >
+        <div className="chat-thinking-body">
+          <div className="chat-thinking-rule" aria-hidden="true" />
+          <div className="chat-thinking-content">
+            {item.streaming ? <IncrementalText text={liveText} streaming /> : <Markdown source={item.text} />}
+          </div>
+        </div>
+      </ToolCall>
+      {showPreview ? (
+        <div className={`chat-thinking-preview ${running ? 'is-running' : 'is-done'}${previewOverflow ? ' has-overflow' : ''}`}>
+          <div className="chat-thinking-rule" aria-hidden="true" />
+          <div className="chat-thinking-preview-window" ref={previewRef}>
+            {running ? (
+              <div className="chat-thinking-preview-roll" ref={previewRollRef}>
+                <IncrementalText text={previewText} streaming tailLimit={THINKING_PREVIEW_TAIL_CHARS} />
+                <span className="chat-thinking-preview-caret" aria-hidden="true" />
+              </div>
+            ) : (
+              <div className="chat-thinking-preview-summary">{previewText}</div>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 });
@@ -214,8 +321,9 @@ export function ChatAgentTimeline({
             />
           );
         }
-        // 时间轴里的 thinking 条目照旧生成（活动状态判据要读它），但步骤区不再渲染：
-        // 老式的「Thinking · N chars」胶囊已删除，这里没有分支，直接落到 return null。
+        if (item.kind === 'thinking') {
+          return <ChatTimelineThinkingNode key={item.id} item={item} conversationId={conversationId} taskId={taskId} />;
+        }
         if (item.kind === 'user_input') {
           return <ChatTimelineUserInputNode key={item.id} item={item} onPreviewImage={onPreviewImage} />;
         }

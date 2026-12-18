@@ -1,5 +1,65 @@
 import { deduplicateRuntimeEvents, runtimeEventIds } from './event-identity.js';
 
+const DELTA_EVENT_ID_NODES = new WeakMap();
+const MATERIALIZED_DELTA_EVENT_IDS = new WeakMap();
+
+function flattenIdNode(root) {
+  const ids = [];
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node) continue;
+    if (node.ids) {
+      for (const id of node.ids) ids.push(id);
+    } else {
+      if (node.right) stack.push(node.right);
+      if (node.left) stack.push(node.left);
+    }
+  }
+  return ids;
+}
+
+function deltaEventIdNode(event) {
+  if (!event) return null;
+  const existing = DELTA_EVENT_ID_NODES.get(event);
+  if (existing) return existing;
+  const ids = runtimeEventIds(event);
+  return { ids };
+}
+
+function setLazyDeltaEventIds(merged, previous, event) {
+  const node = {
+    left: deltaEventIdNode(previous),
+    right: deltaEventIdNode(event),
+  };
+  DELTA_EVENT_ID_NODES.set(merged, node);
+  // Keep the aggregate lazy while a stream is growing. Spreading a merged event
+  // must not force a full id copy, but direct reads still expose a plain array.
+  Object.defineProperty(merged, 'deltaEventIds', {
+    configurable: true,
+    enumerable: false,
+    get() {
+      let ids = MATERIALIZED_DELTA_EVENT_IDS.get(merged);
+      if (!ids) {
+        ids = flattenIdNode(node);
+        MATERIALIZED_DELTA_EVENT_IDS.set(merged, ids);
+        DELTA_EVENT_ID_NODES.delete(merged);
+        try {
+          Object.defineProperty(merged, 'deltaEventIds', {
+            configurable: true,
+            enumerable: true,
+            writable: true,
+            value: ids,
+          });
+        } catch {
+          // Closed runtime snapshots are readable even when frozen.
+        }
+      }
+      return ids;
+    },
+  });
+}
+
 const MERGEABLE_STREAM_EVENT_TYPES = new Set([
   'llm_answer_delta',
   'llm_thinking_delta',
@@ -85,6 +145,9 @@ function mergeAdjacentStreamText(previous, event, getText) {
     && previousParentCallId === eventParentCallId
     && eventValue(previous, 'text_block_id', 'textBlockId')
       === eventValue(event, 'text_block_id', 'textBlockId')
+    && (event.type !== 'llm_thinking_delta'
+      || eventValue(previous, 'thinking_block_id', 'thinkingBlockId')
+        === eventValue(event, 'thinking_block_id', 'thinkingBlockId'))
     && eventValue(previous, 'message_phase', 'messagePhase')
       === eventValue(event, 'message_phase', 'messagePhase')
   );
@@ -106,9 +169,7 @@ function mergeAdjacentStreamText(previous, event, getText) {
 
 export function mergeAdjacentStreamEvent(previous, event, getText = defaultDeltaText) {
   const merged = mergeAdjacentStreamText(previous, event, getText);
-  if (merged) {
-    merged.deltaEventIds = [...runtimeEventIds(previous), ...runtimeEventIds(event)];
-  }
+  if (merged) setLazyDeltaEventIds(merged, previous, event);
   return merged;
 }
 

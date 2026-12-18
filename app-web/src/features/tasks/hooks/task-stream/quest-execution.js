@@ -3,6 +3,12 @@
 // 全部依赖（含 ctx 本身）由 createTaskStreamHandlers 显式传入；这里不持有任何
 // 模块级可变状态，只在调用时建一次闭包。
 import { executionConfigError } from '../../../../core/execution-config.js';
+import { eventDeltaText } from '../../../../core/message-text.js';
+import {
+  appendLiveThinkingDelta,
+  isLiveThinkingSynced,
+  markLiveThinkingSynced,
+} from '../../../../core/live-thinking.js';
 import { normalizeReasoningEffort } from '../../../../core/run-catalog.js';
 import { nodeRuntimeConfigsForWorkflow, nodeRuntimeConfigRequest } from '../../../../core/node-runtime-config.js';
 import { waitForAttemptConfigOperation } from '../../../../shared/lib/attempt-run-config.js';
@@ -103,6 +109,12 @@ export function createQuestExecutor({
       modelId: candidate.requestedModelId, workflow: candidate.workflowSnapshot, nodeRuntimeConfigs: configs, providerOptions: ctx.providerOptions || [] });
     if ((fullAttempt || rerunningNode) && configError) throw new Error(`${configError} Your changes have not been sent.`);
     const editedText = streamRequest?.attempt === 'edit' ? streamRequest.message : null;
+    const editedImages = streamRequest?.attempt === 'edit' && Array.isArray(streamRequest.imageAttachments)
+      ? streamRequest.imageAttachments.map((image) => ({ ...image }))
+      : null;
+    const editedAnnotations = streamRequest?.attempt === 'edit' && Array.isArray(streamRequest.annotations)
+      ? streamRequest.annotations.map((item) => ({ ...item }))
+      : null;
     const sourceTaskId = pendingTask.taskId || pendingTask.id || null;
     const runId = (rerunningNode || fullAttempt) ? generateHexId() : (sourceTaskId || generateHexId());
     if (rerunningNode || fullAttempt) {
@@ -121,12 +133,15 @@ export function createQuestExecutor({
         id: runId,
         taskId: runId,
         sourceTaskId,
+        continuationOfTaskId: streamRequest?.attempt === 'edit' ? null : (pendingTask.continuationOfTaskId || null),
         awaitingRetryConfirmation: streamRequest?.attempt === 'rerun',
         sourceRunId: pendingTask.workflowRun?.run_id || null,
         rerunFromNodeId: streamRequest.rerunNodeId || null,
         title: fullAttempt && streamRequest.message != null ? streamRequest.message : pendingTask.title,
         displayText: editedText ?? pendingTask.displayText,
         requestText: editedText ?? pendingTask.requestText,
+        ...(editedImages !== null ? { imageAttachments: editedImages } : {}),
+        ...(editedAnnotations !== null ? { annotations: editedAnnotations } : {}),
         status: 'running',
         stage: 'assigned',
         createdAt: startedAt,
@@ -264,6 +279,12 @@ export function createQuestExecutor({
       request_id: streamRequest.requestId,
       input_id: streamRequest.inputId,
       ...(streamRequest.attempt === 'edit' ? { message: streamRequest.message } : {}),
+      ...(editedAnnotations !== null ? { annotations: editedAnnotations } : {}),
+      ...(editedImages !== null ? {
+        image_attachments: editedImages.map(({ image_id, path, mime }) => ({
+          ...(image_id ? { image_id } : {}), path, ...(mime ? { mime } : {}),
+        })),
+      } : {}),
       ...(streamRequest.runConfig ? {
         llm_config_id: streamRequest.runConfig.provider,
         model_id: streamRequest.runConfig.modelId,
@@ -278,6 +299,7 @@ export function createQuestExecutor({
       message: pendingTask.requestText ?? pendingTask.title,
       annotations: pendingTask.annotations || [],
       history_source_task_id: pendingTask.historySourceTaskId || null,
+      continuation_of_task_id: pendingTask.continuationOfTaskId || null,
       // 「以任务产出为上下文」：只传任务引用，报告正文由服务端在起跑时取
       // （没挂上下文就是空数组）。
       context_tasks: (Array.isArray(pendingTask.contextTasks) ? pendingTask.contextTasks : [])
@@ -363,6 +385,16 @@ export function createQuestExecutor({
       if (!batch.length) return;
       const previousTarget = streamTargetConvIdRef.current;
       streamTargetConvIdRef.current = runConversationId;
+      const deferThinking = batch.length > 0 && batch.every((event) => (
+        event.type === 'llm_thinking_delta'
+        && Boolean(event.task_id)
+        && isLiveThinkingSynced(
+          runConversationId,
+          event.task_id,
+          event.thinking_block_id || event.thinkingBlockId || '',
+        )
+      ));
+      const appliedEvents = [];
       try {
         batchRuntimeMutations(runConversationId, () => {
           for (const event of batch) {
@@ -384,10 +416,30 @@ export function createQuestExecutor({
               setRuntimeActiveTaskId(event.task_id, runConversationId);
             }
             applyRuntimeEvent(event, runConversationId);
+            appliedEvents.push(event);
           }
-        });
+        }, { deferSync: deferThinking });
       } finally {
         streamTargetConvIdRef.current = previousTarget;
+      }
+      if (deferThinking) {
+        for (const event of appliedEvents) {
+          appendLiveThinkingDelta(
+            runConversationId,
+            event.task_id,
+            event.thinking_block_id || event.thinkingBlockId || '',
+            eventDeltaText(event),
+          );
+        }
+      } else {
+        for (const event of appliedEvents) {
+          if (event.type !== 'llm_thinking_started' && event.type !== 'llm_thinking_delta') continue;
+          markLiveThinkingSynced(
+            runConversationId,
+            event.task_id,
+            event.thinking_block_id || event.thinkingBlockId || '',
+          );
+        }
       }
     };
     const queueRuntimeEvent = (event) => {

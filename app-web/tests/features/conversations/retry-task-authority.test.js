@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-globalThis.window = {};
+globalThis.window = { addEventListener() {}, removeEventListener() {} };
 const { createConversationHandlers } = await import('../../../src/features/conversations/hooks/createConversationHandlers.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');
 const { sortTaskIdsForRestore, taskSummaryToRuntimeTask, taskDetailToRuntimeTask } = await import('../../../src/core/task-runtime.js');
@@ -129,7 +129,9 @@ test('failed refresh preserves the original failure and never sends a rerun', as
 for (const stage of ['detail', 'body']) {
   test(`Stop while refreshing ${stage} aborts Retry and prevents late restoration or dispatch`, async () => {
     const gate = deferred();
-    const h = harness(stage === 'detail' ? { read: () => gate.promise } : { hydrate: () => gate.promise });
+    const h = harness(stage === 'detail'
+      ? { read: () => gate.promise }
+      : { status: 'cancelled', hydrate: () => gate.promise });
     const retry = h.handlers.handleRetryTask(h.source, null, route);
     const rejected = assert.rejects(retry, /Retry was stopped/);
     await tick();

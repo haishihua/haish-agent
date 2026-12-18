@@ -27,6 +27,8 @@
 - 流式与 DOM 回归：`features/chat/stream-event-identity.test.js`、`features/tasks/sub-agent-replay-pipeline.test.js` 验证四类 delta 身份保留、重放与真实重复文本、10,000 事件线性处理；`fixtures/goal-command.html` 覆盖非折叠选区，`chat-render-window.html` 覆盖批注导航、原生滚动补页及多帧阅读锚点稳定。
 - 定时与工作流回归：`fixtures/schedules-runtime-races.html`、`workflow-terminal-receipt.html` 覆盖内容流不阻挡列表、分页 generation 与终态优先；`workflow-runtime-detail.html`、`workflow-provider-icons.html` 验证实际执行身份和历史模型图标。以上夹具使用离线桩，不调用模型或修改真实业务数据；浏览器检查不包含在 `npm test` 内。
 
+- 取消工具卡片回归：`features/tasks/task-runtime-paging.test.js` 与 `features/conversations/runtime-restore-regressions.test.js` 覆盖取消任务自动加载完整分页、历史取消状态别名、正文/工具顺序、无步骤及继承记录跳过、未变化记录不重复请求；`fixtures/chat-streaming-regression.html?cancelled-trace` 用生产消息投影和 ChatPanel 验证取消前后卡片保留、默认展开及重新挂载无需点击详情。全程离线，不调用模型或修改真实会话。
+
 - 取消恢复与配置等待回归：`stop-recovery-lifecycle.test.js` 验证回拉完整执行记录前不发布空摘要，失败保留原内容、历史流记录不被降级、完整记录不会被较旧摘要覆盖；`background-retry.test.js` 验证侧栏重试等待保存/加载时 Stop 及时释放、统一 30 秒期限、迟到结果不发送，以及编辑重发在等待保存前登记取消归属、切会话不误投。`run-config-save-guard.test.js` 验证编辑的前台配置等待响应取消但不取消共用保存请求。均使用模拟请求，不操作真实任务。
 
 - `features/conversations/background-retry.test.js` 与 `run-config-save-guard.test.js` 覆盖 Retry 的原会话后台归属：配置恢复/保存中切会话或卸载仍继续，返回后重复点击合并为一次；不借用目标会话配置、不抢回页面、不淘汰等待中的 runtime，保留 30 秒期限、真实失败、明确 Stop、latest-turn 校验和服务端确认。`fixtures/failure-retry.html` 使用生产 ChatPanel、配置 hook、Retry 与离线传输验证 A→B→A→B 后只提交到 A；模型目录刷新不阻挡有效已保存路由。不调用真实模型或改写真会话。

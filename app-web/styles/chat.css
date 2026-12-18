@@ -10,13 +10,13 @@
     --chat-scrollbar-width: 24px;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
-    border: 1px solid rgba(176, 206, 255, 0.16);
+    border: 1px solid transparent;
     border-radius: 10px;
     /* 一整块面板共用背景，消息列表与输入区交界不再出现渐变硬边。 */
     background: linear-gradient(180deg, rgba(15, 24, 39, 0.36), rgba(8, 13, 23, 0.22)),
     radial-gradient(circle at 18% 6%, rgba(77, 141, 246, 0.08), transparent 30%),
     var(--app-workspace-background);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.18);
     /* No backdrop-filter: the only thing behind this panel is .app-shell's own
        opaque gradient, so the blur refracted nothing and cost a whole-panel
        compositing pass on every frame. */
@@ -643,7 +643,7 @@
     min-width: 0;
     padding: 12px 14px 13px;
     border-radius: 12px;
-    border: 1px solid rgba(176, 206, 255, 0.2);
+    border: 1px solid transparent;
     background: rgba(24, 33, 50, 0.82);
     color: #dce3f4;
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
@@ -651,13 +651,13 @@
 
 .chat-message-row.user .chat-bubble {
     background: linear-gradient(180deg, rgba(77, 141, 246, 0.32), rgba(40, 75, 134, 0.24));
-    border-color: rgba(92, 154, 255, 0.46);
+    border-color: transparent;
 }
 
 .chat-message-row.agent .chat-bubble {
     max-width: min(960px, 82%);
     background: linear-gradient(180deg, rgb(28, 37, 54), rgb(18, 25, 39));
-    border-color: rgba(138, 166, 209, 0.28);
+    border-color: transparent;
 }
 
 /* 带表格的消息不套用气泡的固定宽度上限（用户 680 / 助手 960）：表格是二维内容，被
@@ -822,7 +822,7 @@
 .chat-timeline-user-input-bubble {
     min-width: 0;
     padding: 12px 14px;
-    border: 1px solid rgba(138, 166, 209, 0.22);
+    border: 1px solid transparent;
     border-radius: 4px 16px 16px 16px;
     background: rgb(24, 33, 49);
 }
@@ -831,7 +831,7 @@
 .chat-subagent-dispatch > .message-speech-body,
 .chat-timeline-user-input-bubble {
     border-radius: 16px 4px 16px 16px;
-    border-color: rgba(92, 154, 255, 0.36);
+    border-color: transparent;
     background: rgba(40, 75, 134, 0.3);
 }
 
@@ -1110,6 +1110,149 @@
 
 .chat-timeline-text-cursor {
     display: none;
+}
+
+/* Thinking block: shares the ToolCall disclosure row and ToolStatus icons.
+   Only the expanded reasoning body has thinking-specific styling. */
+.chat-thinking-node {
+    min-width: 0;
+}
+
+.chat-thinking-body {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    margin: 0;
+    padding: 2px 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.chat-thinking-rule {
+    flex: 0 0 1px;
+    width: 1px;
+    border-radius: 1px;
+    background: rgba(138, 166, 209, 0.2);
+}
+
+.chat-thinking-content {
+    min-width: 0;
+    flex: 1 1 auto;
+    color: rgba(174, 185, 211, 0.68);
+    font-family: var(--conversation-font);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    -webkit-font-smoothing: antialiased;
+}
+
+.chat-thinking-content .haish-markdown {
+    --markdown-content-size: 12.5px;
+    margin-block: 0;
+    color: inherit;
+    line-height: 1.5;
+}
+
+.chat-thinking-content .haish-markdown > div > :first-child {
+    margin-block-start: 0;
+}
+
+.chat-thinking-content .haish-markdown > div > :last-child {
+    margin-block-end: 0;
+}
+
+.chat-thinking-content .haish-markdown [data-streamdown^="heading"] {
+    font-size: 13px;
+}
+
+/* Collapsed Thinking preview stays in the timeline without a card shell.
+   Running: a fixed three-line viewport, bottom-anchored so new reasoning rolls
+   upward under a top fade. Completed: the same element collapses smoothly to
+   a one-line plain-text excerpt at a quieter brightness than the body. */
+.chat-thinking-preview {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+    margin: 2px 0 8px 20px;
+    color: rgba(174, 185, 211, 0.5);
+    font-family: var(--conversation-font);
+    font-size: 12.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+.chat-thinking-preview-window {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 4.5em;
+    overflow: hidden;
+    transition: height 220ms ease;
+}
+
+.chat-thinking-preview.is-running .chat-thinking-preview-window {
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior: contain;
+}
+
+.chat-thinking-preview.is-running .chat-thinking-preview-window::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.chat-thinking-preview.is-running.has-overflow .chat-thinking-preview-window {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 16%, #000 48%);
+    mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 16%, #000 48%);
+}
+
+.chat-thinking-preview.is-done .chat-thinking-preview-window {
+    height: 1.5em;
+}
+
+.chat-thinking-preview-roll {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.chat-thinking-preview-caret {
+    display: inline-block;
+    width: 4px;
+    height: 1em;
+    margin-left: 2px;
+    border-radius: 1px;
+    vertical-align: -0.12em;
+    background: currentColor;
+    animation: chatActivityBlink 1s steps(2, start) infinite;
+}
+
+.chat-thinking-preview-summary {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-thinking-preview-window {
+        transition: none;
+    }
+
+    .chat-thinking-preview-caret {
+        animation: none;
+    }
 }
 
 .chat-timeline-retry-icon {
@@ -1759,7 +1902,14 @@ button.chat-timeline-collapsed:hover {
 .draft-project-search { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid #3c4048; color: #a6b5ca; }
 .draft-project-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #e1e8f2; font: inherit; }
 /* 项目多时列表自己滚，搜索框与 Add Project 固定，不再把菜单顶出面板上沿。 */
-.draft-project-options { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding: 5px 0; }
+.draft-project-options { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding: 5px 0; scrollbar-width: thin; scrollbar-color: rgba(176, 206, 255, .22) transparent; }
+/* 与 Agent / Model 菜单同一套滚动条：6px、透明轨道，鼠标进入列表才显示滑块。 */
+.draft-project-options::-webkit-scrollbar { width: 6px; height: 6px; }
+.draft-project-options::-webkit-scrollbar-track { background: transparent; }
+.draft-project-options::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.draft-project-options:hover::-webkit-scrollbar-thumb { background: rgba(176, 206, 255, .22); }
+.draft-project-options::-webkit-scrollbar-thumb:hover { background: rgba(176, 206, 255, .34); }
+.draft-project-options::-webkit-scrollbar-corner { background: transparent; }
 .draft-project-option, .draft-project-add { flex: 0 0 auto; width: 100%; min-height: 32px; padding: 6px 8px; background: transparent; }
 .draft-project-option span { flex: 1; }
 .draft-project-add { border-top: 1px solid #3c4048; border-radius: 0 0 7px 7px; }
@@ -2885,6 +3035,11 @@ button.chat-timeline-collapsed:hover {
     width: 22px;
     height: 22px;
     animation: chat-send-icon-in 160ms ease-out;
+}
+
+.chat-send-icon.chat-continue-icon {
+    width: 18px;
+    height: 18px;
 }
 
 .chat-stop-icon {

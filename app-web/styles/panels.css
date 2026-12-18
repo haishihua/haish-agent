@@ -3,7 +3,7 @@
 .side-panel {
     position: relative;
     background: var(--app-sidebar-background);
-    border: 1px solid rgba(176, 206, 255, 0.09);
+    border: 1px solid transparent;
     border-radius: 10px;
     display: flex;
     flex-direction: column;
@@ -18,7 +18,7 @@
 }
 
 .side-panel.right {
-    border: 1px solid rgba(176, 206, 255, 0.09);
+    border-color: transparent;
     z-index: 30;
 }
 
@@ -54,7 +54,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid rgba(176, 206, 255, 0.09);
+    border-bottom: 1px solid transparent;
     box-shadow: none;
     position: relative;
     z-index: 8;
@@ -131,26 +131,14 @@
     transform: translateX(4px);
 }
 
-/* The straight edge is interrupted by the toggle's curved SVG contour. */
+/* 面板边缘不加可见描边：与输入框一样只用底色和圆角分面。 */
 .conversations-panel {
     border-right: 0;
 }
 
 .conversations-panel::after,
 .app-body.chat-mode .conversations-panel::after {
-    content: "";
-    position: absolute;
-    z-index: 8;
-    top: 10px;
-    bottom: 10px;
-    right: 0;
-    width: 1px;
-    background: linear-gradient(to bottom,
-        rgba(176, 206, 255, 0.09) 0 calc(50% - 32px),
-        transparent calc(50% - 32px) calc(50% + 32px),
-        rgba(176, 206, 255, 0.09) calc(50% + 32px) 100%);
-    opacity: 1;
-    pointer-events: none;
+    content: none;
 }
 
 .conversations-panel .conversations-edge-toggle {

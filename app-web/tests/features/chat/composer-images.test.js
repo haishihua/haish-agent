@@ -86,13 +86,14 @@ test('one failed image upload is skipped without a duplicate frontend toast', as
 test('composer uses scoped unlimited image storage and native Lexical undo history', () => {
   const panel = fs.readFileSync(new URL('../../../src/features/chat/components/ChatPanel.jsx', import.meta.url), 'utf8');
   const composer = fs.readFileSync(new URL('../../../src/features/chat/components/ChatComposer.jsx', import.meta.url), 'utf8');
+  const shared = fs.readFileSync(new URL('../../../src/features/chat/components/composer/shared.js', import.meta.url), 'utf8');
   const editor = fs.readFileSync(new URL('../../../src/features/chat/components/LexicalComposerInput.jsx', import.meta.url), 'utf8');
   assert.match(composer, /imageStoreRef\.get\(scopeId\)/);
   assert.match(composer, /imageStoreRef\.set\(scopeId, next\)/);
   assert.doesNotMatch(composer, /onUploadImage/);
   assert.match(composer, /const inputScopeId = draftScopeId \|\| scopeId;/);
   assert.match(composer, /key=\{inputScopeId\}/);
-  assert.match(composer, /CHAT_IMAGE_MAX_BYTES = 20 \* 1024 \* 1024/);
+  assert.match(shared, /CHAT_IMAGE_MAX_BYTES = 20 \* 1024 \* 1024/);
   assert.doesNotMatch(composer, /CHAT_IMAGE_MAX_COUNT|Image limit reached/);
   assert.match(composer, /Unsupported image type\. Use PNG, JPEG, WebP, or GIF\./);
   // ChatPanel only passes storage into the shared composer; it does not duplicate image logic.

@@ -21,6 +21,7 @@ import { AppTooltipProvider } from '../../src/shared/ui/PortalTooltip.jsx';
 import { collapseFullTaskAttempts } from '../../src/core/task-attempts.js';
 import { createConversationHandlers } from '../../src/features/conversations/hooks/createConversationHandlers.js';
 import { createAttemptHarness } from './task-attempt-runtime.js';
+import { buildChatRows, latestChatTaskId } from '../../src/features/app/model/chat-rows.js';
 import '../../styles/chat.css';
 
 window.__pageErrors = [];
@@ -78,6 +79,7 @@ const projectRows = (state) => {
     rows.push({
       id: `${taskId}-user`, taskId, role: 'user', status,
       text: task.displayText ?? task.title, createdAt: task.createdAt,
+      images: task.imageAttachments || task.images || [], annotations: task.annotations || [],
     });
     rows.push({
       id: `${taskId}-agent`, taskId, role: 'agent', status, agentName: 'Simple Agent',
@@ -94,25 +96,30 @@ const projectRows = (state) => {
 const rowsOnScreen = () => [...document.querySelectorAll('.chat-message-row')];
 const userRows = () => [...document.querySelectorAll('.chat-message-row.user')];
 const agentRows = () => [...document.querySelectorAll('.chat-message-row.agent')];
-const editorNode = () => document.querySelector('.aui-edit-message textarea');
-const editorButtons = () => [...document.querySelectorAll('.aui-edit-actions button')].map((button) => button.textContent.trim());
-const sendButton = () => [...document.querySelectorAll('.aui-edit-actions button')].find((button) => button.textContent.trim() !== 'Cancel');
-const pencil = () => document.querySelector('[aria-label="Edit message"]');
+const visibleQuery = (selector) => document.querySelector(`.chat-row-group:not([hidden]) ${selector}`);
+const editorNode = () => visibleQuery('.aui-edit-message textarea');
+const editorButtons = () => [...document.querySelectorAll('.chat-row-group:not([hidden]) .aui-edit-actions button')].map((button) => button.textContent.trim());
+const sendButton = () => visibleQuery('.aui-edit-send');
+const pencil = () => visibleQuery('.chat-message-actions button:has(svg.lucide-pencil)');
 const typeInto = (node, value) => {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(node, value);
   node.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
-const sourceTurn = (conversationId) => ({
+const sourceTurn = (conversationId, overrides = {}) => ({
   taskId: 'source', conversationId, userMessageId: 'user-original',
   title: '继续', displayText: '继续', requestText: '继续',
   status: 'cancelled', originViewMode: 'chat', answerText: '',
   createdAt: Date.now() - 60_000, completedAt: Date.now() - 30_000,
+  ...overrides,
 });
 
 function panelProps(harness, conversationId, rows, running) {
   const handlers = createConversationHandlers({
     executeQuest: harness.executeQuest,
+    uploadChatImage: async (file) => ({
+      image_id: `uploaded-${file.name}`, path: `/tmp/${file.name}`, mime: file.type || 'image/png',
+    }),
     canStartDeployForConversation: () => true,
     getRuntime: () => harness.runtime,
     showToast: () => {},
@@ -122,7 +129,7 @@ function panelProps(harness, conversationId, rows, running) {
   return (
     <ChatPanel conversationId={conversationId} selectionStorageKey={selectedKey} messages={rows} running={running}
       providerOptions={[{ id: 'fixture', provider: 'fixture', defaultModelId: 'fixture-model', modelOptions: ['fixture-model'] }]}
-      onEditMessage={(taskId, text, config) => handlers.handleRetryTask(sourceTurn(conversationId), text, config)} />
+      onEditMessage={(taskId, text, config, editPayload) => handlers.handleRetryTask(sourceTurn(conversationId), text, config, editPayload)} />
   );
 }
 
@@ -198,6 +205,281 @@ async function checkBlockedEdit() {
   check(Boolean(editorNode()) && editorNode().value === '这条不能丢', 'a send blocked before the server took it keeps the editor and its draft');
   check(document.body.textContent.includes('not been sent'), 'and the reason is shown in the row');
   check(!harness.requests.length, 'nothing was sent');
+  render(null);
+}
+
+const sourceImage = {
+  image_id: 'source-image', path: '/tmp/source.png', mime: 'image/png',
+  previewUrl: 'data:image/png;base64,iVBORw0KGgo=',
+};
+
+async function checkImageRemovalEdit() {
+  const conversationId = 'edit-resend-image-removal';
+  const source = sourceTurn(conversationId, { imageAttachments: [sourceImage] });
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  check(document.querySelectorAll('.chat-message-row.user .chat-message-images .chat-message-image').length === 1,
+    'the cancelled turn shows its source image before editing');
+  pencil().click();
+  await tick();
+  const chips = () => document.querySelectorAll('.aui-edit-message .chat-composer-image-chip');
+  check(chips().length === 1, 'the editor opens with the source image attached');
+  document.querySelector('.aui-edit-message .chat-composer-image-remove').click();
+  await tick();
+  check(chips().length === 0, 'the source image can be removed from the draft');
+  sendButton().click();
+  await tick();
+  await tick();
+  const body = harness.requests[0]?.body;
+  check(body?.message === '继续' && Array.isArray(body?.image_attachments) && body.image_attachments.length === 0,
+    `removing the image sends an explicit empty image override (${JSON.stringify(body?.image_attachments)})`);
+  render(null);
+}
+
+async function checkImageOnlyEdit() {
+  const conversationId = 'edit-resend-image-only';
+  const source = sourceTurn(conversationId, {
+    title: '', displayText: '', requestText: '', imageAttachments: [sourceImage],
+  });
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  check(Boolean(pencil()), 'an image-only cancelled turn still offers edit');
+  pencil().click();
+  await tick();
+  const editor = editorNode();
+  check(editor?.value === '' && document.querySelectorAll('.aui-edit-message .chat-composer-image-chip').length === 1,
+    'the empty-text draft opens with only its image');
+  check(sendButton() && !sendButton().disabled, 'send is enabled with an image even when text is empty');
+  sendButton().click();
+  await tick();
+  await tick();
+  const body = harness.requests[0]?.body;
+  check(body?.message === '' && body?.image_attachments?.[0]?.image_id === 'source-image' && body?.image_attachments?.[0]?.path === '/tmp/source.png',
+    `an image-only edit sends empty text with the retained image (${JSON.stringify(body?.image_attachments)})`);
+  render(null);
+}
+
+async function checkPathReferenceEdit() {
+  const conversationId = 'edit-resend-path-reference';
+  const text = '/tmp/demo.txt\n继续';
+  const source = sourceTurn(conversationId, { title: text, displayText: text, requestText: text });
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  const refs = () => document.querySelectorAll('.aui-edit-message .composer-file-chip.is-path-reference');
+  check(editorNode()?.value === '继续' && refs().length === 1,
+    'the editor splits a path reference out of the original message');
+  sendButton().click();
+  await tick();
+  await tick();
+  check(harness.requests[0]?.body?.message === text,
+    `the edited message recomposes the path reference (${JSON.stringify(harness.requests[0]?.body?.message)})`);
+  render(null);
+}
+
+async function checkPathReferenceRemovalEdit() {
+  const conversationId = 'edit-resend-path-removal';
+  const text = '/tmp/demo.txt\n继续';
+  const source = sourceTurn(conversationId, { title: text, displayText: text, requestText: text });
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  document.querySelector('.aui-edit-message .composer-file-chip.is-path-reference .composer-file-remove').click();
+  await tick();
+  check(document.querySelectorAll('.aui-edit-message .composer-file-chip.is-path-reference').length === 0,
+    'a path reference can be removed from the draft');
+  sendButton().click();
+  await tick();
+  await tick();
+  check(harness.requests[0]?.body?.message === '继续',
+    `a removed path reference no longer appears in the edit (${JSON.stringify(harness.requests[0]?.body?.message)})`);
+  render(null);
+}
+
+async function checkPathOnlyEdit() {
+  const conversationId = 'edit-resend-path-only';
+  const text = '/tmp/demo.txt';
+  const source = sourceTurn(conversationId, { title: text, displayText: text, requestText: text });
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  check(editorNode()?.value === '' && document.querySelectorAll('.aui-edit-message .composer-file-chip.is-path-reference').length === 1,
+    'a path-only message opens with a reference and an empty text draft');
+  check(sendButton() && !sendButton().disabled, 'send is enabled for a reference-only edit');
+  sendButton().click();
+  await tick();
+  await tick();
+  check(harness.requests[0]?.body?.message === text,
+    `a reference-only edit still sends its path (${JSON.stringify(harness.requests[0]?.body?.message)})`);
+  render(null);
+}
+
+async function checkPastedAndDroppedImagesEdit() {
+  const conversationId = 'edit-resend-pasted-images';
+  const source = sourceTurn(conversationId);
+  const harness = createAttemptHarness(source);
+  render(panelProps(harness, conversationId, projectRows(harness.runtime.taskRuntimeState), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  const editor = editorNode();
+  const pasted = new File([new Uint8Array([137, 80, 78, 71])], 'pasted.png', { type: 'image/png' });
+  const paste = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, 'clipboardData', { value: {
+    items: [{ kind: 'file', type: 'image/png', getAsFile: () => pasted }],
+    files: [pasted], getData: () => '',
+  } });
+  editor.dispatchEvent(paste);
+  await tick();
+  check(document.querySelectorAll('.aui-edit-message .chat-composer-image-chip').length === 1,
+    'pasting an image into the editor attaches it to the edit draft');
+  const dropped = new File([new Uint8Array([137, 80, 78, 71])], 'dropped.png', { type: 'image/png' });
+  const drop = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, 'dataTransfer', { value: {
+    files: [dropped], items: [], getData: () => '',
+  } });
+  document.querySelector('.aui-edit-message').dispatchEvent(drop);
+  await tick();
+  check(document.querySelectorAll('.aui-edit-message .chat-composer-image-chip').length === 2,
+    'dropping another image adds it to the edit draft');
+  sendButton().click();
+  await tick();
+  await tick();
+  await tick();
+  const attachments = harness.requests[0]?.body?.image_attachments || [];
+  check(attachments.length === 2 && attachments[0]?.image_id === 'uploaded-pasted.png'
+    && attachments[1]?.image_id === 'uploaded-dropped.png',
+    `the edit uploads pasted and dropped images before resending (${JSON.stringify(attachments)})`);
+  render(null);
+}
+
+async function checkAnnotationEditing() {
+  const conversationId = 'edit-resend-annotation-edit';
+  const source = sourceTurn(conversationId);
+  const harness = createAttemptHarness(source);
+  const annotation = {
+    id: 'quote-1', source_message_id: 'assistant-1', text: 'dark gray',
+    comment: 'Use #282828', start: 6, end: 15, prefix: 'Use a ', suffix: ' background.',
+  };
+  const annotationRows = () => [
+    { id: 'answer-1', taskId: 'source-answer', conversationId, messageId: 'assistant-1', role: 'agent',
+      status: 'done', agentName: 'Simple Agent', text: 'Use a dark gray background.',
+      streaming: false, traceTimeline: [], createdAt: Date.now() - 60_000 },
+    { id: 'source-user', taskId: 'source', conversationId, role: 'user', status: 'cancelled',
+      text: '继续', annotations: [{ ...annotation }], createdAt: Date.now() - 30_000 },
+  ];
+  render(panelProps(harness, conversationId, annotationRows(), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  await tick();
+  check(document.querySelectorAll('.haish-sent-annotations .haish-quote-block').length === 1,
+    'editing a message keeps its quoted comment visible');
+  document.querySelector('.haish-sent-annotations .haish-quote-actions button:first-child').click();
+  await tick();
+  const commentBox = document.querySelector('.haish-annotation-editor textarea');
+  check(Boolean(commentBox) && commentBox.value === 'Use #282828',
+    'the edit-comment control opens the existing annotation comment');
+  check(Boolean(commentBox.placeholder) && !commentBox.placeholder.includes('…')
+    && !commentBox.placeholder.includes('...'),
+    'the comment placeholder has no ellipsis');
+  typeInto(commentBox, 'Use #111111');
+  await tick();
+  document.querySelector('.haish-annotation-editor-actions button:last-child').click();
+  await tick();
+  await tick();
+  check(document.querySelector('.haish-sent-annotations .haish-quote-comment')?.textContent === 'Use #111111',
+    'saving a comment updates the quote in the edit draft');
+  sendButton().click();
+  await tick();
+  await tick();
+  const revised = harness.requests[0]?.body?.annotations || [];
+  check(revised.length === 1 && revised[0].id === 'quote-1' && revised[0].comment === 'Use #111111',
+    `the edited annotation comment is sent with the replacement turn (${JSON.stringify(revised)})`);
+  render(null);
+
+  const removeHarness = createAttemptHarness(source);
+  render(panelProps(removeHarness, conversationId, annotationRows(), false));
+  await tick();
+  await tick();
+  pencil().click();
+  await tick();
+  await tick();
+  document.querySelector('.haish-sent-annotations .haish-quote-actions button:last-child').click();
+  await tick();
+  check(document.querySelectorAll('.haish-sent-annotations .haish-quote-block').length === 0,
+    'removing a quoted comment takes it out of the edit draft');
+  const sourceText = document.querySelector('[data-annotation-source="assistant-1"]');
+  const walker = document.createTreeWalker(sourceText, NodeFilter.SHOW_TEXT);
+  const node = walker.nextNode();
+  const selected = 'dark gray';
+  const start = node.data.indexOf(selected);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + selected.length);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  sourceText.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  await tick();
+  const addButton = document.querySelector('.haish-selection-toolbar button');
+  check(Boolean(addButton), 'selecting an answer while editing offers to add a quote');
+  addButton.click();
+  await tick();
+  const newCommentBox = document.querySelector('.haish-annotation-editor textarea');
+  check(Boolean(newCommentBox), 'adding a quote while editing opens the comment editor');
+  typeInto(newCommentBox, 'New note');
+  await tick();
+  document.querySelector('.haish-annotation-editor-actions button:last-child').click();
+  await tick();
+  await tick();
+  const quotes = [...document.querySelectorAll('.haish-sent-annotations .haish-quote-block')];
+  check(quotes.length === 1 && quotes[0].textContent.includes('New note'),
+    'a new quote is attached to the edit draft');
+  sendButton().click();
+  await tick();
+  await tick();
+  const replaced = removeHarness.requests[0]?.body?.annotations || [];
+  check(replaced.length === 1 && replaced[0].id !== 'quote-1'
+    && replaced[0].text === selected && replaced[0].comment === 'New note',
+    `removing the old quote and adding a new one sends the replacement list (${JSON.stringify(replaced)})`);
+  render(null);
+}
+
+async function checkCancelledPendingEdit() {
+  const conversationId = 'edit-resend-local-cancelled';
+  const previous = { ...sourceTurn(conversationId), taskId: 'previous', id: 'previous',
+    userMessageId: 'previous-user', status: 'done' };
+  const pending = { ...sourceTurn(conversationId), id: 'local-cancelled', taskId: undefined,
+    userMessageId: 'local-user', title: '本地取消的草稿', displayText: '本地取消的草稿',
+    status: 'cancelled', stopPending: true, createdAt: Date.now() - 10_000, completedAt: Date.now() - 5_000 };
+  const state = { latestTaskId: previous.taskId, activeTaskId: null, pendingTask: pending,
+    taskOrder: [previous.taskId], tasksById: { previous } };
+  const rows = buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(),
+    conversationId, currentConversation: null, settledRuntimeTaskIds: new Set(), taskRuntimeState: state });
+  render(<ChatPanel conversationId={conversationId} selectionStorageKey={`haish_run_config_v1:fixture:chat:${conversationId}`}
+    messages={rows} latestTaskId={latestChatTaskId(state)} running={false}
+    onEditMessage={() => {}} />);
+  await tick();
+  check(rowsOnScreen().length === 3 && Boolean(pencil()), 'a cancelled local draft keeps its edit affordance');
+  pencil().click();
+  await tick();
+  check(editorNode()?.value === '本地取消的草稿', 'the cancelled local draft opens in the editor');
 }
 
 (async () => {
@@ -205,6 +487,14 @@ async function checkBlockedEdit() {
     await document.fonts.ready;
     await checkAcceptedEdit();
     await checkBlockedEdit();
+    await checkImageRemovalEdit();
+    await checkImageOnlyEdit();
+    await checkPathReferenceEdit();
+    await checkPathReferenceRemovalEdit();
+    await checkPathOnlyEdit();
+    await checkPastedAndDroppedImagesEdit();
+    await checkAnnotationEditing();
+    await checkCancelledPendingEdit();
     report.dataset.result = failures.length ? 'FAIL' : 'PASS';
     document.title = `${failures.length ? 'FAIL' : 'PASS'}: ${lines.length} edit-resend checks`;
   } catch (error) {

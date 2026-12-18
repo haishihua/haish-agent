@@ -9,6 +9,7 @@ import {
 // chat-rows 的依赖链里有读 window 的 api 基地址模块，测试里先补一个空壳再动态导入。
 globalThis.window = {};
 const { buildChatRows } = await import('../../../src/features/app/model/chat-rows.js');
+const { taskSummaryToRuntimeTask } = await import('../../../src/core/task-runtime.js');
 
 // 事件形状对齐前端 eventLog：tool_call_completed 带 camelCase 的 toolResponse / toolInput。
 function completed(callId, toolName, response, extra = {}) {
@@ -212,6 +213,59 @@ test('the fold is cached per task object and recomputed for a new one', () => {
   const nextTask = { eventLog: [...task.eventLog, completed('c2', 'edit_file', resolved('app-web/styles/modals.css', 1, 1))] };
   assert.equal(changedFilesForTask(nextTask).count, 2);
   assert.notEqual(changedFilesForTask(nextTask), changedFilesForTask(task));
+});
+
+test('a restored summary keeps the file tree without loading the event log', () => {
+  const data = changedFilesForTask({
+    changedFiles: [
+      { path: './app-web/styles/chat.css', additions: 5, deletions: 2 },
+      { path: 'app-web/styles/modals.css', additions: 1, deletions: 0 },
+    ],
+  });
+  assert.equal(data.count, 2);
+  assert.equal(data.totalAdditions, 6);
+  assert.equal(data.totalDeletions, 2);
+  assert.deepEqual(data.nodes.map((node) => node.name), [
+    'app-web/styles', 'chat.css', 'modals.css',
+  ]);
+});
+
+test('loaded events stay the source of truth over the stored summary', () => {
+  const data = changedFilesForTask({
+    changedFiles: [{ path: 'app-web/stale.css', additions: 9, deletions: 9 }],
+    eventLog: [completed('c1', 'edit_file', resolved('app-web/live.css', 2, 1))],
+  });
+  assert.deepEqual(data.files, [{ path: 'app-web/live.css', additions: 2, deletions: 1 }]);
+});
+
+test('task summaries carry changed files into the chat row projection', () => {
+  const task = taskSummaryToRuntimeTask({
+    task_id: 't1',
+    conversation_id: 'c1',
+    status: 'done',
+    title: '改个样式',
+    answer_text: '已改好。',
+    changed_files: [{ path: 'app-web/styles/chat.css', additions: 4, deletions: 1 }],
+  });
+  assert.deepEqual(task.changedFiles, [{ path: 'app-web/styles/chat.css', additions: 4, deletions: 1 }]);
+  const rows = buildChatRows({
+    agentOptions: [],
+    chatMessageRowsCache: new WeakMap(),
+    conversationId: 'c1',
+    currentConversation: {},
+    settledRuntimeTaskIds: new Set(),
+    taskRuntimeState: {
+      activeTaskId: null,
+      pendingTask: null,
+      latestTaskId: 't1',
+      taskOrder: ['t1'],
+      tasksById: { t1: task },
+    },
+  });
+  const agentRow = rows.find((row) => row.role === 'agent');
+  assert.equal(agentRow.changedFiles.count, 1);
+  assert.equal(agentRow.changedFiles.totalAdditions, 4);
+  assert.equal(agentRow.changedFiles.totalDeletions, 1);
 });
 
 test('chat rows carry the changed files so the bubble can render the tree', () => {

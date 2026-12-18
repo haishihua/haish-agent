@@ -192,7 +192,13 @@ export function firstToolDisplayValue(...values) {
 }
 
 export function isRawToolResponseText(value) {
-  return String(value || '').trimStart().startsWith('TOOL_RESPONSE');
+  const text = String(value || '').trim();
+  if (text.startsWith('TOOL_RESPONSE')) return true;
+  if (!text.startsWith('{')) return false;
+  const parsed = toolPlainObject(text);
+  if (!parsed.tool_name && !parsed.toolName) return false;
+  return ['operation', 'status', 'result_state', 'resultState', 'summary', 'data', 'artifacts', 'error']
+    .some((key) => key in parsed);
 }
 
 export function getToolSubject(item) {

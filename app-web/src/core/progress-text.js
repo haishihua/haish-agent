@@ -21,6 +21,13 @@ export function subAgentEventText(event, { message, toolName }) {
   }
 }
 
+export function contextCompactionText(status) {
+  if (status === 'failed') return 'Context compaction failed';
+  if (status === 'cancelled') return 'Context compaction cancelled';
+  if (status === 'done' || status === 'completed') return 'Context compacted';
+  return 'Auto-Compacting context';
+}
+
 export function getChatProgressLine(event) {
   const toolName = event.tool_name || event.toolName || 'tool';
   const message = String(event.message || '').trim();
@@ -32,11 +39,11 @@ export function getChatProgressLine(event) {
     case 'provider_selected':
       return `Model selected: ${event.provider || event.provider_key || 'auto'}.`;
     case 'context_compaction_started':
-      return 'Auto-Compacting context';
+      return contextCompactionText('running');
     case 'context_compaction_completed':
-      return 'Auto-Compacting context';
+      return contextCompactionText('done');
     case 'context_compaction_failed':
-      return 'Context compaction failed.';
+      return `${contextCompactionText('failed')}.`;
     case 'llm_thinking_started':
       return 'Assistant is reasoning.';
     case 'llm_thinking_completed':

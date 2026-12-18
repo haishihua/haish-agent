@@ -50,7 +50,7 @@ test('editing and rerunning a turn keep the editor in charge, not the run', () =
 test('the turn an accepted edit replaces yields at the same moment', () => {
   // 旧的取消态（连同里面那支编辑框）和新一轮的运行态不能同时占位：pendingTurn 一在
   // 时间线上渲染，被它顶掉的那一轮就让位（见 chat/model/task-attempts.js）。
-  assert.match(rowBuilderSource, /const pendingTurn = taskRuntimeState\.pendingTask;/);
+  assert.match(rowBuilderSource, /const pendingTurn = taskRuntimeState\.submission\?\.payload \|\| taskRuntimeState\.pendingTask;/);
   assert.match(rowBuilderSource, /const pendingTurnVisible = Boolean\(pendingTurn/);
   assert.match(rowBuilderSource, /pendingTurnVisible \? pendingTurn : null,/);
   assert.match(rowBuilderSource, /const orderedTasks = collapseFullTaskAttempts\(\n\s*taskRuntimeState\.taskOrder\.map/);

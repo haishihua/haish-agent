@@ -1,73 +1,60 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { clearConversationCompletionNotices } from '../../../core/task-completion-notices.js';
 
 /**
  * 会话面板（侧边栏）那一整组动作的装配。
  * 面板只拿成型的回调：`handle*` 失败怎么打 toast、删项目后要清掉哪些完成通知、
  * 删会话后要不要把它的通知标成已读，这些细节都留在这里，JSX 里不再展开。
+ *
+ * 回调集合保持稳定身份，每次调用才从 latest 读取最新状态；这样流式运行更新
+ * 任务状态时，memo 后的侧边栏不会因为一串新闭包而整棵重渲染。
  */
-export function useConversationPanelActions({
-  workspaceState,
-  viewMode,
-  setConversationPanelCollapsed,
-  setTaskCompletionNotices,
-  markConversationTaskCompletionsViewed,
-  showToast,
-  handleAddProject,
-  handleSelectProject,
-  handleToggleProject,
-  handleRemoveProject,
-  handleAddConversation,
-  handleSelectConversation,
-  handleSelectWorkflowTask,
-  handleToggleConversationTasks,
-  handleToggleProjectConversations,
-  handleDeleteConversation,
-  handleRenameConversation,
-  handlePinConversation,
-  handlePinProject,
-  handleReorderConversations,
-  handleReorderProjects,
-}) {
+export function useConversationPanelActions(args) {
+  const latest = useRef(args);
+  latest.current = args;
   return useMemo(() => {
     const reportFailure = (label, error) => {
       console.error(label, error);
-      showToast('error', String(error?.message || error));
+      latest.current.showToast?.('error', String(error?.message || error));
     };
     return {
-      onToggleCollapsed: () => setConversationPanelCollapsed((collapsed) => !collapsed),
+      onToggleCollapsed: () => latest.current.setConversationPanelCollapsed?.((collapsed) => !collapsed),
       onAddProject: () => {
         // A project alone is not a conversation: open a blank draft under the new
         // project and let the first message create the real conversation.
-        handleAddProject({ openDraft: true }).catch((error) => reportFailure('project add failed', error));
+        latest.current.handleAddProject?.({ openDraft: true })
+          .catch((error) => reportFailure('project add failed', error));
       },
       onSelectProject: (projectId) => {
-        handleSelectProject(projectId).catch((error) => reportFailure('project select failed', error));
+        latest.current.handleSelectProject?.(projectId)
+          .catch((error) => reportFailure('project select failed', error));
       },
-      onToggleProject: handleToggleProject,
+      onToggleProject: (...args) => latest.current.handleToggleProject?.(...args),
       onRemoveProject: (projectId) => {
-        const project = workspaceState.projects.find((item) => item.id === projectId);
+        const { workspaceState, viewMode } = latest.current;
+        const project = workspaceState?.projects?.find((item) => item.id === projectId);
         const executionMode = viewMode === 'chat' ? 'chat' : 'bot';
         const conversationIds = (project?.conversations || [])
           .filter((item) => item.executionMode === executionMode)
           .map((item) => item.id);
-        return handleRemoveProject(projectId)
+        return latest.current.handleRemoveProject?.(projectId)
           .then(() => {
-            setTaskCompletionNotices((current) => conversationIds.reduce(
+            latest.current.setTaskCompletionNotices?.((current) => conversationIds.reduce(
               (next, targetConversationId) => clearConversationCompletionNotices(next, targetConversationId),
               current,
             ));
           });
       },
-      onAddConversation: (projectId) => {
-        handleAddConversation(projectId).catch((error) => reportFailure('conversation add failed', error));
+      onAddConversation: (projectId, options) => {
+        latest.current.handleAddConversation?.(projectId, options)
+          .catch((error) => reportFailure('conversation add failed', error));
       },
       onSelectConversation: (projectId, nextConversationId) => {
-        handleSelectConversation(projectId, nextConversationId)
+        latest.current.handleSelectConversation?.(projectId, nextConversationId)
           .catch((error) => reportFailure('conversation select failed', error));
       },
       onSelectTask: (projectId, targetConversationId, task) => {
-        handleSelectWorkflowTask(projectId, targetConversationId, task)
+        latest.current.handleSelectWorkflowTask?.(projectId, targetConversationId, task)
           .catch((error) => reportFailure('task select failed', error));
       },
       // Activity rows reuse the same selection paths as the project tree, so the
@@ -75,29 +62,22 @@ export function useConversationPanelActions({
       onSelectActivity: ({ project, conversation, task } = {}) => {
         if (!project?.id || !conversation?.id) return;
         const pending = project.executionMode === 'bot'
-          ? handleSelectWorkflowTask(project.id, conversation.id, task)
-          : handleSelectConversation(project.id, conversation.id)
-            .then(() => markConversationTaskCompletionsViewed(conversation.id));
+          ? latest.current.handleSelectWorkflowTask?.(project.id, conversation.id, task)
+          : latest.current.handleSelectConversation?.(project.id, conversation.id)
+            .then(() => latest.current.markConversationTaskCompletionsViewed?.(conversation.id));
         Promise.resolve(pending).catch((error) => reportFailure('activity select failed', error));
       },
-      onToggleConversationTasks: handleToggleConversationTasks,
-      onToggleProjectConversations: handleToggleProjectConversations,
+      onToggleConversationTasks: (...args) => latest.current.handleToggleConversationTasks?.(...args),
+      onToggleProjectConversations: (...args) => latest.current.handleToggleProjectConversations?.(...args),
       onDeleteConversation: (projectId, nextConversationId) => (
-        handleDeleteConversation(projectId, nextConversationId)
-          .then(() => markConversationTaskCompletionsViewed(nextConversationId))
+        latest.current.handleDeleteConversation?.(projectId, nextConversationId)
+          .then(() => latest.current.markConversationTaskCompletionsViewed?.(nextConversationId))
       ),
-      onRenameConversation: handleRenameConversation,
-      onPinConversation: handlePinConversation,
-      onPinProject: handlePinProject,
-      onReorderConversations: handleReorderConversations,
-      onReorderProjects: handleReorderProjects,
+      onRenameConversation: (...args) => latest.current.handleRenameConversation?.(...args),
+      onPinConversation: (...args) => latest.current.handlePinConversation?.(...args),
+      onPinProject: (...args) => latest.current.handlePinProject?.(...args),
+      onReorderConversations: (...args) => latest.current.handleReorderConversations?.(...args),
+      onReorderProjects: (...args) => latest.current.handleReorderProjects?.(...args),
     };
-  }, [
-    workspaceState, viewMode, setConversationPanelCollapsed, setTaskCompletionNotices,
-    markConversationTaskCompletionsViewed, showToast, handleAddProject, handleSelectProject,
-    handleToggleProject, handleRemoveProject, handleAddConversation, handleSelectConversation,
-    handleSelectWorkflowTask, handleToggleConversationTasks, handleToggleProjectConversations,
-    handleDeleteConversation, handleRenameConversation, handlePinConversation, handlePinProject,
-    handleReorderConversations, handleReorderProjects,
-  ]);
+  }, []);
 }

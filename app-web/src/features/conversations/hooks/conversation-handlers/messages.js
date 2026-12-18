@@ -2,6 +2,33 @@
 // 失败兜底）。它们只读 ctx 的运行时与配置服务，不在这里缓存任何东西。
 import { createQuestAck } from '../../../../core/quest-ack.js';
 import { waitForAttemptConfigOperation } from '../../../../shared/lib/attempt-run-config.js';
+import { createImageUploader } from '../../../tasks/model/image-upload.js';
+
+function editAttemptKey(message, editPayload) {
+  if (message === null) return null;
+  const images = Array.isArray(editPayload?.imageAttachments) ? editPayload.imageAttachments : null;
+  const annotations = Array.isArray(editPayload?.annotations) ? editPayload.annotations : null;
+  if (images === null && annotations === null) return message;
+  return JSON.stringify([
+    message,
+    images?.map((image) => ({
+      image_id: image?.image_id || null,
+      path: image?.path || '',
+      name: image?.file?.name || '',
+      size: image?.file?.size || 0,
+    })) ?? null,
+    annotations?.map((item) => ({
+      id: item?.id || '',
+      source_message_id: item?.source_message_id || '',
+      text: item?.text || '',
+      comment: item?.comment || '',
+      start: item?.start ?? null,
+      end: item?.end ?? null,
+      prefix: item?.prefix || '',
+      suffix: item?.suffix || '',
+    })) ?? null,
+  ]);
+}
 
 export function createConversationMessageHandlers(deps) {
   const {
@@ -33,23 +60,27 @@ export function createConversationMessageHandlers(deps) {
     await activateConversationDetail(detail, { restoreLatest: false });
   }
 
-  function handleRetryTask(task, editedMessage = null, runConfig = null) {
+  const uploadImagesBestEffort = createImageUploader(ctx.uploadChatImage);
+
+  function handleRetryTask(task, editedMessage = null, runConfig = null, editPayload = null) {
     const targetConversationId = task?.conversationId || task?.conversation_id;
     if (!targetConversationId) return Promise.reject(new Error('Conversation is unavailable. Your changes have not been sent.'));
     const runtime = getRuntime?.(targetConversationId, { create: true });
     const sourceTaskId = task?.taskId || task?.task_id || task?.id;
     if (runtime?.pendingRetry) {
       const pending = runtime.pendingRetry;
-      if (pending.sourceTaskId === sourceTaskId && pending.editedMessage === editedMessage) return pending.promise;
+      const editKey = editAttemptKey(editedMessage, editPayload);
+      if (pending.sourceTaskId === sourceTaskId && pending.editKey === editKey) return pending.promise;
       return Promise.reject(new Error('Another retry or edit is already waiting in this conversation. Your changes have not been sent.'));
     }
     const controller = new AbortController();
     // Claim before awaiting configuration. Returning to this conversation and
     // clicking again joins the same action; navigation never aborts it.
-    const pendingRetry = { controller, promise: null, sourceTaskId, editedMessage };
+    const editKey = editAttemptKey(editedMessage, editPayload);
+    const pendingRetry = { controller, promise: null, sourceTaskId, editedMessage, editKey };
     if (runtime) runtime.pendingRetry = pendingRetry;
     const publish = () => ctx.mutateRuntime?.(targetConversationId, () => {});
-    const run = performRetryTask(task, editedMessage, runConfig, pendingRetry, runtime);
+    const run = performRetryTask(task, editedMessage, runConfig, pendingRetry, runtime, editPayload);
     pendingRetry.promise = run.catch((error) => {
       controller.abort();
       showToast?.('error', String(error?.message || error));
@@ -64,7 +95,7 @@ export function createConversationMessageHandlers(deps) {
     return pendingRetry.promise;
   }
 
-  async function performRetryTask(task, editedMessage, runConfig, pendingRetry, expectedRuntime) {
+  async function performRetryTask(task, editedMessage, runConfig, pendingRetry, expectedRuntime, editPayload = null) {
     const inputId = runConfig?.inputId;
     const targetConversationId = task?.conversationId || task?.conversation_id;
     const checkOwner = () => {
@@ -102,6 +133,19 @@ export function createConversationMessageHandlers(deps) {
       throw new Error('Save the current Agent, provider and model selection before retrying.');
     }
     if (editedMessage !== null && !canStartDeployForConversation?.(targetConversationId)) throw new Error('Conversation is still loading. Your changes have not been sent.');
+    let editImageAttachments;
+    if (editedMessage !== null && editPayload && Array.isArray(editPayload.imageAttachments)) {
+      const uploadResult = await uploadImagesBestEffort(editPayload.imageAttachments, targetConversationId, signal);
+      if (uploadResult.aborted) throw Object.assign(new Error('Retry was stopped. Your changes have not been sent.'), { name: 'AbortError' });
+      checkOwner();
+      editImageAttachments = uploadResult.uploaded;
+      if (uploadResult.failures.length) {
+        editedMessage = [editedMessage, ...uploadResult.failures].filter(Boolean).join('\n\n');
+      }
+    }
+    const editAnnotations = editedMessage !== null && editPayload && Array.isArray(editPayload.annotations)
+      ? editPayload.annotations.map((item) => ({ ...item }))
+      : undefined;
     if ((task?.userMessageId || task?.user_message_id) && executeQuest) {
       // Persisted turns rerun in their own runtime, not necessarily the visible
       // conversation. executeQuest enforces latest-turn, busy and Stop rules.
@@ -142,6 +186,8 @@ export function createConversationMessageHandlers(deps) {
         inputId,
         attempt: editedMessage == null ? 'rerun' : 'edit',
         message: editedMessage,
+        ...(editImageAttachments !== undefined ? { imageAttachments: editImageAttachments } : {}),
+        ...(editAnnotations !== undefined ? { annotations: editAnnotations } : {}),
         runConfig: runConfig || null,
         requestId: crypto.randomUUID(),
         onAccepted: ack.accept,
@@ -153,14 +199,15 @@ export function createConversationMessageHandlers(deps) {
       ? task?.requestedWorkflowId
       : runConfig?.agentId;
     const request = buildDeployRequest(
-      task?.title || '',
+      editedMessage !== null ? editedMessage : (task?.title || ''),
       task?.attachment || null,
       task?.executionMode === 'bot' ? (runConfig?.modelId || task?.requestedModelId || '') : runConfig.modelId,
       task?.executionMode === 'bot' ? (runConfig && Object.hasOwn(runConfig, 'reasoningEffort') ? runConfig.reasoningEffort : task?.requestedReasoningEffort ?? null) : runConfig.reasoningEffort,
-      task?.imageAttachments || [],
+      (editImageAttachments ?? task?.imageAttachments) || [],
       selectionId,
       task?.executionMode === 'bot' ? (runConfig?.provider || task?.requestedProvider || '') : runConfig.provider,
-      task?.displayText || task?.title || '', task?.annotations || [], task?.nodeRuntimeConfigs || {},
+      editedMessage !== null ? editedMessage : (task?.displayText || task?.title || ''),
+      editAnnotations ?? (task?.annotations || []), task?.nodeRuntimeConfigs || {},
     );
     request.targetConversationId = targetConversationId;
     request.executionMode = restoredMode === 'chat' ? 'chat' : 'bot';

@@ -29,6 +29,8 @@ import { AttachmentChips } from './composer/AttachmentChips.jsx';
 import { ComposerToolbar } from './composer/ComposerToolbar.jsx';
 import { SendControls } from './composer/SendControls.jsx';
 import {
+  CHAT_IMAGE_ACCEPTED_MIME,
+  CHAT_IMAGE_MAX_BYTES,
   EMPTY_ANNOTATIONS,
   EMPTY_HISTORY,
   EMPTY_SKILLS,
@@ -55,10 +57,7 @@ import { ComposerBorderBeam } from '../../../shared/ui/MotionEffects.jsx';
  *   （工作流不传，就没有技能菜单、没有 ↑ 历史、没有批注）；
  * - `allowRuntimeInput`：聊天在跑的时候可以把新输入当纠偏指令发出去，工作流不发（只给 Stop）。
  */
-const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
-const CHAT_IMAGE_ACCEPTED_MIME = new Set([
-  'image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif',
-]);
+const CONTINUATION_MESSAGE = '继续执行任务';
 
 export function ChatComposer({
   scopeId,
@@ -71,6 +70,7 @@ export function ChatComposer({
   onStop,
   onSent,
   activeTaskText,
+  continuationTaskId = null,
   petRunState = 'idle',
   petActivityState = null,
   petTask = null,
@@ -405,8 +405,10 @@ export function ChatComposer({
       mime: img.mime,
       previewUrl: img.previewUrl || null,
     }));
-  const hasComposerPayload = Boolean(selectedCommand || draft.trim() || composerImages.length > 0 || pendingCommentCount);
-  const canSubmitPayload = Boolean((selectedCommand || draft.trim() || readyImages.length > 0 || pendingCommentCount)
+  const continuationAvailable = Boolean(continuationTaskId && !goal && !selectedSkill
+    && !draft.trim() && composerImages.length === 0 && !pendingCommentCount && !attachment && !uploading);
+  const hasComposerPayload = Boolean(selectedCommand || draft.trim() || composerImages.length > 0 || pendingCommentCount || continuationAvailable);
+  const canSubmitPayload = Boolean((selectedCommand || draft.trim() || readyImages.length > 0 || pendingCommentCount || continuationAvailable)
     && !imagesUploading);
 
   const usedTokens = Math.max(0, Math.round(Number(contextUsage?.usedTokens) || 0));
@@ -567,16 +569,19 @@ export function ChatComposer({
       openSchedule();
       return;
     }
-    if ((!text && readyImages.length === 0 && !pendingCommentCount) || imagesUploading || disabled || submitPending || runtimeInputPending) return;
+    if ((!text && !continuationAvailable && readyImages.length === 0 && !pendingCommentCount) || imagesUploading || disabled || submitPending || runtimeInputPending) return;
     if (running && !allowRuntimeInput) return;
+    const continuingTaskId = continuationAvailable ? continuationTaskId : null;
     const skillInvocation = selectedSkill || !text ? null : extractAgentSkillInvocation(composerContent.text, resolvedSkills);
-    const submittedText = selectedSkill
-      ? withSelectedSkillInstruction(text, selectedSkill)
-      : skillInvocation
-        ? withSelectedSkillInstruction(composePathReferenceDraft(skillInvocation.prompt, composerContent.references), skillInvocation.skill)
-        : text;
+    const submittedText = continuingTaskId
+      ? CONTINUATION_MESSAGE
+      : selectedSkill
+        ? withSelectedSkillInstruction(text, selectedSkill)
+        : skillInvocation
+          ? withSelectedSkillInstruction(composePathReferenceDraft(skillInvocation.prompt, composerContent.references), skillInvocation.skill)
+          : text;
     // 聊天用它校验批注并把批注快照带回 onSend；工作流不传这一步。
-    const prepared = prepareSubmit?.(submittedText, composerContent) || null;
+    const prepared = continuingTaskId ? null : (prepareSubmit?.(submittedText, composerContent) || null);
     if (prepared?.error) return;
     if (running) {
       setRuntimeInputPending(true);
@@ -591,7 +596,7 @@ export function ChatComposer({
       return;
     }
     if (currentComposerScopeRef.current !== scopeId) return;
-    const sendResult = onSend?.(submittedText, attachment, executionMode === 'bot' ? null : (savedConfig?.model_id || sendModelId), executionMode === 'bot' ? null : (savedConfig ? savedConfig.reasoning_effort : reasoningEffort), readyImages, (savedConfig?.workflow_id || savedConfig?.agent_id) || effectiveAgentId, executionMode === 'bot' ? null : (savedConfig ? savedConfig.llm_config_id : providerRequest), text, prepared?.annotations || EMPTY_ANNOTATIONS, executionMode === 'bot' ? savedConfig?.node_runtime_configs : undefined);
+    const sendResult = onSend?.(submittedText, continuingTaskId ? null : attachment, executionMode === 'bot' ? null : (savedConfig?.model_id || sendModelId), executionMode === 'bot' ? null : (savedConfig ? savedConfig.reasoning_effort : reasoningEffort), continuingTaskId ? [] : readyImages, (savedConfig?.workflow_id || savedConfig?.agent_id) || effectiveAgentId, executionMode === 'bot' ? null : (savedConfig ? savedConfig.llm_config_id : providerRequest), continuingTaskId ? CONTINUATION_MESSAGE : text, continuingTaskId ? EMPTY_ANNOTATIONS : (prepared?.annotations || EMPTY_ANNOTATIONS), executionMode === 'bot' ? savedConfig?.node_runtime_configs : undefined, undefined, continuingTaskId);
     // A synchronous refusal never consumes the draft. Once locally accepted,
     // clear immediately: network acknowledgement must not gate input feedback.
     if (sendResult === false) return;
@@ -909,7 +914,7 @@ export function ChatComposer({
             sendState={{
               submitPending, stopError, running, allowRuntimeInput, hasComposerPayload,
               pendingCommentCount, disabled, waitingForSend, runtimeInputPending, goalPending,
-              canSubmitPayload, sendBeamActive, goal, sendGate,
+              canSubmitPayload, sendBeamActive, goal, sendGate, continuing: continuationAvailable,
             }}
             onStopPress={handleStopPress}
             onStopKey={handleStopKey}

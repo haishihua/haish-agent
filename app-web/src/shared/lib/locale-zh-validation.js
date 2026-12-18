@@ -6,7 +6,7 @@ export const zhValidation = {
   'ReRun': '重新运行', 'ReRun this node': '重新运行此节点',
   'Your changes were not sent. Please try again.': '你的修改尚未发送，请重试。',
   'The quoted text could not be located in this conversation.': '无法在此对话中定位引用的文本。',
-  'Add an optional comment…': '添加批注（可选）……', 'Optional comment': '可选批注',
+  'Add an optional comment': '添加批注（可选）', 'Optional comment': '可选批注',
   'Comment on selected text': '为选中文本添加批注', 'Save comment': '保存批注', 'Add to chat': '添加到对话',
   'Selected text': '选中文本', 'Add comment': '添加批注', 'Jump to quoted text': '跳转到引用文本',
   'Edit comment': '编辑批注', 'Remove comment': '移除批注',

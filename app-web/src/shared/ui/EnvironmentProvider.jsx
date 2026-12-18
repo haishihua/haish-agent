@@ -102,7 +102,7 @@ export function EnvironmentProvider({ activeProject, onToast, children }) {
     }
   };
   const selected = dialog && states[environmentKey(dialog)];
-  const value = { states, open };
+  const value = React.useMemo(() => ({ states, open }), [states, open]);
   return <EnvironmentContext.Provider value={value}>{children}
     <AnimateDialog open={Boolean(dialog)} title={t('Prepare WSL environment')} onClose={() => setDialog(null)}
       description={selected?.status === 'error' ? `${t('Installation failed')}: ${selected.message}` : t('The following components will be installed in the selected WSL distribution:')}>

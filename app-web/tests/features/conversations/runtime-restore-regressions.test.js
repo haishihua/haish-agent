@@ -15,6 +15,7 @@ const runStatus = await import('../../../src/core/run-status.js');
 const events = await import('../../../src/core/runtime-events.js');
 const workspace = await import('../../../src/features/conversations/model/workspace-state.js');
 const taskRecord = await import('../../../src/core/task-record.js');
+const { buildChatRows } = await import('../../../src/features/app/model/chat-rows.js');
 const { conversationRuntimeHasLiveTurn } = await import('../../../src/features/conversations/model/runtime-restore-guard.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -137,21 +138,21 @@ for (const status of ['done', 'running', 'cancelled', 'failed']) {
     const actual = { ...record, status, error: status === 'failed' ? 'Actual server failure' : null };
     h.respond(0, detail([actual]));
     await tick();
-    if (status === 'running') {
+    if (status === 'running' || status === 'cancelled') {
       assert.ok(h.requests[1].url.endsWith('/tasks/runtime'));
       h.respond(1, [actual]);
     } else assert.equal(h.requests.length, 1);
     assert.equal(await retry, true);
     assert.equal(runtime.taskRuntimeState.tasksById.latest.status, status);
     assert.equal(runtime.taskRuntimeState.tasksById.latest.error, actual.error);
-    assert.equal(runtime.taskRuntimeState.tasksById.latest.runtimeHydrated, status === 'running');
+    assert.equal(runtime.taskRuntimeState.tasksById.latest.runtimeHydrated, status === 'running' || status === 'cancelled');
     assert.equal(dispatches, status === 'failed' ? 1 : 0);
     assert.equal(h.ctx.conversationIdRef.current, 'other');
   });
 }
 
 test('opening settled chat reads only summaries, then one timer loads all its pages once', async () => {
-  const records = [task('history'), task('failed', 'failed'), task('latest', 'cancelled')];
+  const records = [task('history'), task('failed', 'failed'), task('latest', 'done')];
   const h = harness(records);
   const selected = h.ctx.handleSelectConversation('p', 'c');
   await tick();
@@ -177,6 +178,61 @@ test('opening settled chat reads only summaries, then one timer loads all its pa
   assert.equal(state().latestTaskId, 'latest');
   assert.equal(await h.loadTaskSteps('c', 'history'), true);
   assert.equal(h.requests.length, 3);
+});
+
+for (const status of ['cancelled', 'aborted']) {
+  test(`opening ${status} chat automatically loads all trace pages and projects tools in order`, async () => {
+    const record = { ...task('stopped', status), has_steps: true, answer_text: 'First step Second step', events: [
+      { event_id: 'second', type: 'agent_progress_delta', payload: { message: 'Second step' } },
+      { event_id: 'unfinished', type: 'tool_call_started', payload: { call_id: 'unfinished', tool_name: 'read_file' } },
+    ] };
+    const history = task('history');
+    const h = harness([record, history]); // The cancelled turn need not be the latest one.
+    const selected = h.ctx.handleSelectConversation('p', 'c');
+    await tick();
+    h.respond(0, detail([record, history].map(({ events: _events, ...summary }) => summary)));
+    await tick();
+    assert.deepEqual(JSON.parse(h.requests[1].options.body).tasks.map(t => t.task_id), ['stopped']);
+    h.respond(1, [{ ...record, truncated: true, earlier_cursor: 'second' }]);
+    await tick();
+    assert.equal(h.requests[2].url, '/api/tasks/stopped/events/page?before_event_id=second');
+    h.respond(2, { task_id: 'stopped', conversation_id: 'c', events: [
+      { event_id: 'first', type: 'agent_progress_delta', payload: { message: 'First step' } },
+      { event_id: 'tool-start', type: 'tool_call_started', payload: { call_id: 'read', tool_name: 'read_file' } },
+      { event_id: 'tool-end', type: 'tool_call_completed', payload: { call_id: 'read', tool_name: 'read_file', success: true } },
+    ] });
+    await selected;
+    const runtime = h.ctx.getRuntime('c');
+    const rows = buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(),
+      conversationId: 'c', currentConversation: {}, settledRuntimeTaskIds: new Set(),
+      taskRuntimeState: runtime.taskRuntimeState });
+    const stopped = rows.find(row => row.taskId === 'stopped' && row.role === 'agent');
+    assert.equal(stopped.status, 'cancelled');
+    assert.equal(stopped.traceHydrated, true);
+    assert.equal(stopped.text, '', 'do not duplicate the saved answer outside the chronological trace');
+    assert.deepEqual(stopped.traceTimeline.map(item => item.kind), ['text', 'tool', 'text', 'tool']);
+    assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, false);
+
+    // Directory refreshes must not keep re-fetching unchanged cancelled traces.
+    const recovery = h.ctx.recoverConversationTasks('c');
+    await tick();
+    h.respond(3, detail([record, history]));
+    await recovery;
+    assert.equal(h.requests.length, 4, 'only the directory GET is needed after hydration');
+  });
+}
+
+test('cancelled turns with no steps or inherited history stay summary-only', async () => {
+  const records = [
+    { ...task('empty', 'cancelled'), has_steps: false },
+    { ...task('inherited', 'cancelled'), inherited: true },
+  ];
+  const h = harness(records);
+  const selected = h.ctx.handleSelectConversation('p', 'c');
+  await tick();
+  h.respond(0, detail(records));
+  await selected;
+  assert.equal(h.requests.length, 1);
 });
 
 test('a completed summary with no steps cannot initiate a runtime request', async () => {
@@ -500,3 +556,23 @@ for (const run of ['scheduled', 'manual']) {
     assert.equal(runtime.taskRecoveryRequest, null);
   });
 }
+
+test('loading a retry trace hydrates every missing source and retry attempt in one batch', async () => {
+  const source = { ...task('source', 'failed'), user_message_id: 'original-user', has_steps: true };
+  const retry = { ...task('retry', 'failed'), source_task_id: 'source', user_message_id: 'original-user', has_steps: true };
+  const h = harness([source, retry]);
+  const runtime = h.seed();
+  h.ctx.conversationIdRef.current = 'c';
+  const open = h.loadTaskSteps('c', 'retry', undefined, ['source', 'retry']);
+  await tick();
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].url, '/api/conversations/c/tasks/runtime');
+  assert.deepEqual(JSON.parse(h.requests[0].options.body).tasks.map((item) => item.task_id), ['source', 'retry']);
+  h.respond(0, [
+    { ...source, events: [{ event_id: 'source-run', type: 'run_started', payload: {} }] },
+    { ...retry, events: [{ event_id: 'retry-run', type: 'run_started', payload: {} }] },
+  ]);
+  assert.equal(await open, true);
+  assert.equal(runtime.taskRuntimeState.tasksById.source.runtimeHydrated, true);
+  assert.equal(runtime.taskRuntimeState.tasksById.retry.runtimeHydrated, true);
+});

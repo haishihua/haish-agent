@@ -18,7 +18,7 @@ let workspaceRoot = '';
 
 /** The absolute directory relative link targets resolve against (conversation cwd). */
 export function setLocalFileRoot(root) {
-  workspaceRoot = String(root || '').replace(/[\\/]+$/, '');
+  workspaceRoot = String(root || '');
 }
 
 function homePath() {
@@ -28,54 +28,73 @@ function homePath() {
 /** Resolve a markdown href to an absolute local path, or '' when it is not one. */
 export function localFilePath(value) {
   let raw = String(value || '').trim();
-  if (!raw || raw === 'streamdown:incomplete-link') return '';
-  // `[label](<path with spaces>)` keeps the angle brackets through markdown.
   if (/^<[^>]*>$/.test(raw)) raw = raw.slice(1, -1).trim();
-  if (SANDBOX_PREFIX.test(raw)) {
-    // Codex prints artifact links as sandbox:/abs/path; keep the absolute shape.
-    raw = raw.replace(SANDBOX_PREFIX, '');
-    if (raw && !raw.startsWith('/')) raw = `/${raw}`;
-  }
+  if (!raw || raw.startsWith('#') || raw === 'streamdown:incomplete-link') return '';
+  const sandbox = SANDBOX_PREFIX.test(raw);
   if (FILE_URI.test(raw)) {
     raw = fileUriPath(raw);
+  } else {
+    // Remove the line/column suffix before decoding so an encoded colon in a
+    // filename survives. Markdown also encodes spaces and Windows backslashes.
+    raw = raw.replace(SANDBOX_PREFIX, '').replace(/:\d+(?::\d+)?$/, '');
+    try {
+      raw = decodeURIComponent(raw.replace(/%(?![a-f0-9]{2})/gi, '%25'));
+    } catch {
+      return '';
+    }
   }
   if (!raw || raw.includes('\0') || /[\r\n]/.test(raw)) return '';
+  if (raw.startsWith('\\') || /^[\\/]{2}/.test(raw)) return '';
   if (raw === '~' || raw.startsWith('~/')) {
     const home = homePath();
     if (!home) return '';
     raw = raw === '~' ? home : `${home.replace(/[\\/]+$/, '')}${raw.slice(1)}`;
   }
   if (WINDOWS_ABSOLUTE.test(raw) || raw.startsWith('/')) return raw;
-  if (SCHEME.test(raw) || raw.includes('://') || !RELATIVE_PATH.test(raw)) return '';
-  if (!workspaceRoot) return '';
-  return `${workspaceRoot}/${raw.replace(/^\.\//, '').replace(/\\/g, '/')}`;
+  if (SCHEME.test(raw) || raw.includes('://')) return '';
+  if (sandbox) return `/${raw}`;
+  if (!workspaceRoot || !RELATIVE_PATH.test(raw)) return '';
+  return `${workspaceRoot.replace(/[\\/]+$/, '')}/${raw.replace(/^\.[\\/]/, '').replace(/\\/g, '/')}`;
 }
 
-/** The `file://` form of the same target, so a middle-click still opens the file. */
+/** The canonical link for the local target. */
 export function localFileHref(value) {
   const target = localFilePath(value);
   if (!target) return '';
-  const normalized = target.replace(/\\/g, '/');
+  const windows = WINDOWS_ABSOLUTE.test(target);
+  const normalized = windows ? target.replace(/\\/g, '/') : target;
   const encoded = normalized.split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/')
     // The drive colon stays readable: file:///C:/… (not C%3A).
     .replace(/^([a-z])%3A/i, '$1:');
-  return `${/^[a-z]:\//i.test(normalized) ? 'file:///' : 'file://'}${encoded}`;
+  return `${windows ? 'file:///' : 'file://'}${encoded}`;
 }
 
-/** Ask the desktop shell to open the target with its default application. */
+/** Normalize local links before the Markdown sanitizer filters URL protocols. */
+export function rehypeLocalFileLinks() {
+  function visit(node) {
+    if (node.tagName === 'a' && node.properties?.href) {
+      const href = localFileHref(node.properties.href);
+      if (href) node.properties.href = href;
+    }
+    for (const child of node.children || []) visit(child);
+  }
+  return visit;
+}
+
+/** Ask the desktop shell to show the target in the system file manager. */
 export async function openLocalFile(value) {
   const target = localFilePath(value);
   if (!target) return { ok: false, error: 'This link does not point to a local file.' };
   const api = globalThis.window?.haish;
   if (typeof api?.openLocalPath !== 'function') {
-    return { ok: false, target, error: 'Opening local files needs the Haish desktop app.' };
+    return { ok: false, target, error: 'Showing local files in the file manager needs the Haish desktop app.' };
   }
   try {
     const result = await api.openLocalPath(target);
     if (result?.ok) return { ok: true, target };
-    return { ok: false, target, error: String(result?.error || `Could not open ${target}`) };
+    return { ok: false, target, error: String(result?.error || `Could not show ${target} in the file manager.`) };
   } catch (error) {
     return { ok: false, target, error: String(error?.message || error) };
   }

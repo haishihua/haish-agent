@@ -32,11 +32,11 @@ const retryRows = [
   { kind: 'meta', metaType: 'llm_retry', id: 'retry-failed', status: 'failed', summary: 'Model response failed after 4 attempts' },
 ];
 const compactionRows = [
-  { kind: 'meta', id: 'compaction-running', status: 'running', summary: 'Auto-Compacting context' },
-  { kind: 'meta', id: 'compaction-completed', status: 'done', summary: 'Auto-Compacting context',
+  { kind: 'meta', metaType: 'context_compaction', id: 'compaction-running', status: 'running', summary: 'Auto-Compacting context' },
+  { kind: 'meta', metaType: 'context_compaction', id: 'compaction-completed', status: 'done', summary: 'Context compacted',
     summaryText: '## Goal\nKeep the implementation focused.\n\n' + '保留当前任务目标、约束和已经完成的工作。\n\n'.repeat(30),
     details: ['7 messages', '1,200 → 300 tokens', '42 summary tokens'] },
-  { kind: 'meta', id: 'compaction-empty', status: 'done', summary: 'Auto-Compacting context' },
+  { kind: 'meta', metaType: 'context_compaction', id: 'compaction-empty', status: 'done', summary: 'Context compacted' },
 ];
 const terminal = tool('terminal', 'exec_command', { command: 'npm run check:web' }, { status: 'ok', data: { stdout: 'All checks passed', exit_code: 0 } });
 const diff = tool('diff', 'edit_file', { path: 'src/view.jsx' }, { status: 'ok', artifacts: { diff: '-const expanded = false;\n+const expanded = open;' } });

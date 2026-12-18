@@ -61,6 +61,10 @@ function clearConversationDraft(id) {
   setConversationDraft(id, '');
 }
 
+function hasConversationDraft(id) {
+  return Boolean(id && drafts.get(resolveId(id)));
+}
+
 function subscribeConversationDraft(id, listener) {
   const key = String(id ?? '');
   let listeners = listenersByConversation.get(key);
@@ -95,5 +99,5 @@ export function usePerConversationDraft(conversationId) {
   const rekeyDraft = useCallback((fromId, toId) => rekeyConversationDraft(fromId, toId), []);
   const clearDraftFor = useCallback((id) => clearConversationDraft(id), []);
 
-  return { draft, setDraft, rekeyDraft, clearDraftFor };
+  return { draft, setDraft, rekeyDraft, clearDraftFor, hasDraftText: hasConversationDraft };
 }

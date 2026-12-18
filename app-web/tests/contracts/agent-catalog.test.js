@@ -77,6 +77,14 @@ test('quoted comments live inside the composer box', () => {
   assert.match(annotationStyles, /\.haish-annotation-drafts \{[^}]*padding:0;/);
 });
 
+test('composer quote preview aligns icon, number, text and actions on one 20px line', () => {
+  const quoteStyles = fs.readFileSync(new URL('../../src/shared/ui/agent-elements/quote.css', import.meta.url), 'utf8');
+  assert.match(quoteStyles, /\.haish-quote-block\.is-preview \{[^}]*padding:12px;/s);
+  assert.match(quoteStyles, /\.haish-quote-text \{[^}]*line-height:20px;/s);
+  assert.match(quoteStyles, /\.haish-quote-number \{[^}]*display:inline-flex;[^}]*align-items:center;[^}]*height:20px;[^}]*vertical-align:top;/s);
+  assert.match(quoteStyles, /\.haish-quote-actions \{[^}]*align-items:center;[^}]*height:20px;/s);
+});
+
 test('defaults expose only Task Assistant and no preset workflow', () => {
   assert.deepEqual(APP_DEFAULT_AGENT_OPTIONS.map((item) => item.id), ['preset.general']);
   assert.equal(DEFAULT_WORKFLOW_SETTINGS.default_workflow_id, 'workflow.direct-agent');
@@ -247,8 +255,8 @@ test('the metal ring tracks in-flight work and typed payload instead of staying 
   assert.match(motionEffectsSource, /paused=\{prefersReducedMotion\(\) \|\| !active\}/);
   assert.match(composerSource, /const sendBeamActive = running \|\| submitPending \|\| hasComposerPayload;/);
   assert.doesNotMatch(composerSource, /<MetalActionEffect>/);
-  // 选中的 Goal 命令也能直接导航；贴图与批注草稿继续算「有东西可发」。
-  assert.match(composerSource, /const hasComposerPayload = Boolean\(selectedCommand \|\| draft\.trim\(\) \|\| composerImages\.length > 0 \|\| pendingCommentCount\)/);
+  // 选中的 Goal 命令也能直接导航；贴图、批注草稿与空输入的续跑继续算「有东西可发」。
+  assert.match(composerSource, /const hasComposerPayload = Boolean\(selectedCommand \|\| draft\.trim\(\) \|\| composerImages\.length > 0 \|\| pendingCommentCount \|\| continuationAvailable\)/);
   // Unmounting the shell would swap the button surface mid-press, so the idle
   // state hides the shader layers instead and keeps the shell mounted.
   assert.match(chatStyles, /\.chat-send-metal\.is-idle \.metal-fx-canvas[\s\S]*opacity: 0;/);

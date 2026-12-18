@@ -352,9 +352,19 @@ export function createConversationActivationHandlers(ctx) {
       const latestTaskId = detail.last_task_id || taskOrder.at(-1) || null;
       // Background updates use the same rule as opening a conversation. Stop
       // also reconciles the turn it just interrupted, preserving its live trace.
-      const taskIdsToRestore = tasks.filter(task => needsTaskRuntime(task, latestTaskId)
-        || task.task_id === stoppedTaskId)
-        .map(task => task.task_id);
+      const taskIdsToRestore = tasks.filter((task) => {
+        if (task.task_id === stoppedTaskId) return true;
+        if (!needsTaskRuntime(task, latestTaskId)) return false;
+        if (isTaskActuallyActive(task)
+          || (task.execution_mode === 'bot' && task.task_id === latestTaskId)) return true;
+        const previous = initialState.tasksById[task.task_id];
+        // Cancelled traces load automatically, but an unchanged, already loaded
+        // history must not be fetched again on every directory poll.
+        const unchanged = previous && previous.runtimeHydrated !== false
+          && previous.status === task.status
+          && previous.updatedAt === (timestampValue(task.updated_at) || timestampValue(task.completed_at) || null);
+        return !unchanged;
+      }).map(task => task.task_id);
       if (taskIdsToRestore.length) await restoreTaskRuntimes(taskIdsToRestore, {
         targetConversationId: ownerConvId, isCurrentActivation: isCurrentOwner, signal,
       });
@@ -596,7 +606,14 @@ export function createConversationActivationHandlers(ctx) {
     if (!taskId) return null;
     const convId = activeRuntimeTargetConvId(targetConvId);
     if (!convId) throw new Error('task lookup requires a conversation owner');
-    return getRuntime(convId)?.taskRuntimeState?.tasksById?.[taskId] || null;
+    const state = getRuntime(convId)?.taskRuntimeState;
+    const task = state?.tasksById?.[taskId];
+    if (task) return task;
+    const pending = state?.pendingTask;
+    if (pending && (pending.id === taskId || pending.taskId === taskId)) return pending;
+    const submitted = state?.submission?.payload;
+    if (submitted && (submitted.id === taskId || submitted.taskId === taskId)) return submitted;
+    return null;
   }
 
   return {

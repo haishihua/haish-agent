@@ -65,10 +65,10 @@ export function useShellHandlers({
   conversationIdRef, conversationReady, conversationReorderChainsRef, conversationReorderVersionsRef,
   conversationSelectionPending, defaultAgentId, defaultWorkflowId, deployApiRef,
   draftApiRef, draftConversationIdsRef, draftConversationRef, draftFirstSendRef,
-  draftServerCreateRef, llmProviderOptions, llmSettingsDraft, modeLocationRef,
+  draftServerCreateRef, hasChatDraftText, llmProviderOptions, llmSettingsDraft, modeLocationRef,
   notifyTaskComplete, ownerIdRef, pendingCreatedDetailRef, projectReorderChainRef,
   projectReorderVersionRef, queuedDeploy, rekeyChatDraft, removeMissingTask,
-  resetContextUsage, runtimeApiRef, runtimesRef, selectedConversationId,
+  resetContextUsage, retainedDraftRef, runtimeApiRef, runtimesRef, selectedConversationId,
   setActiveTab, setAgentCatalog, setAgentLoadState, setAgentRetry,
   setAgentSettingsDraft, setBusy, setComposerAttachment, setContextTask,
   setConversationAttachments, setConversationError, setConversationId, setConversationReady,
@@ -116,6 +116,7 @@ export function useShellHandlers({
     restoreLatestTaskRuntime,
     cancelActiveTask,
     queueTaskInput,
+    steerTaskInput,
     cancelActiveConversationTask,
     stopConversationRuntimeBeforeDelete,
   } = createDraftConversationHandlers({
@@ -141,6 +142,7 @@ export function useShellHandlers({
     draftServerCreateRef,
     flushRuntimeTasksToWorkspace: (...args) => runtimeApiRef.current.flushRuntimeTasksToWorkspace?.(...args),
     generateHexId,
+    hasChatDraftText,
     getRuntime: (...args) => runtimeApiRef.current.getRuntime?.(...args),
     isTaskActuallyActive,
     latestContextUsageFromTasks,
@@ -151,6 +153,7 @@ export function useShellHandlers({
     pendingCreatedDetailRef,
     rekeyChatDraft,
     resetContextUsage,
+    retainedDraftRef,
     runtimesRef,
     setComposerAttachment,
     setConversationAttachments,
@@ -486,6 +489,7 @@ export function useShellHandlers({
     handleForkMessage,
   } = createConversationHandlers({
     executeQuest, recoverConversationTasks, workflowById, workflowSettingsDraft, setSelectedWorkflowId, configSync, providerOptions: llmProviderOptions,
+    uploadChatImage,
     selectWorkflowTask: (...args) => handleSelectWorkflowTask(...args),
     clearViewedWorkflowTask: () => setViewedWorkflowTask(null),
     API_BASE,
@@ -639,22 +643,44 @@ export function useShellHandlers({
     userCancelledTaskIdsRef.current.delete(taskId);
     setTaskCompletionNotices((current) => clearTaskCompletionNotice(current, targetConversationId, taskId));
   }
-  const loadTaskSteps = async (targetConversationId, taskId, signal) => {
+  const loadTaskSteps = async (targetConversationId, taskId, signal, extraTaskIds = []) => {
     if (!targetConversationId || conversationIdRef.current !== targetConversationId) return;
     const activationSeq = conversationActivationSeqRef.current;
-    const currentTask = () => getRuntime(targetConversationId)?.taskRuntimeState.tasksById[taskId];
-    const task = currentTask();
-    if (!task || !isTaskSettled(task) || task.hasSteps === false) return;
-    if (task.runtimeHydrated !== false) return true;
-    const restored = await restoreLatestTaskRuntime(taskId, {
-      targetConversationId, signal,
-      isCurrentActivation: () => {
-        const latest = currentTask();
-        return conversationIdRef.current === targetConversationId && isConversationActivationCurrent(activationSeq)
-          && latest?.status === task.status && latest?.updatedAt === task.updatedAt;
-      },
+    const tasksForCurrent = () => getRuntime(targetConversationId)?.taskRuntimeState.tasksById || {};
+    const currentTask = (id) => tasksForCurrent()[id];
+    const primary = currentTask(taskId);
+    if (!primary || !isTaskSettled(primary)) return;
+    const requestedIds = [...(Array.isArray(extraTaskIds) ? extraTaskIds : []), taskId]
+      .filter((id, index, all) => id && all.indexOf(id) === index);
+    const missing = requestedIds.filter((id) => {
+      const candidate = currentTask(id);
+      return candidate && isTaskSettled(candidate) && candidate.runtimeHydrated === false && candidate.hasSteps !== false;
     });
-    return Boolean(restored);
+    if (!missing.length) {
+      if (primary.hasSteps === false) return;
+      return primary.runtimeHydrated !== false;
+    }
+    const isCurrentActivation = () => conversationIdRef.current === targetConversationId
+      && isConversationActivationCurrent(activationSeq);
+    if (missing.length === 1) {
+      const targetId = missing[0];
+      const getTask = () => currentTask(targetId);
+      const task = getTask();
+      if (!task || !isTaskSettled(task) || task.hasSteps === false) return;
+      const restored = await restoreLatestTaskRuntime(targetId, {
+        targetConversationId, signal,
+        isCurrentActivation: () => {
+          const latest = getTask();
+          return isCurrentActivation()
+            && latest?.status === task.status && latest?.updatedAt === task.updatedAt;
+        },
+      });
+      return Boolean(restored);
+    }
+    const restored = await restoreTaskRuntimes(missing, {
+      targetConversationId, signal, isCurrentActivation,
+    });
+    return restored.length > 0;
   };
 
   return {
@@ -675,6 +701,6 @@ export function useShellHandlers({
     handleOpenTaskReport, handleRetryTask, handleForkMessage, removeConversationTaskFromWorkspace,
     handleStop, buildDeployRequest, canStartDeployForConversation, failPendingDeploy,
     startDeploy, deployTask, handleSelectWorkflowTask, handleDeleteWorkflowTask,
-    loadTaskSteps, recoverConversationTasks,
+    loadTaskSteps, recoverConversationTasks, steerTaskInput,
   };
 }

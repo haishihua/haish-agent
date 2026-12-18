@@ -307,3 +307,53 @@ test('a yielded exec_command stays running without rendering its status summary 
   assert.equal(view.stdout, '');
   assert.equal(view.running, true);
 });
+
+test('a partial toolCalls snapshot never renders its serialized response envelope as terminal output', () => {
+  const toolInput = { command: 'mvn test > /tmp/run.log 2>&1' };
+  const raw = JSON.stringify({
+    tool_name: 'exec_command',
+    operation: 'run',
+    status: 'ok',
+    result_state: 'partial',
+    summary: 'Command is still running.',
+    data: { session_id: 'session-1' },
+  });
+  const toolResponse = JSON.parse(raw);
+  const eventLog = [
+    { type: 'tool_call_started', callId: 'exec-1', toolName: 'exec_command', toolInput },
+    { type: 'tool_call_completed', callId: 'exec-1', toolName: 'exec_command',
+      outputSummary: 'Command is still running.', toolOutput: raw, toolResponse },
+  ];
+  const toolCalls = [{ callId: 'exec-1', toolName: 'exec_command', toolInput, toolOutput: raw, toolResponse, state: 'completed' }];
+  const [item] = buildChatTimeline({ eventLog, toolCalls }, 'running').items;
+  const view = buildToolView(item);
+  assert.equal(item.status, 'running');
+  assert.equal(view.stdout, '');
+  assert.equal(view.running, true);
+});
+
+test('live deltas render while a partial snapshot carries a serialized response envelope', () => {
+  const toolInput = { command: 'npm run test:watch' };
+  const raw = JSON.stringify({
+    tool_name: 'exec_command',
+    operation: 'run',
+    status: 'ok',
+    result_state: 'partial',
+    summary: 'Command is still running.',
+    data: { session_id: 'session-1' },
+  });
+  const toolResponse = JSON.parse(raw);
+  const eventLog = [
+    { type: 'tool_call_started', callId: 'exec-1', toolName: 'exec_command', toolInput },
+    terminalDelta('exec-1', 'suite one\n'),
+    terminalDelta('exec-1', 'suite two\n'),
+    { type: 'tool_call_completed', callId: 'exec-1', toolName: 'exec_command',
+      outputSummary: 'Command is still running.', toolOutput: raw, toolResponse },
+  ];
+  const toolCalls = [{ callId: 'exec-1', toolName: 'exec_command', toolInput, toolOutput: raw, toolResponse, state: 'completed' }];
+  const [item] = buildChatTimeline({ eventLog, toolCalls }, 'running').items;
+  const view = buildToolView(item);
+  assert.equal(item.status, 'running');
+  assert.equal(view.stdout, 'suite one\nsuite two\n');
+  assert.equal(view.running, true);
+});

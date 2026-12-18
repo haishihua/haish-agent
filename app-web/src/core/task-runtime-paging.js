@@ -1,9 +1,12 @@
-import { isTaskLive, isTaskSettled } from './run-status.js';
+import { isTaskLive, isTaskSettled, normalizeTaskStatus } from './run-status.js';
 
-// A chat summary already contains the answer. Only live turns and the current
-// workflow graph need runtime data before the reader explicitly opens a trace.
+// Completed chat answers can stay summary-only. A cancelled turn is its trace,
+// not a final answer: restore its text/tool chronology without a details click.
 export function needsTaskRuntime(task, latestTaskId) {
-  return isTaskLive(task) || (task.execution_mode === 'bot' && task.task_id === latestTaskId);
+  const cancelledTrace = normalizeTaskStatus(task.status) === 'cancelled'
+    && !task.inherited && task.has_steps !== false;
+  return isTaskLive(task) || cancelledTrace
+    || (task.execution_mode === 'bot' && task.task_id === latestTaskId);
 }
 
 export const STALE_TASK_RUNTIME_REBUILD_LIMIT = 3;

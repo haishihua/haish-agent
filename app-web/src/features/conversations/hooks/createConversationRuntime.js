@@ -1,3 +1,5 @@
+import { clearLiveThinkingPending } from '../../../core/live-thinking.js';
+
 // 提示条队列：同屏最多 3 条，每条自己 3200ms 过期，同 kind+message 只刷新已有那条。
 const TOAST_STACK_LIMIT = 3;
 const TOAST_LIFETIME_MS = 3200;
@@ -50,21 +52,35 @@ export function createConversationRuntime(ctx) {
       rt = createEmptyRuntime();
       map.set(convId, rt);
     }
+    if (rt && !rt.conversationId) rt.conversationId = convId;
     if (rt) rt.lastAccessedAt = Date.now();
     return rt || null;
   }
 
   // Mutate the runtime that owns this conversation. React state is only a
   // projection of the currently displayed runtime; runtimesRef is authoritative.
-  function taskStructureKey(state, taskHydration) {
-    // REST hydration may add full records and update active status before the
-    // detail rebuild. It must NOT hide order/latest/pending changes (e.g. an
-    // independent single-task selection adding a turn during recovery).
-    return JSON.stringify([
-      state?.taskOrder || [], state?.latestTaskId || null,
-      state?.pendingTask?.taskId || state?.pendingTask?.id || null,
-      ...(!taskHydration ? [Object.keys(state?.tasksById || {}).sort(), state?.activeTaskId || null] : []),
-    ]);
+  function sameTaskStructure(previous, next, taskHydration) {
+    if (previous === next) return true;
+    const previousOrder = previous?.taskOrder || [];
+    const nextOrder = next?.taskOrder || [];
+    if (previousOrder.length !== nextOrder.length) return false;
+    for (let index = 0; index < previousOrder.length; index += 1) {
+      if ((previousOrder[index] ?? null) !== (nextOrder[index] ?? null)) return false;
+    }
+    const pendingId = (state) => state?.pendingTask?.taskId || state?.pendingTask?.id || null;
+    if ((previous?.latestTaskId || null) !== (next?.latestTaskId || null)) return false;
+    if (pendingId(previous) !== pendingId(next)) return false;
+    if (!taskHydration) {
+      if ((previous?.activeTaskId || null) !== (next?.activeTaskId || null)) return false;
+      const previousTasks = previous?.tasksById || {};
+      const nextTasks = next?.tasksById || {};
+      const previousIds = Object.keys(previousTasks);
+      if (previousIds.length !== Object.keys(nextTasks).length) return false;
+      for (const id of previousIds) {
+        if (!Object.hasOwn(nextTasks, id)) return false;
+      }
+    }
+    return true;
   }
 
   function mutateRuntime(convId, mutator, { taskHydration = false } = {}) {
@@ -76,7 +92,7 @@ export function createConversationRuntime(ctx) {
     // Task state updates are immutable. Buffer/controller-only stream writes
     // need no history scan; content writes compare only the structural boundary.
     if (rt.taskRuntimeState !== previousState
-      && taskStructureKey(rt.taskRuntimeState, taskHydration) !== taskStructureKey(previousState, taskHydration)) {
+      && !sameTaskStructure(previousState, rt.taskRuntimeState, taskHydration)) {
       rt.taskStructureRevision = (rt.taskStructureRevision || 0) + 1;
     }
     if (convId === conversationIdRef.current) {
@@ -89,7 +105,7 @@ export function createConversationRuntime(ctx) {
     return rt;
   }
 
-  function batchRuntimeMutations(convId, callback) {
+  function batchRuntimeMutations(convId, callback, { deferSync = false } = {}) {
     if (!convId) throw new Error('conversation runtime batch requires a conversation id');
     if (typeof callback !== 'function') throw new TypeError('conversation runtime batch requires a callback');
     const rt = getRuntime(convId, { create: true });
@@ -98,7 +114,7 @@ export function createConversationRuntime(ctx) {
       return callback();
     } finally {
       rt.syncBatchDepth -= 1;
-      if (rt.syncBatchDepth === 0 && rt.syncBatchPending) {
+      if (rt.syncBatchDepth === 0 && rt.syncBatchPending && !deferSync) {
         rt.syncBatchPending = false;
         if (convId === conversationIdRef.current) syncDisplayedRuntime(rt);
       }
@@ -110,6 +126,7 @@ export function createConversationRuntime(ctx) {
   // currently-shown conversation.
   function syncDisplayedRuntime(rt) {
     if (!rt) return;
+    rt.syncBatchPending = false;
     cacheTaskImageAttachments(rt.taskRuntimeState);
     setTaskRuntimeState(rt.taskRuntimeState);
     setBusy(rt.busy);
@@ -125,6 +142,7 @@ export function createConversationRuntime(ctx) {
     // 状态，正文还没水合（整段会话的占位判据见 chat/model/conversation-loading.js）。必须
     // 跟着 taskRuntimeState 一起投影，否则渲染层只能去读 runtime 本体。
     setShellSeeded(Boolean(rt.shellSeeded));
+    if (rt.conversationId) clearLiveThinkingPending(rt.conversationId);
   }
 
   function activeRuntimeTargetConvId(explicit) {

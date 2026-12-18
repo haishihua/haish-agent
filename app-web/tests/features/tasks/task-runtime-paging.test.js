@@ -27,13 +27,23 @@ const {
 const runtimeCopy = (taskId, extra = {}) => ({ taskId, status: 'running', title: `task ${taskId}`, ...extra });
 const listCopy = (taskId, status, extra = {}) => ({ task_id: taskId, status, title: `task ${taskId}`, ...extra });
 
-test('only running and queued chat turns without completion markers need events on open', () => {
+test('live turns need events on open while completed and failed answers stay lazy', () => {
   for (const status of ['running', 'queued']) {
     assert.equal(needsTaskRuntime(listCopy('a', status), 'b'), true);
     assert.equal(needsTaskRuntime(listCopy('a', status, { completed_at: '2026-01-01' }), 'a'), false);
   }
-  for (const status of ['done', 'failed', 'cancelled', 'success', 'completed', 'aborted', 'error']) {
+  for (const status of ['done', 'failed', 'success', 'completed', 'error']) {
     assert.equal(needsTaskRuntime(listCopy('a', status), 'a'), false);
+  }
+});
+
+test('cancelled turns load their trace automatically, including older turns and legacy statuses', () => {
+  for (const status of ['cancelled', 'canceled', 'aborted']) {
+    assert.equal(needsTaskRuntime(listCopy('a', status), 'a'), true);
+    assert.equal(needsTaskRuntime(listCopy('a', status), 'b'), true);
+    assert.equal(needsTaskRuntime(listCopy('a', status, { has_steps: true }), 'b'), true);
+    assert.equal(needsTaskRuntime(listCopy('a', status, { has_steps: false }), 'a'), false);
+    assert.equal(needsTaskRuntime(listCopy('a', status, { inherited: true }), 'a'), false);
   }
 });
 
@@ -56,6 +66,16 @@ test('a hydrated empty trace stays distinct from a summary', () => {
   const hydratedTask = taskDetailToRuntimeTask({ ...detail, events: [] }, summaryTask);
   assert.equal(summaryTask.runtimeHydrated, false);
   assert.equal(hydratedTask.runtimeHydrated, true);
+});
+
+test('forked task summaries keep the source step visibility', () => {
+  const summary = (has_steps) => taskSummaryToRuntimeTask({
+    task_id: 'forked', conversation_id: 'conversation-1', status: 'done',
+    inherited: true, has_steps,
+  });
+  assert.equal(summary(true).hasSteps, true);
+  assert.equal(summary(false).hasSteps, false);
+  assert.equal(summary(undefined).hasSteps, null);
 });
 
 // 过期拷贝：列表说这一轮收工了，面板手上那份本地拷贝却还停在半路。所有轮询路径都只

@@ -34,7 +34,7 @@ function usePanelWidth() {
   return [ref, width];
 }
 
-export function ConversationsPanel({
+export const ConversationsPanel = React.memo(function ConversationsPanel({
   workspaceState,
   terminalNotices = {},
   taskTerminalNotices = {},
@@ -338,7 +338,7 @@ export function ConversationsPanel({
             loading={activity.loading} error={activity.error} onSelect={onSelectActivity}
             onRequestRenameTask={requestRenameTask} onPin={onPinConversation} onRequestRenameConversation={requestRenameConversation} onDeleteConversation={requestDeleteConversation} onDeleteTask={requestDeleteTask}
             onOpenReport={openActivityReport} isDraftSelected={isDraftSelected}
-            onNewEntry={() => onAddConversation?.(newEntryProjectId)} />
+            onNewEntry={() => onAddConversation?.(newEntryProjectId, { resumeDraft: true })} />
         ) : (<>
         {/* 两个标签页都有搜索框：会话模式搜会话、任务模式搜任务——同一只组件、同一套
             样式与键盘操作，选中后分别跳对应会话 / 对应任务。 */}
@@ -388,4 +388,4 @@ export function ConversationsPanel({
       <ConversationDialog dialog={dialog} onCancel={() => setDialog(null)} />
     </div>
   );
-}
+});

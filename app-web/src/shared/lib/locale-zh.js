@@ -50,7 +50,7 @@ export const zh = {
   'Conversations': '会话', 'Activity': '动态', 'Tasks': '任务', 'Collapse sidebar': '收起侧栏',
   'Expand sidebar': '展开侧栏', 'Unread activity': '未读动态', 'Search conversations': '搜索会话',
   'Search threads': '搜索会话', 'Clear search': '清除搜索', 'No results': '没有结果',
-  'Ask, draft, or delegate': '提问、起草或委派任务', 'Send': '发送', 'Stop': '停止',
+  'Ask, draft, or delegate': '提问、起草或委派任务', 'Send': '发送', 'Continue task': '续跑', 'Stop': '停止',
   'Stop again': '再次停止', 'Submitting': '提交中', 'Stop not verified': '尚未确认停止',
   'Attach files': '添加附件', 'Add attachment': '添加附件', 'Upload file': '上传文件',
   'Model': '模型', 'Agent settings': '智能体设置', 'Approval mode': '审批模式',

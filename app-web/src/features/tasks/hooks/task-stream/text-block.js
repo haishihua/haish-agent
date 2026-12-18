@@ -10,9 +10,19 @@ function thinkingState(run, loopIndex) {
   };
 }
 
-export function handleThinkingStarted(scope, _event) {
+export function handleThinkingStarted(scope, event) {
   const { taskId, loopIndex, updateTaskById } = scope;
-  updateTaskById(taskId, (run) => thinkingState(run, loopIndex));
+  updateTaskById(taskId, (run) => {
+    // A plain delta already has the running/thinking projection from its start
+    // event; avoid producing a second immutable task update per delta.
+    if (event?.type === 'llm_thinking_delta'
+      && run.stage === 'in_progress'
+      && run.loopIndex === loopIndex
+      && (!run.providerState || run.providerState.state === 'thinking')) {
+      return run;
+    }
+    return thinkingState(run, loopIndex);
+  });
 }
 
 export function handleThinkingCompleted(scope, _event) {

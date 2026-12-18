@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-globalThis.window = {};
+globalThis.window = { addEventListener() {} };
 const { createConversationRuntime } = await import('../../../src/features/conversations/hooks/createConversationRuntime.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');
 const { createTaskStreamHandlers } = await import('../../../src/features/tasks/hooks/createTaskStreamHandlers.js');
@@ -260,9 +260,9 @@ test('Stop recovery preserves unchanged live-built history and refreshes changed
     eventLog: [{ type: 'agent_progress_delta', message: 'Preserved progress' }],
   }]));
   h.runtime.taskRuntimeState = { ...h.runtime.taskRuntimeState, taskOrder: Object.keys(tasksById), tasksById };
-  const recovering = h.ctx.recoverConversationTasks('conversation');
+  const recovering = h.ctx.recoverConversationTasks('conversation', { stoppedTaskId: 'source' });
   await tick();
-  assert.deepEqual(restoredIds, ['source', 'changed']);
+  assert.deepEqual(restoredIds, ['changed', 'source']);
   assert.equal(h.runtime.taskRuntimeState.tasksById, tasksById);
   hydration.resolve();
   await recovering;
@@ -339,7 +339,9 @@ test('the hydration guard rejects stale task payloads even after a newer run is 
   const hydration = deferred();
   let guard;
   let applied = false;
-  const h = makeHarness({ restore: async (_ids, { isCurrentActivation }) => {
+  const h = makeHarness({ fetchDetail: async () => Response.json({ ...detail(), tasks: [
+    { ...detail().tasks[0], status: 'cancelled' },
+  ] }), restore: async (_ids, { isCurrentActivation }) => {
     guard = isCurrentActivation;
     await hydration.promise;
     if (guard()) { applied = true; h.ctx.updateTaskRuntimeState(() => tasks.createEmptyTaskRuntimeState(), 'conversation'); }
