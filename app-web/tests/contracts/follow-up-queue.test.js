@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { annotationIdentity, annotationSourceKey } from '../../src/features/chat/model/message-annotations.js';
 import { buildChatRows } from '../../src/features/app/model/chat-rows.js';
 import { buildChatTimeline } from '../../src/core/chat-timeline.js';
 import { reconcileFollowUps, reconcileEventLog } from '../../src/features/chat/hooks/useFollowUpQueue.js';
@@ -88,6 +89,19 @@ test('send now stays inline after ask_user instead of creating another chat row'
   assert.ok(instructionIndex > 0);
   assert.equal(trace[instructionIndex].mode, 'steering');
   assert.equal(trace[instructionIndex].text, 'Run tests');
+});
+
+test('split answers keep distinct annotation anchors but submit the real assistant ID', () => {
+  const task = { taskId: 'task', assistantMessageId: 'reply', status: 'done', title: 'Fix', runtimeHydrated: true, answerText: 'Done.',
+    eventLog: [queued, applied, { ...applied, inputs: [{ ...applied.inputs[0], input_id: 'second' }] }] };
+  const answers = rows(task).filter(row => row.role === 'agent');
+  const keys = answers.map(row => row.annotationSource || row.messageId);
+  assert.deepEqual(keys, ['reply:1', 'reply:2', 'reply']);
+  for (const key of keys) {
+    const item = annotationIdentity(key);
+    assert.equal(item.source_message_id, 'reply');
+    assert.equal(annotationSourceKey(JSON.parse(JSON.stringify(item))), key);
+  }
 });
 
 test('pending follow-ups do not enter the assistant trace or user transcript', () => {

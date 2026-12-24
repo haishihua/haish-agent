@@ -2,7 +2,7 @@
 // https://github.com/assistant-ui/assistant-ui/blob/main/packages/ui/src/components/react/assistant-ui/elements/message-queue.tsx
 // Utility classes translated to scoped Haish styles; see LICENSE-assistant-ui.txt.
 import React from 'react';
-import { ArrowUpIcon, XIcon } from 'lucide-react';
+import { ArrowUpIcon, PencilIcon, XIcon } from 'lucide-react';
 import { GlassLayer } from '../liquid-glass/glass-layer';
 
 // Match Liquid Glass Input's frosted field optics, without input semantics.
@@ -16,7 +16,7 @@ const queueGlassOptics = {
 import { translate as t, uiFormat, useLocale } from '../../lib/locale.js';
 import './message-queue.css';
 
-export function MessageQueue({ queued, onCancel, onSteer, className = '', ...props }) {
+export function MessageQueue({ queued, onCancel, onSteer, onEdit, className = '', ...props }) {
   useLocale();
   return (
     <div data-slot="message-queue" className={`aui-message-queue ${className}`} {...props}>
@@ -29,10 +29,13 @@ export function MessageQueue({ queued, onCancel, onSteer, className = '', ...pro
           <GlassLayer material="clear" tint={0.94} blur={3.5} swell={false} optics={queueGlassOptics} />
           <span className="aui-message-queue-label">{index + 1}</span>
           <span className="aui-message-queue-text">{message.text || t('Attached images')}</span>
-          {onSteer && <button type="button" disabled={!message.id} aria-label={t('Send now')} title={t('Send now')} onClick={() => onSteer(message.id)}>
+          {onEdit && <button type="button" disabled={!message.id || message.editing} aria-label={t('Edit')} title={t('Edit')} onClick={() => onEdit(message.id)}>
+            <PencilIcon size={12} aria-hidden="true" />
+          </button>}
+          {onSteer && <button type="button" disabled={!message.id || message.editing} aria-label={t('Send now')} title={t('Send now')} onClick={() => onSteer(message.id)}>
             <ArrowUpIcon size={12} aria-hidden="true" />
           </button>}
-          {onCancel && <button type="button" disabled={!message.id} aria-label={t('Remove from queue')} title={t('Remove from queue')} onClick={() => onCancel(message.id)}>
+          {onCancel && <button type="button" disabled={!message.id || message.editing} aria-label={t('Remove from queue')} title={t('Remove from queue')} onClick={() => onCancel(message.id)}>
             <XIcon size={14} />
           </button>}
         </li>)}

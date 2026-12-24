@@ -1,5 +1,6 @@
 import { translate as uiText, uiFormat, useLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
+import { ChildToken } from './ChildToken.jsx';
 import { BookOpen, Target } from 'lucide-react';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -25,6 +26,13 @@ import {
   DecoratorNode,
   HISTORY_PUSH_TAG,
 } from 'lexical';
+
+const RecipientContext = React.createContext(null);
+
+function RecipientToken() {
+  const row = React.useContext(RecipientContext);
+  return row ? <ChildToken id={row.agent_id} name={row.title} /> : null;
+}
 
 class SkillTokenNode extends DecoratorNode {
   constructor(skillName = '', key, command = false) {
@@ -74,6 +82,7 @@ class SkillTokenNode extends DecoratorNode {
   }
 
   decorate() {
+    if (!this.__skillName) return <RecipientToken />;
     const Icon = this.__command ? Target : BookOpen;
     return (
       <span
@@ -141,7 +150,7 @@ function selectionAtBoundary(rootElement, direction) {
   return !(fragment.textContent || fragment.querySelector?.('br'));
 }
 
-function ComposerController({ value, selectedSkill, selectedCommand, disabled, maxLength, onChange, onTokenChange, onReferencesChange, apiRef }) {
+function ComposerController({ value, selectedSkill, selectedCommand, targeted = false, disabled, maxLength, onChange, onTokenChange, onReferencesChange, apiRef }) {
   const [editor] = useLexicalComposerContext();
   const lastEmittedValueRef = React.useRef(String(value || ''));
   const lastEmittedTokenRef = React.useRef({
@@ -162,7 +171,8 @@ function ComposerController({ value, selectedSkill, selectedCommand, disabled, m
       const currentToken = $nodesOfType(SkillTokenNode)[0];
       const currentSkillName = currentToken?.getSkillName() || '';
       shouldSync = $composerValue() !== nextValue || currentSkillName !== nextSkillName
-        || Boolean(currentToken?.isCommand()) !== nextCommand;
+        || Boolean(currentToken?.isCommand()) !== nextCommand
+        || Boolean(currentToken && !currentSkillName) !== targeted;
     });
     if (!shouldSync) return;
 
@@ -174,7 +184,7 @@ function ComposerController({ value, selectedSkill, selectedCommand, disabled, m
       const paragraph = $createParagraphNode();
       const { text, references } = splitPathReferenceDraft(nextValue);
       $setState(root, composerReferenceState, references);
-      if (nextSkillName) paragraph.append($createSkillTokenNode(nextSkillName, nextCommand));
+      if (nextSkillName || targeted) paragraph.append($createSkillTokenNode(nextSkillName, nextCommand));
       appendPlainText(paragraph, text);
       root.append(paragraph);
       // Skill and Goal share the same controlled token replacement. Keep the
@@ -183,7 +193,7 @@ function ComposerController({ value, selectedSkill, selectedCommand, disabled, m
       lastEmittedValueRef.current = $composerValue();
       lastEmittedTokenRef.current = { name: nextSkillName, command: nextCommand };
     }, { tag: 'composer-controlled-value' });
-  }, [editor, maxLength, selectedSkill?.name, selectedCommand, value]);
+  }, [editor, maxLength, selectedSkill?.name, selectedCommand, targeted, value]);
 
   React.useEffect(() => {
     apiRef.current = {
@@ -265,6 +275,8 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
   value,
   selectedSkill,
   selectedCommand,
+  recipient,
+  onRemoveRecipient,
   disabled = false,
   maxLength = 5000,
   placeholder = '',
@@ -302,6 +314,7 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
   }), [disabled]);
 
   return (
+    <RecipientContext.Provider value={recipient}>
     <LexicalComposer initialConfig={initialConfig}>
       <HistoryPlugin />
       {(references.length > 0 || attachments) && <div className="chat-composer-attachments" aria-label={uiText('Attachments')}>
@@ -328,7 +341,17 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
               className="chat-composer-editor"
               aria-label={uiText('Message')}
               spellCheck={false}
-              onKeyDownCapture={onKeyDown}
+              onKeyDownCapture={event => {
+                if (recipient && !disabled && !event.nativeEvent.isComposing
+                  && (event.key === 'Backspace' || (event.key === 'Delete' && !value))
+                  && (!value || apiRef.current?.isSelectionAtStart())) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onRemoveRecipient();
+                  return;
+                }
+                onKeyDown?.(event);
+              }}
               onPasteCapture={(event) => {
                 if (disabled) { event.preventDefault(); event.stopPropagation(); return; }
                 onPaste?.(event);
@@ -341,13 +364,14 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
               }}
             />
           )}
-          placeholder={selectedSkill || selectedCommand ? null : <div className="chat-composer-placeholder">{placeholder}</div>}
+          placeholder={recipient || selectedSkill || selectedCommand ? null : <div className="chat-composer-placeholder">{placeholder}</div>}
           ErrorBoundary={LexicalErrorBoundary}
         />
         <ComposerController
           value={value}
           selectedSkill={selectedSkill}
           selectedCommand={selectedCommand}
+          targeted={Boolean(recipient)}
           disabled={disabled}
           maxLength={maxLength}
           onChange={onChange}
@@ -357,5 +381,6 @@ export const LexicalComposerInput = React.forwardRef(function LexicalComposerInp
         />
       </div>
     </LexicalComposer>
+    </RecipientContext.Provider>
   );
 });

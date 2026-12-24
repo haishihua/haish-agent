@@ -1,0 +1,35 @@
+.chat-workspace:has(> .aui-message-queue) { grid-template-rows: minmax(0, 1fr) auto auto; }
+.chat-workspace:has(> .draft-project-picker):has(> .aui-message-queue) { grid-template-rows: minmax(0, 1fr) auto auto auto; }
+.chat-provider-glass.child-agents {
+  position: absolute;
+  inset: auto auto calc(100% + var(--queue-offset, 0px) + 1px) 0;
+  z-index: 5;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: transparent;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  padding: 5px 8px 5px 10px;
+}
+.chat-workspace:has(.child-agents) .chat-message-region > .chat-message-list { padding-bottom: 48px; }
+.child-agents .chat-add-provider { flex: none; }
+.child-agents .chat-add-provider[aria-pressed=true] { background: #33496b; }
+.child-agent-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.child-agent-label > span:last-child, .chat-skill-token[data-child-token] > span {
+  max-width: min(18em, 42vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-skill-token[data-child-token] > span { display: inline-block; vertical-align: bottom; text-transform: none; }
+.chat-skill-token[data-child-token] { cursor: text; }
+.child-result + .child-result { margin-top: 4px; }

@@ -18,6 +18,7 @@ const makeEvent = (type, id, message) => ({
   created_at: new Date().toISOString(),
   payload: { input_id: id, message, mode: type === 'task_input_queued' ? 'follow_up' : 'steering' },
 });
+let postedImages;
 let finishFirstRead;
 let reads = 0;
 const originalFetch = window.fetch;
@@ -26,7 +27,8 @@ window.fetch = (url, options = {}) => {
   if (url.startsWith('/api/approvals/state')) return Promise.resolve(Response.json({ mode: 'strict' }));
   if (url.endsWith('/api/llm/models')) return Promise.resolve(Response.json({ models: ['model'], default_model: 'model' }));
   if (url.endsWith('/inputs') && options.method === 'POST') {
-    const { message } = JSON.parse(options.body);
+    const { message, image_attachments } = JSON.parse(options.body);
+    postedImages = image_attachments;
     return new Promise((resolve) => requests.push((id) => resolve(id
       ? Response.json({ accepted: true, input_id: id, event: makeEvent('task_input_queued', id, message) })
       : Response.json({ detail: 'Rejected' }, { status: 409 }))));
@@ -125,6 +127,7 @@ async function send(text) {
   await frame();
   const row = rows().at(-1);
   check(rows().length === 1 && row.textContent.includes(text) && requests.length === before + 1, 'missing first-frame card or POST');
+  check(draft === '', `composer was not cleared with the first-frame card: ${JSON.stringify(draft)}`);
   check(buttons().every((button) => button.disabled && !visible(button)), 'premature action');
   return row;
 }
@@ -146,7 +149,7 @@ async function checkQueue() {
   await entry?.finished;
   await frame();
   check(first === rows()[0] && buttons().every(visible), 'remounted or missing actions after entry');
-  buttons()[0].click();
+  buttons()[1].click();
   await frame();
   check(!rows().length && inline().length === 1 && inline()[0].innerText === 'Follow up', 'send now must be inline in the first frame');
   check(actions[0]?.join(' ') === 'POST /api/tasks/task-a/inputs/early/steer', 'wrong steer identity');
@@ -166,12 +169,12 @@ async function checkQueue() {
   requests.at(-1)('reject');
   await waitFor(submitted, 'reject queue receipt missing');
   await Promise.all(rejected.getAnimations().map((a) => a.finished));
-  buttons()[0].click();
+  buttons()[1].click();
   await frame();
   check(inline().length === 2 && !rows().length, 'second steering was not immediate');
   actionReceipts.at(-1)(500);
   await waitFor(() => rows().length === 1 && inline().length === 1, 'failed steering did not restore card');
-  buttons()[1].click();
+  buttons()[2].click();
   await waitFor(() => !rows().length, 'remove after failure failed');
 
   const second = await send('Slow receipt');
@@ -180,8 +183,27 @@ async function checkQueue() {
   requests.at(-1)('late');
   await waitFor(submitted, 'slow receipt missing');
   check(rows()[0] === second && buttons().every(visible), 'receipt replayed animation');
-  buttons()[1].click();
+  buttons()[2].click();
   await waitFor(() => !rows().length, 'delete failed');
+
+  await send('Edit this');
+  append({ type: 'task_input_queued', inputId: 'edit', inputMode: 'follow_up', message: 'Edit this',
+    imageAttachments: [{ image_id: 'img-edit', path: '/uploads/test.png', mime: 'image/png' }] });
+  requests.at(-1)('edit');
+  await waitFor(submitted, 'edit receipt missing');
+  render('Existing draft');
+  buttons()[0].click();
+  await waitFor(() => !rows().length, 'edit did not withdraw');
+  check(draft === 'Existing draft\nEdit this', 'edit lost text');
+  check(actions.at(-1).join(' ') === 'DELETE /api/tasks/task-a/inputs/edit', 'edit withdrew wrong input');
+
+  check(document.querySelector('.chat-composer-images img')?.src.includes('test.png'), 'edit lost image preview');
+  await send('Edited');
+  check(postedImages?.[0]?.image_id === 'img-edit', 'resend lost image');
+  requests.at(-1)('resent');
+  await waitFor(submitted, 'resend receipt missing');
+  buttons()[2].click();
+  await waitFor(() => !rows().length, 'remove resend failed');
 
   await send('Retry me');
   requests.at(-1)(null);

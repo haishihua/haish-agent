@@ -45,6 +45,7 @@ import { useComposerHistory } from '../hooks/useComposerHistory.js';
 import { useComposerDraft } from '../hooks/useComposerDraft.js';
 import { LexicalComposerInput } from './LexicalComposerInput.jsx';
 import { GOAL_COMMAND, goalInvocation, goalMenuItems } from '../model/goal-command.js';
+import { useChildAgents } from './ChildAgents.jsx';
 import { ComposerSkillMenu } from './ComposerSkillMenu.jsx';
 import { ComposerPet } from './ComposerPet.jsx';
 import { ComposerBorderBeam } from '../../../shared/ui/MotionEffects.jsx';
@@ -66,6 +67,7 @@ export function ChatComposer({
   onDraftChange: onDraftChangeProp,
   onSend,
   onFollowUp,
+  queueEditorRef,
   onGoalCommand,
   onStop,
   onSent,
@@ -178,6 +180,12 @@ export function ChatComposer({
   currentDraftRef.current = draft;
   const localInputRef = React.useRef(null);
   const inputRef = inputRefProp || localInputRef;
+  const children = useChildAgents(conversationId, draft, inputRef, onToast, () => {
+    setGoalSelected(false);
+    setSelectedSkillName('');
+    selectedSkillNameRef.current = '';
+    skillSelectionPendingRef.current = false;
+  }, queuedMessageCount);
   const suppressSubmitUntilRef = React.useRef(0);
   const submissionOwnerRef = React.useRef({ scopeId: inputScopeId });
   if (submissionOwnerRef.current.scopeId !== inputScopeId) submissionOwnerRef.current = { scopeId: inputScopeId };
@@ -209,7 +217,7 @@ export function ChatComposer({
     [composerContent.text, resolvedSkills, schedules, executionMode, onGoalCommand],
   );
   const selectedCommand = goalSelected && executionMode === 'chat' && onGoalCommand ? GOAL_COMMAND : null;
-  const skillMenuOpen = Boolean(matchingSkills?.length && !selectedSkill && !selectedCommand && !skillMenuDismissed);
+  const skillMenuOpen = Boolean(!children.targeted && matchingSkills?.length && !selectedSkill && !selectedCommand && !skillMenuDismissed);
   const goal = executionMode === 'chat' && onGoalCommand && !selectedSkill
     ? (selectedCommand ? { prompt: composerContent.text.trim() } : goalInvocation(composerContent.text))
     : null;
@@ -302,6 +310,14 @@ export function ChatComposer({
     else imageStoreRef.delete(scopeId);
     refreshImages();
   };
+
+  React.useImperativeHandle(queueEditorRef, () => function restore({ text, images }) {
+    // Capture the original scope before DELETE; don't focus a different conversation.
+    const append = previous => [previous, text].filter(Boolean).join('\n');
+    if (text) setDraft(draftProp === undefined ? append : append(currentDraftRef.current));
+    if (images.length) setComposerImages(previous => [...previous, ...images]);
+    if (queueEditorRef.current === restore) requestAnimationFrame(() => inputRef.current?.focusAtEnd?.());
+  }, [conversationId, scopeId, inputScopeId, draftProp === undefined, imageStoreRef]);
 
   function attachImageFile(file) {
     if (!file) return;
@@ -466,7 +482,7 @@ export function ChatComposer({
   }
 
   React.useEffect(() => {
-    if (!running && !submitPending && !stopError) return undefined;
+    if (children.targeted || (!running && !submitPending && !stopError)) return undefined;
     function handleEscape(event) {
       if (event.key !== 'Escape' || event.isComposing || event.target.closest?.('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
@@ -474,7 +490,7 @@ export function ChatComposer({
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [running, submitPending, stopError, stopAndRestore]);
+  }, [children.targeted, running, submitPending, stopError, stopAndRestore]);
 
   // 一次被接受的发送会消耗掉输入框里的整份载荷——纠偏指令也一样：它带着同一份图片草稿
   // 进了运行中的任务，图片如果留在这里，就是「同一张图还躺在输入框里等下一次误发」。
@@ -516,6 +532,15 @@ export function ChatComposer({
   }
 
   async function submitPayload(owner) {
+    if (children.targeted) {
+      if (!draft.trim() || selectedSkill || selectedCommand || composerImages.length || attachment || pendingCommentCount || composerContent.references.length) {
+        onToast?.('warn', '子智能体仅接收文本指令'); return;
+      }
+      if (await children.send() && submissionContextRef.current.owner === owner && currentDraftRef.current === draft) {
+        setDraft('');
+      }
+      return;
+    }
     if (goal?.prompt && modelConfigError) return;
     // Ordinary sends carry the selection at click time. Saving UI preferences
     // is independent of submitting a message; the server validates this snapshot.
@@ -585,11 +610,46 @@ export function ChatComposer({
     if (prepared?.error) return;
     if (running) {
       setRuntimeInputPending(true);
+      const submittedDraft = draft;
+      const submittedImages = composerImages;
+      const submittedSkillName = selectedSkillName;
+      const submittedGoalSelected = goalSelected;
+      const restoreRejectedRuntimeInput = () => {
+        if (!submissionMountedRef.current || submissionOwnerRef.current !== owner
+          || currentComposerScopeRef.current !== scopeId) return;
+        // Only restore into an untouched or emptied composer. Text typed while the
+        // receipt was in flight belongs to the next instruction, not this payload.
+        if (currentDraftRef.current && currentDraftRef.current !== submittedDraft) return;
+        setDraft(submittedDraft);
+        setComposerImages((previous) => (previous.length ? previous : submittedImages));
+        if (submittedSkillName) {
+          setSelectedSkillName(submittedSkillName);
+          selectedSkillNameRef.current = submittedSkillName;
+        }
+        if (submittedGoalSelected) setGoalSelected(true);
+      };
       try {
-        const accepted = await onSend?.(submittedText, null, sendModelId, reasoningEffort, readyImages,
+        const sendResult = onSend?.(submittedText, null, sendModelId, reasoningEffort, readyImages,
           effectiveAgentId, providerRequest, text, prepared?.annotations || EMPTY_ANNOTATIONS, undefined, onFollowUp);
-        if (accepted !== false) clearComposerAfterSend();
-        if (accepted !== false) prepared?.onAccepted?.();
+        if (sendResult === false) return;
+        // A locally accepted runtime instruction must leave the composer in the
+        // same frame it enters the queue. Image uploads and the POST receipt only
+        // confirm it; clearing them before await made the input visibly linger.
+        clearComposerAfterSend();
+        let accepted = sendResult;
+        if (sendResult && typeof sendResult.then === 'function') {
+          try {
+            accepted = await sendResult;
+          } catch (error) {
+            restoreRejectedRuntimeInput();
+            throw error;
+          }
+        }
+        if (accepted === false) {
+          restoreRejectedRuntimeInput();
+          return;
+        }
+        prepared?.onAccepted?.();
       } finally {
         setRuntimeInputPending(false);
       }
@@ -692,6 +752,7 @@ export function ChatComposer({
           onHover={setSkillMenuIndex}
         />
       )}
+      {children.buttons}
       <div className="chat-composer-surface" style={editorHeight === null ? undefined : { '--composer-editor-height': `${editorHeight}px` }}>
         <div
           className="chat-composer-resize-handle"
@@ -741,6 +802,8 @@ export function ChatComposer({
           value={draft}
           selectedSkill={selectedSkill}
           selectedCommand={selectedCommand}
+          recipient={children.target}
+          onRemoveRecipient={children.clearRecipient}
           onTokenChange={(token) => {
             setGoalSelected(token?.command === true && token.name === 'goal');
             const skillName = token && !token.command ? token.name : '';
@@ -789,6 +852,11 @@ export function ChatComposer({
           onPaste={handleComposerPaste}
           onPathLimit={() => onToast?.('warn', PATH_LIMIT_NOTICE)}
           onKeyDown={(event) => {
+            if (children.targeted && !event.nativeEvent.isComposing && event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
             if (
               event.key === 'Backspace'
               && !event.nativeEvent.isComposing
@@ -860,7 +928,7 @@ export function ChatComposer({
         </div>
       <div className="chat-composer-actions">
         <div className="chat-composer-tools">
-          <ApprovalModePicker key={conversationId || 'draft'} conversationId={conversationId}
+          <ApprovalModePicker conversationId={conversationId}
             ownerId={ownerId}
             draft={approvalDraft}
             disabled={!conversationId || submitPending || goalPending} />
@@ -912,10 +980,11 @@ export function ChatComposer({
           </div>
           <SendControls
             sendState={{
-              submitPending, stopError, running, allowRuntimeInput, hasComposerPayload,
+              submitPending, stopError, running, allowRuntimeInput, hasComposerPayload, targeted: children.targeted, childText: Boolean(draft.trim()),
               pendingCommentCount, disabled, waitingForSend, runtimeInputPending, goalPending,
-              canSubmitPayload, sendBeamActive, goal, sendGate, continuing: continuationAvailable,
+              canSubmitPayload, sendBeamActive: sendBeamActive || children.targeted, goal, sendGate, continuing: continuationAvailable,
             }}
+            onStopChildren={children.targeted ? children.stop : undefined}
             onStopPress={handleStopPress}
             onStopKey={handleStopKey}
           />

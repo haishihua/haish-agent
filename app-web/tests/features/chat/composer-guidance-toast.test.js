@@ -38,10 +38,11 @@ test('every composer guard rail reports itself through a warn toast', () => {
   assert.match(composer, /onPathLimit=\{\(\) => onToast\?\.\('warn', PATH_LIMIT_NOTICE\)\}/);
   // Goal annotations are accepted; the remaining guards still report warnings.
   const warnCalls = composer.match(/onToast\?\.\('warn'/g) || [];
-  assert.equal(warnCalls.length, 9, `expected exactly 9 warn toasts, saw ${warnCalls.length}`);
+  assert.ok(composer.includes("onToast?.('warn', '子智能体仅接收文本指令')"));
+  assert.equal(warnCalls.length, 10, `expected exactly 10 warn toasts, saw ${warnCalls.length}`);
   // 真正的失败面不动：stopError 仍是带重试的 inline ErrorState。
-  assert.match(composer, /<ErrorState variant="inline" title="Stop not verified" detail=\{stopError\}/);
-  assert.match(composer, /retryLabel="Stop again"/);
+  assert.match(composer, /<ErrorState variant="inline" title=\{uiText\("Stop not verified"\)\} detail=\{stopError\}/);
+  assert.match(composer, /retryLabel=\{uiText\('Stop again'\)\}/);
 });
 
 test('a rejected image keeps its chip error and adds exactly one warn toast', () => {
@@ -50,7 +51,7 @@ test('a rejected image keeps its chip error and adds exactly one warn toast', ()
   assert.equal(toasts.length, 2, 'unsupported mime and oversize each report once globally');
   // chip 的红态 + tooltip 文案原样保留（AttachmentChips 的 imageDraftLabel 读的就是 img.error）。
   assert.match(attach, /error: 'Unsupported image type\. Use PNG, JPEG, WebP, or GIF\.'/);
-  assert.match(attach, /error: `File too large \(>\$\{Math\.round\(CHAT_IMAGE_MAX_BYTES \/ 1024 \/ 1024\)\} MiB\)`/);
+  assert.ok(attach.includes("error: uiFormat('File too large (>{size} MiB)', { size: Math.round(CHAT_IMAGE_MAX_BYTES / 1024 / 1024) })"));
 });
 
 test('annotation feedback is a warn toast while background states stay inline', () => {

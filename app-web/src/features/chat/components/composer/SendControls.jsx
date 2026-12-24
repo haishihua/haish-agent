@@ -16,12 +16,13 @@ import { resolveSendGate } from '../../model/send-gate.js';
  * 运行中纠偏用同一个 model/send-gate.js 换个上下文再算一次。两块按钮只保留界面
  * 差异（图标、aria 文案、tooltip 挂载），判据改动永远只有一处。
  */
-export function SendControls({ sendState, onStopPress, onStopKey }) {
+export function SendControls({ sendState, onStopPress, onStopKey, onStopChildren }) {
   const { t } = useLocale();
   const {
     submitPending,
     stopError,
     running,
+    targeted,
     allowRuntimeInput,
     hasComposerPayload,
     pendingCommentCount,
@@ -48,24 +49,24 @@ export function SendControls({ sendState, onStopPress, onStopKey }) {
             <LoaderCircle className="chat-send-icon submission-icon-loading" strokeWidth={2} aria-hidden="true" />
           </button>
         </MetalActionEffect>
-      ) : stopError ? (
+      ) : stopError && !targeted ? (
         <MetalActionEffect active={sendBeamActive}>
           <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label={t('Stop again')}>
             <Square className="chat-send-icon chat-stop-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />
           </button>
         </MetalActionEffect>
-      ) : running && allowRuntimeInput && hasComposerPayload && !pendingCommentCount ? (
+      ) : (targeted ? sendState.childText : running && allowRuntimeInput && hasComposerPayload && !pendingCommentCount) ? (
         // Running + user typed a mid-run instruction: replace Stop with Send,
         // so Stop and Send never appear side by side. Sending clears the
         // draft and the button flips back to Stop.
         <MetalActionEffect active={sendBeamActive}>
-          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={t(goal ? 'Run Goal Loop' : 'Queue message')}>
+          <button type="submit" className="chat-send" disabled={!runtimeInputGate.canSend} aria-label={t(targeted ? 'Send' : goal ? 'Run Goal Loop' : 'Queue message')}>
             <ArrowUp className="chat-send-icon" strokeWidth={2.3} aria-hidden="true" />
           </button>
         </MetalActionEffect>
-      ) : running ? (
+      ) : running || targeted ? (
         <MetalActionEffect active={sendBeamActive}>
-          <button type="button" className="chat-send stop" onMouseDown={onStopPress} onKeyDown={onStopKey} aria-label={t('Stop')}>
+          <button type="button" className="chat-send stop" onMouseDown={targeted ? undefined : onStopPress} onKeyDown={targeted ? undefined : onStopKey} onClick={onStopChildren} aria-label={t(targeted ? 'Stop subagent' : 'Stop')}>
             <Square className="chat-send-icon chat-stop-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />
           </button>
         </MetalActionEffect>

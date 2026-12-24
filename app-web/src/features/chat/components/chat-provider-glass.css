@@ -1,7 +1,8 @@
 /* Limit upstream utilities to the provider action, not the composer controls. */
-@scope (.chat-provider-glass) {
+@scope (.chat-provider-glass, .child-panel > header) {
   @import "tailwindcss/utilities.css" source(none);
 }
+@source "./ChildPanel.jsx";
 @source "../../../shared/ui/liquid-glass/glass-button.tsx";
 @source "../../../shared/ui/liquid-glass/glass-layer.tsx";
 .chat-provider-glass {

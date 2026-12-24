@@ -28,6 +28,16 @@ export function reconcileEventLog(inputs, eventLog) {
   return remaining.length === inputs.length ? inputs : remaining;
 }
 
+export function queuedDraft(input, events) {
+  const queued = events?.find(event => event.type === 'task_input_queued'
+    && (event.inputId || event.input_id) === input.id);
+  return {
+    text: input.text ?? queued?.message ?? '',
+    images: queued?.imageAttachments?.length ? queued.imageAttachments : input.imageAttachments || [],
+    annotations: input.annotations || queued?.annotations || [],
+  };
+}
+
 export function useFollowUpQueue(taskId, onError, eventLog, onSteer) {
   const [queue, setQueue] = React.useState({ taskId: null, inputs: EMPTY });
   const inputs = queue.taskId === taskId ? queue.inputs : EMPTY;
@@ -50,7 +60,7 @@ export function useFollowUpQueue(taskId, onError, eventLog, onSteer) {
   React.useEffect(() => {
     // Pause while a POST is unresolved, so stale snapshots cannot resurrect a
     // promoted card or duplicate a submission before its server ID arrives.
-    if (!taskId || inputs.some((item) => !item.id || item.sending)) return;
+    if (!taskId || inputs.some((item) => !item.id || item.sending || item.editing)) return;
     const controller = new AbortController();
     let timer;
     function schedule() {
@@ -78,23 +88,25 @@ export function useFollowUpQueue(taskId, onError, eventLog, onSteer) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [taskId, url, inputs, queue]);
 
-  async function act(id, steer) {
+  async function act(id, steer, restore) {
     const input = inputs.find((item) => item.id === id);
-    if (!input || input.sending) return;
-    if (steer) setQueue((current) => current.taskId !== taskId ? current : {
-      taskId, inputs: current.inputs.map((item) => item.id === id ? { ...item, sending: true } : item),
+    if (!input || input.sending || input.editing) return;
+    const draft = restore && queuedDraft(input, eventLog);
+    if (steer || restore) setQueue((current) => current.taskId !== taskId ? current : {
+      taskId, inputs: current.inputs.map((item) => item.id === id ? { ...item, sending: steer, editing: Boolean(restore) } : item),
     });
     try {
       if (steer) await onSteer(taskId, input);
       else {
         const response = await apiFetch(`${url}/${id}`, { method: 'DELETE' });
         if (!response.ok && response.status !== 409) throw new Error('Failed to remove queued message.');
+        if (restore && response.ok) restore(draft);
       }
       setQueue((current) => current.taskId !== taskId ? current : {
         taskId, inputs: current.inputs.filter((item) => item.id !== id),
       });
     } catch (error) {
-      if (steer) setQueue((current) => current.taskId !== taskId ? current : {
+      if (steer || restore) setQueue((current) => current.taskId !== taskId ? current : {
         taskId, inputs: current.inputs.map((item) => item.id === id ? input : item),
       });
       onError?.('error', translate(error.message));
@@ -105,5 +117,5 @@ export function useFollowUpQueue(taskId, onError, eventLog, onSteer) {
     const remaining = reconcileEventLog(inputs, eventLog);
     if (remaining !== inputs) setQueue({ taskId, inputs: remaining });
   }, [taskId, inputs, eventLog]);
-  return { queued: inputs.filter((item) => !item.sending), begin, remove: (id) => act(id, false), steer: (id) => act(id, true) };
+  return { queued: inputs.filter((item) => !item.sending), begin, edit: (id, restore) => act(id, false, restore), remove: (id) => act(id, false), steer: (id) => act(id, true) };
 }

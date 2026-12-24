@@ -7,7 +7,7 @@ const composerSource = readFileSync(new URL('../../../src/features/chat/componen
 const boundarySource = inputSource.slice(inputSource.indexOf('function selectionAtBoundary('), inputSource.indexOf('function ComposerController('));
 const selectionAtBoundary = new Function(`${boundarySource}; return selectionAtBoundary;`)();
 const bindingStart = composerSource.lastIndexOf('onKeyDown={(event) => {');
-const binding = composerSource.slice(bindingStart, composerSource.indexOf('placeholder={placeholder}', bindingStart));
+const binding = composerSource.slice(bindingStart, composerSource.indexOf('placeholder={', bindingStart));
 const keyboardSource = binding.slice(binding.indexOf('(event) => {'), binding.lastIndexOf('}}') + 1);
 
 function harness({ contentBefore = '', contentAfter = '', breakBefore = false, breakAfter = false } = {}) {
@@ -39,6 +39,7 @@ function harness({ contentBefore = '', contentAfter = '', breakBefore = false, b
   } };
   function keyboard(command = false) {
     const dependencies = {
+      children: { handleKey: () => false },
       inputRef, selectedSkill: command ? null : { name: 'Skill' }, selectedCommand: command ? { name: 'goal' } : null,
       setGoalSelected: () => effects.push('clear-goal'), setSkillMenuDismissed: () => {},
       selectedSkillNameRef: { current: 'Skill' }, skillSelectionPendingRef: { current: false },
