@@ -238,7 +238,12 @@ test('separate model rounds keep separate thinking blocks and preserve no-thinki
     toolCalls: [],
   };
   const items = buildChatTimeline(task, 'done').items;
-  const blocks = items.filter((item) => item.kind === 'thinking');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, 'thinking_group');
+  assert.equal(items[0].id, 'thinking-group-thinking-block-1');
+  assert.equal(items[0].status, 'done');
+  assert.equal(items[0].summary, 'Thought 3 times');
+  const blocks = items[0].thoughts;
   assert.deepEqual(blocks.map((item) => item.text), ['round one', '', 'round two']);
   assert.deepEqual(blocks.map((item) => item.id), [
     'thinking-block-1', 'thinking-block-empty', 'thinking-block-2',
@@ -246,6 +251,45 @@ test('separate model rounds keep separate thinking blocks and preserve no-thinki
   assert.deepEqual(blocks.map((item) => item.status), ['done', 'done', 'done']);
   assert.deepEqual(blocks.map((item) => item.durationMs), [1500, 1000, 2300]);
   assert.notEqual(blocks[0].id, blocks[2].id);
+});
+
+test('streaming a delta into a grouped thinking block updates only the active thought', () => {
+  const task = {
+    status: 'running',
+    eventLog: log([
+      { type: 'llm_thinking_started', thinking_block_id: 'block-1', timestamp: ts(0) },
+      delta('d1', 'first', 'block-1', 1),
+      {
+        type: 'llm_thinking_completed',
+        thinking_block_id: 'block-1',
+        duration_ms: 1200,
+        timestamp: ts(2),
+      },
+      { type: 'llm_thinking_started', thinking_block_id: 'block-2', timestamp: ts(3) },
+      delta('d2', 'second', 'block-2', 4),
+    ]),
+    toolCalls: [],
+  };
+  const first = buildChatTimeline(task, 'running');
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].kind, 'thinking_group');
+  assert.equal(first.items[0].thoughts[1].text, 'second');
+  const previousThought = first.items[0].thoughts[0];
+
+  const nextTask = {
+    ...task,
+    eventLog: appendStreamEvent(task.eventLog, runtimeEventToLog({
+      type: 'llm_thinking_delta',
+      thinking_block_id: 'block-2',
+      delta: ' tail',
+      timestamp: ts(5),
+    })),
+  };
+  const next = buildChatTimeline(nextTask, 'running');
+  assert.equal(next.items.length, 1);
+  assert.equal(next.items[0].thoughts[0], previousThought);
+  assert.equal(next.items[0].thoughts[1].text, 'second tail');
+  assert.equal(first.items[0].thoughts[1].text, 'second');
 });
 
 test('runtime log and stream coalescing preserve thinking block identity', () => {
@@ -349,6 +393,9 @@ test('collapsed thinking streams top-down in a three-line roll and shrinks to on
 test('thinking block reuses the shared tool row, leading icon, and status icons', () => {
   assert.match(editor, /export const ChatTimelineThinkingNode = React\.memo\(function ChatTimelineThinkingNode\(\{ item, conversationId = '', taskId = '' \}\) \{/);
   assert.match(editor, /if \(item\.kind === 'thinking'\) \{\s*return <ChatTimelineThinkingNode key=\{item\.id\} item=\{item\} conversationId=\{conversationId\} taskId=\{taskId\} \/>;/);
+  assert.match(editor, /if \(item\.kind === 'thinking_group'\) \{\s*return <ChatTimelineThinkingGroup key=\{item\.id\} item=\{item\} conversationId=\{conversationId\} taskId=\{taskId\} \/>;/);
+  assert.match(editor, /function ChatTimelineThinkingGroup\(\{ item, conversationId = '', taskId = '' \}\)/);
+  assert.match(editor, /<ToolTimeline[\s\S]*?icon=\{<Brain size=\{14\} aria-hidden="true" \/>\}/);
   assert.match(editor, /const \[open, setOpen\] = React\.useState\(false\);/);
   assert.match(editor, /'Thinking interrupted'/);
   assert.match(editor, /`Thinking \$\{seconds\}s`/);

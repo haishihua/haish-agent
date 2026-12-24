@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeployHandlers } from '../../../src/features/tasks/hooks/createDeployHandlers.js';
 import { createQuestExecutor } from '../../../src/features/tasks/hooks/task-stream/quest-execution.js';
+import { pendingTaskToQuest } from '../../../src/core/pending-task.js';
+import { resolveConversationRunState } from '../../../src/features/conversations/model/conversation-run-state.js';
+import { RUN_STATE_RUNNING } from '../../../src/core/run-status.js';
 
 for (const executionMode of ['chat', 'bot']) {
   test(`${executionMode}: actual executor rejection preserves formal history and releases transport`, async () => {
@@ -44,10 +47,17 @@ for (const executionMode of ['chat', 'bot']) {
       setRuntimeActiveRunId: value => { rt.activeRunId = value; },
       setRuntimeFetchController: value => { rt.fetchController = value; },
     });
-    const accepted = await handlers.startDeploy({ text: 'Keep input', displayText: 'Keep input', executionMode,
+    const accepted = handlers.startDeploy({ text: 'Keep input', displayText: 'Keep input', executionMode,
       agentId: 'agent', workflowId: 'workflow', providerRequest: 'fixture', modelId: 'model', imageAttachments: [], annotations: [], contextTasks: [{ taskId: 'old' }],
     }, 'conversation');
-    assert.equal(accepted, false);
+    const pending = rt.taskRuntimeState.submission?.payload;
+    assert.equal(pending?.status, 'queued', 'a locally accepted send is live before server acknowledgement');
+    assert.deepEqual(
+      resolveConversationRunState({ conversationId: 'conversation', tasks: [pendingTaskToQuest(pending)] }),
+      { state: RUN_STATE_RUNNING, taskId: pending.id },
+      'the conversation lamp must turn on at submit time, not when run_started arrives',
+    );
+    assert.equal(await accepted, false);
     assert.equal(clearedPayload, 0);
     assert.equal(toasts.length, 1);
     assert.match(toasts[0][1], /Failed to create task/);

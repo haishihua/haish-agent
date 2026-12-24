@@ -52,6 +52,7 @@ const TOOL_REGISTRY = [
 
   // 过程卡：展示子 Agent 的进度流 / 视觉结论，不能让它们落进通用 JSON 卡。
   { name: 'dispatch_sub_agent', process: true },
+  { name: 'manage_sub_agent', timelineHidden: true },
   { name: 'sub_agent', process: true },
   { name: 'subagent', process: true },
   { name: 'vision_analyze', icon: 'ico-visual-inspect', process: true, visual: true },

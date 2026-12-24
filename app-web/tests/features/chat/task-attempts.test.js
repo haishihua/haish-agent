@@ -363,6 +363,21 @@ test('summary-only retry attempts load every missing attempt trace together', ()
   assert.deepEqual(agent.traceTaskIds, ['source', 'retry']);
 });
 
+test('a running retry exposes its missing failed source trace for automatic loading', () => {
+  const source = { ...sourceTurn(), status: 'failed', runtimeHydrated: false, hasSteps: true, eventLog: [] };
+  const retry = { ...sourceTurn(), taskId: 'retry', sourceTaskId: 'source', status: 'running',
+    runtimeHydrated: true, eventLog: [
+      { event_id: 'retry-tool', type: 'tool_call_started', callId: 'call-2', toolName: 'read_file' },
+    ] };
+  const rows = chatRowsFor([source, retry]);
+  const agent = rows.find((row) => row.role === 'agent');
+  assert.equal(agent.streaming, true);
+  assert.equal(agent.traceHydrated, false);
+  assert.equal(agent.hasStoredSteps, true);
+  assert.deepEqual(agent.traceTaskIds, ['source']);
+  assert.ok(agent.traceTimeline.some((item) => item.kind === 'tool'));
+});
+
 test('an edit gets a fresh turn instead of inheriting the source trace', () => {
   const source = { ...sourceTurn(), status: 'failed', runtimeHydrated: true,
     eventLog: [{ event_id: 'start', type: 'tool_call_started', callId: 'call-1', toolName: 'read_file', toolInput: { path: 'a.txt' } }] };

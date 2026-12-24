@@ -24,6 +24,7 @@ export const STREAM_IMMEDIATE_EVENT_TYPES = new Set([
   'tool_call_started',
   'tool_call_completed',
   'todo_updated',
+  'sub_agent_user_input',
   'sub_agent_tool_call_started',
   'sub_agent_tool_call_completed',
   'sub_agent_started',

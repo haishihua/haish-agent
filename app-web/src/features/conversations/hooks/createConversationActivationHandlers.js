@@ -227,6 +227,11 @@ export function createConversationActivationHandlers(ctx) {
     const incomingRuntime = getRuntime(restoredConversationId);
     const incomingHasInflight = conversationRuntimeHasLiveTurn(incomingRuntime);
     const taskIdsToRestore = [];
+    function queueRestore(task, summary) {
+      if (!restoreLatest || !needsTaskRuntime(task, latestTaskId)) return summary;
+      taskIdsToRestore.push(task.task_id);
+      return { ...summary, restoringTrace: nextActivationSeq };
+    }
 
     if (incomingHasInflight) {
       // Load history into a shell without resetting a live turn or its buffers.
@@ -243,7 +248,7 @@ export function createConversationActivationHandlers(ctx) {
               taskImageAttachmentsRef.current.get(task.task_id) || [],
               messageImageFallbacks.get(task.task_id) || [],
             ));
-            if (needsTaskRuntime(task, latestTaskId)) taskIdsToRestore.push(task.task_id);
+            tasksById[task.task_id] = queueRestore(task, tasksById[task.task_id]);
           }
           rt.taskRuntimeState = {
             ...state, tasksById,
@@ -270,8 +275,7 @@ export function createConversationActivationHandlers(ctx) {
         ) {
           return previousTask;
         }
-        if (needsTaskRuntime(task, latestTaskId)) taskIdsToRestore.push(task.task_id);
-        return summaryTask;
+        return queueRestore(task, summaryTask);
       });
       const activeTask = nextTasks.find(isTaskActuallyActive) || null;
       const nextTaskRuntimeState = {
@@ -306,6 +310,18 @@ export function createConversationActivationHandlers(ctx) {
       } catch (error) {
         if (!isCurrentActivation() || signal?.aborted) return;
         console.error('task runtime batch restore failed', error);
+      } finally {
+        // Missing or failed records must leave the loader and allow a manual retry.
+        if (isCurrentActivation() && !signal?.aborted) updateTaskRuntimeState(state => {
+          let tasksById;
+          for (const id of taskIdsToRestore) {
+            const task = state.tasksById[id];
+            if (task?.restoringTrace !== nextActivationSeq || task.runtimeHydrated) continue;
+            if (!tasksById) tasksById = { ...state.tasksById };
+            tasksById[id] = { ...task, restoringTrace: false, traceRestoreFailed: true };
+          }
+          return tasksById ? { ...state, tasksById } : state;
+        }, restoredConversationId, { taskHydration: true });
       }
     }
   }

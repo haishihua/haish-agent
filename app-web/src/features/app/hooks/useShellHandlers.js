@@ -649,7 +649,7 @@ export function useShellHandlers({
     const tasksForCurrent = () => getRuntime(targetConversationId)?.taskRuntimeState.tasksById || {};
     const currentTask = (id) => tasksForCurrent()[id];
     const primary = currentTask(taskId);
-    if (!primary || !isTaskSettled(primary)) return;
+    if (!primary) return;
     const requestedIds = [...(Array.isArray(extraTaskIds) ? extraTaskIds : []), taskId]
       .filter((id, index, all) => id && all.indexOf(id) === index);
     const missing = requestedIds.filter((id) => {
@@ -657,6 +657,7 @@ export function useShellHandlers({
       return candidate && isTaskSettled(candidate) && candidate.runtimeHydrated === false && candidate.hasSteps !== false;
     });
     if (!missing.length) {
+      if (!isTaskSettled(primary)) return false;
       if (primary.hasSteps === false) return;
       return primary.runtimeHydrated !== false;
     }

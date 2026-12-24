@@ -13,7 +13,7 @@ function appendAcceptedEvents(events) {
   return deduplicateRuntimeEvents(events).reduce((log, event) => appendStreamEvent(log, event), []);
 }
 function projection(eventLog, status = 'cancelled') {
-  return buildChatTimeline({ eventLog, status }).items.filter((item) => item.kind === 'tool').map((item) => {
+  return buildChatTimeline({ eventLog, status }).items.flatMap(item => item.tools || [item]).filter((item) => item.kind === 'tool').map((item) => {
     const view = buildToolView(item);
     return { parent: item.callId, answer: view.streamAnswerText,
       text: buildSubAgentTimelineItems(view).filter((child) => child.kind === 'text').map((child) => child.text).join(''),

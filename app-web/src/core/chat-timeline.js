@@ -16,6 +16,7 @@ import { contextCompactionText, llmRetrySummary } from './progress-text.js';
 import {
   atPath,
   categorizeToolCall,
+  groupConsecutiveThinking,
   groupConsecutiveTools,
   progressEventFor,
   replaceAtPath,
@@ -25,12 +26,18 @@ import {
   timelineToolLabel,
 } from './tool-grouping.js';
 
+function childStatus(tool, running) {
+  const last = tool.progressEvents?.findLast(row => row.type === 'sub_agent_finished');
+  if (!last) return running ? 'running' : 'cancelled';
+  return ({ error: 'failed', failed: 'failed', cancelled: 'cancelled' }[last.childStatus] || 'done');
+}
+
 function incrementalSubAgentTimeline(task, status) {
   const events = task?.eventLog;
   const base = cachedStreamEventBase(events, EVENT_TIMELINE_CACHE);
   if (!base) return null;
   const { cached, prefixLength, events: previous } = base;
-  if (cached.status !== status || !isLiveTaskStatus(status)
+  if (cached.status !== status
     || cached.toolCalls !== task.toolCalls || cached.conversationId !== (task.conversationId || task.conversation_id || '')
     || prefixLength < previous.length - 1) return null;
   const state = cached.subAgentState;
@@ -73,7 +80,9 @@ function incrementalSubAgentTimeline(task, status) {
   for (const change of changes.values()) {
     if (change.prefixLength === change.item.progressEvents.length && change.events.length === change.prefixLength) continue;
     const progressEvents = recordStreamEventUpdate(change.events, change.item.progressEvents, change.prefixLength);
-    items = replaceAtPath(items, change.path, { ...change.item, progressEvents });
+    const next = { ...change.item, progressEvents };
+    if (next.toolResponse?.operation === 'sub_agent_dispatch') next.status = childStatus(next, status !== 'cancelled');
+    items = replaceAtPath(items, change.path, next);
   }
   return { timeline: { ...cached.timeline, items }, subAgentState: { paths: state.paths, lastProgress } };
 }
@@ -94,14 +103,18 @@ function incrementalTextTimeline(task, status) {
   if (!['llm_answer_delta', 'llm_thinking_delta'].includes(event?.type) || oldEvent.type !== event.type) return null;
   const tail = cached.timeline.items.at(-1);
   const kind = event.type === 'llm_answer_delta' ? 'text' : 'thinking';
-  if (tail?.kind !== kind || !tail.streaming) return null;
+  const groupedThinking = kind === 'thinking' && tail?.kind === 'thinking_group';
+  const streamTail = groupedThinking ? tail.thoughts?.at(-1) : tail;
+  if (groupedThinking) {
+    if (streamTail?.kind !== 'thinking' || !streamTail.streaming) return null;
+  } else if (tail?.kind !== kind || !tail.streaming) return null;
   const oldText = eventDeltaText(oldEvent);
   const nextText = eventDeltaText(event);
   let text;
   if (kind === 'thinking') {
-    if (tail.blockId !== (event.thinkingBlockId || '')) return null;
-    if (!oldText || !tail.text.endsWith(oldText)) return null;
-    text = tail.text.slice(0, -oldText.length) + nextText;
+    if (streamTail.blockId !== (event.thinkingBlockId || '')) return null;
+    if (!oldText || !streamTail.text.endsWith(oldText)) return null;
+    text = streamTail.text.slice(0, -oldText.length) + nextText;
   } else if (tail.text === oldText.trim()) {
     text = nextText.trim();
   } else {
@@ -109,8 +122,18 @@ function incrementalTextTimeline(task, status) {
     if (!suffix || !tail.text.endsWith(suffix)) return null;
     text = (tail.text.slice(0, -suffix.length) + nextText).trim();
   }
+  const updatedTail = { ...streamTail, text };
+  const items = groupedThinking
+    ? [
+        ...cached.timeline.items.slice(0, -1),
+        {
+          ...tail,
+          thoughts: [...tail.thoughts.slice(0, -1), updatedTail],
+        },
+      ]
+    : [...cached.timeline.items.slice(0, -1), updatedTail];
   return {
-    timeline: { ...cached.timeline, items: [...cached.timeline.items.slice(0, -1), { ...tail, text }] },
+    timeline: { ...cached.timeline, items },
     subAgentState: cached.subAgentState,
   };
 }
@@ -586,14 +609,7 @@ export function buildChatTimeline(task, taskStatus) {
       flushText();
       continue;
     }
-    if (
-      type === 'sub_agent_progress_delta'
-      || type === 'sub_agent_answer_delta'
-      || type === 'sub_agent_tool_call_started'
-      || type === 'sub_agent_tool_call_completed'
-      || type === 'sub_agent_started'
-      || type === 'sub_agent_finished'
-    ) {
+    if (SUB_AGENT_PROGRESS_TYPES.has(type)) {
       appendSubAgentProgressByEvent(
         event,
         subAgentProgressState(type),
@@ -792,6 +808,7 @@ export function buildChatTimeline(task, taskStatus) {
       continue;
     }
     const toolItem = buildToolItem(call, finalStatus, call.callId);
+    toolItemsByCallId.set(call.callId, toolItem);
     if (TOOL_SHELL_NAMES.has(callToolName)) {
       mergeTerminalResult(toolItem, call, call.state || 'requested');
     }
@@ -840,10 +857,22 @@ export function buildChatTimeline(task, taskStatus) {
   // No "Preparing…" / "Queued…" placeholder——空时间线就让外面的 streaming 活动指示器
   // 单独承担"任务进行中"的视觉反馈，避免连续显示两条无内容信息。
 
-  // 折叠"两段文本之间"的连续工具调用为单行聚合 chip。聊天阅读时关心解决思路
-  // (text + thinking)，不关心 read_file / chrome_devtools_* 反复的细节；想看
-  // 单条工具调用时点开 chip 还能看到原来的 ChatTimelineToolNode 列表。
-  const timeline = { items: groupConsecutiveTools(items), latestTodos };
+  // 折叠"两段文本之间"的连续工具调用为单行聚合 chip；连续 thinking block
+  // 也折叠，但单独成组，绝不并进工具组。
+  for (const tool of toolItemsByCallId.values()) {
+    // Compact histories can retain only the dispatch receipt, not the structured response.
+    if (tool.toolName === 'dispatch_sub_agent' && !tool.toolResponse?.operation) {
+      const receipt = (tool.outputSummary || tool.toolResponse?.summary || '').match(/^Dispatched #([\w-]+)$/i);
+      if (receipt) tool.toolResponse = { ...tool.toolResponse, operation: 'sub_agent_dispatch',
+        data: { agent_id: receipt[1], ...tool.toolResponse?.data } };
+    }
+    if (tool.toolResponse?.operation !== 'sub_agent_dispatch') continue;
+    tool.status = childStatus(tool, finalStatus !== 'cancelled');
+  }
+  const timeline = {
+    items: groupConsecutiveThinking(groupConsecutiveTools(items)),
+    latestTodos,
+  };
   return cacheTimeline(task, finalStatus, timeline, {
     paths: toolPathsIn(timeline.items, eventToolCallIds), lastProgress,
   });

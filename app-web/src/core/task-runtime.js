@@ -20,8 +20,10 @@ export function createEmptyTaskRuntimeState() {
 }
 
 export function isPendingTaskId(runtime, taskId) {
-  const pending = runtime?.taskRuntimeState?.pendingTask;
-  return Boolean(taskId && pending && (pending.taskId || pending.id) === taskId);
+  const state = runtime?.taskRuntimeState;
+  if (!taskId) return false;
+  return [state?.pendingTask, state?.submission?.payload]
+    .some((pending) => pending && (pending.taskId || pending.id) === taskId);
 }
 
 /**
@@ -49,6 +51,7 @@ const ASSISTANT_VISIBLE_STREAM_EVENT_TYPES = new Set([
   'sub_agent_finished',
   'sub_agent_progress_delta',
   'sub_agent_answer_delta',
+  'sub_agent_user_input',
   'sub_agent_tool_call_started',
   'sub_agent_tool_call_completed',
 ]);

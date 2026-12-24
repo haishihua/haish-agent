@@ -444,7 +444,11 @@ export function createQuestExecutor({
     };
     const queueRuntimeEvent = (event) => {
       if (streamImmediateEventTypes.has(event.type)) {
-        flushQueuedEvents();
+        // Commit a tool start and its pending narration in one runtime snapshot.
+        const withNarration = event.type === 'tool_call_started' && queuedEvents.length > 0
+          && queuedEvents.every(item => item.task_id === event.task_id
+            && (item.type === 'llm_answer_delta' || item.type === 'agent_progress_delta'));
+        if (!withNarration) flushQueuedEvents();
         queuedEvents.push(event);
         flushQueuedEvents();
         return;

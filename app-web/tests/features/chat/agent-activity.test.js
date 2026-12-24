@@ -23,6 +23,12 @@ test('agent activity follows the active runtime work instead of rotating copy', 
   assert.deepEqual(resolveAgentActivity([tool('search_text')], true), { state: 'searching', label: 'Searching…' });
   assert.deepEqual(resolveAgentActivity([tool('exec_command')], true), { state: 'working', label: 'Working…' });
   assert.deepEqual(resolveAgentActivity([{ kind: 'thinking', streaming: true }], true), { state: 'composing', label: 'Reasoning…' });
+  assert.deepEqual(
+    resolveAgentActivity([tool('read_file', 'done'), {
+      kind: 'thinking_group', status: 'running', thoughts: [{ kind: 'thinking', status: 'running' }],
+    }], true),
+    { state: 'composing', label: 'Reasoning…' },
+  );
   assert.deepEqual(resolveAgentActivity([], true), { state: 'composing', label: 'Reasoning…' });
   assert.deepEqual(resolveAgentActivity([tool('read_file', 'done')], true), { state: 'solving', label: 'Solving…' });
   assert.equal(resolveAgentActivity([tool('search_text')], false), null);

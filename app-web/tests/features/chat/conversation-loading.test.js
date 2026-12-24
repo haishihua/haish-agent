@@ -13,6 +13,25 @@ const snapshot = (overrides = {}) => ({
   ...overrides,
 });
 
+test('the same conversation loader stays until the last current restore finishes', () => {
+  const tasksById = {
+    first: { restoringTrace: 2, runtimeHydrated: true },
+    second: { restoringTrace: 2, runtimeHydrated: false },
+    stale: { restoringTrace: 1, runtimeHydrated: false },
+    manual: { runtimeHydrated: false },
+  };
+  const loading = overrides => conversationContentLoading(snapshot({
+    shellSeeded: false, activationSeq: 2, tasksById, ...overrides,
+  }));
+  assert.equal(loading(), true);
+  assert.equal(loading({ error: 'failed' }), false);
+  assert.equal(loading({ draft: true }), false);
+  tasksById.second.runtimeHydrated = true;
+  assert.equal(loading(), false);
+  tasksById.second = { runtimeHydrated: false, restoringTrace: false, traceRestoreFailed: true };
+  assert.equal(loading(), false);
+});
+
 test('a snapshot-only conversation with turns loads as one block', () => {
   assert.equal(conversationContentLoading(snapshot()), true);
   assert.equal(conversationContentLoading(snapshot({ rowCount: 1 })), true);

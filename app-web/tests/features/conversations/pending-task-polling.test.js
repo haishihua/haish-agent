@@ -19,5 +19,7 @@ test('a late 404 cannot discard the uploading draft before its server task arriv
   assert.equal(isPendingTaskId(runtime, 'server-id'), false);
   runtime.taskRuntimeState.pendingTask = null;
   assert.equal(isPendingTaskId(runtime, 'local-id'), false);
+  runtime.taskRuntimeState.submission = { requestId: 'submitting-id', payload: { id: 'submitting-id' } };
+  assert.equal(isPendingTaskId(runtime, 'submitting-id'), true, 'a staged submission is local until acknowledged');
   assert.equal(isPendingTaskId(null, 'local-id'), false);
 });

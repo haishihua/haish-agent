@@ -18,3 +18,23 @@ test('first submission has no task before server acceptance', () => {
   assert.equal(runtimeCurrentTaskFor(state), null);
   assert.equal(questsFromRuntimeState(state).length, 1);
 });
+
+test('a locally accepted submission lights the conversation lamp before run_started', async () => {
+  const { panelWorkspaceStateFor } = await import('../../../src/features/app/model/panel-workspace-state.js');
+  const { resolveConversationRunState } = await import('../../../src/features/conversations/model/conversation-run-state.js');
+  const { RUN_STATE_RUNNING } = await import('../../../src/core/run-status.js');
+  const payload = { id: 'local', title: 'Hello', localSubmission: true, status: 'queued' };
+  const state = { activeTaskId: null, taskOrder: [], tasksById: {}, pendingTask: null,
+    submission: { requestId: 'local', payload } };
+  const workspaceState = { activeConversationId: 'conv', projects: [{
+    id: 'project', executionMode: 'chat', updatedAt: 0,
+    conversations: [{ id: 'conv', executionMode: 'chat', tasks: [], updatedAt: 0 }],
+  }] };
+  const panel = panelWorkspaceStateFor({
+    workspaceState, conversationId: 'conv', quests: questsFromRuntimeState(state),
+  });
+  assert.deepEqual(
+    resolveConversationRunState({ conversationId: 'conv', tasks: panel.projects[0].conversations[0].tasks }),
+    { state: RUN_STATE_RUNNING, taskId: 'local' },
+  );
+});

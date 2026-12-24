@@ -12,8 +12,13 @@ function chatTraceToolName(value) {
   return String(value || 'tool').replace(/[_-]+/g, ' ').trim() || 'tool';
 }
 
+export function isAgentDispatch(item) {
+  return normalizeToolName(item?.toolName) === 'dispatch_sub_agent' || item?.toolResponse?.operation === 'sub_agent_dispatch';
+}
+
 function isSubAgentTraceItem(item) {
   const name = String(item?.toolName || item?.tool_name || '').toLowerCase();
+  if (name === 'manage_sub_agent') return false;
   return name.includes('dispatch_sub_agent') || name.includes('sub_agent') || name.includes('subagent');
 }
 
@@ -237,7 +242,13 @@ export function resolveAgentActivity(items, streaming = false, waitState = '') {
   if (activeTools.length) return { state: 'working', label: 'Working…' };
 
   const latest = safeItems.at(-1);
-  if (latest?.kind === 'thinking' && (latest.streaming || latest.status === 'running')) {
+  const thinkingActive = latest?.kind === 'thinking'
+    ? (latest.streaming || latest.status === 'running')
+    : latest?.kind === 'thinking_group' && (
+      latest.status === 'running'
+      || (latest.thoughts || []).some((thought) => thought.streaming || thought.status === 'running')
+    );
+  if (thinkingActive) {
     return { state: 'composing', label: 'Reasoning…' };
   }
   if (latest?.kind === 'text' || tools.length) return { state: 'solving', label: 'Solving…' };
@@ -257,6 +268,7 @@ export function groupConsecutiveTools(items) {
     it && it.kind === 'tool'
     && it.category !== 'skill'
     && it.category !== 'subagent'
+    && it.toolName !== 'manage_sub_agent'
     // ask_user owns an inline answer form and must remain a stable top-level
     // timeline item. Grouping it would remove its chip/slot during rerenders.
     && !TOOL_AWAITS_USER_NAMES.has(normalizeToolName(it.toolName))
@@ -264,6 +276,16 @@ export function groupConsecutiveTools(items) {
   let groupIdx = 0;
   let i = 0;
   while (i < items.length) {
+    if (isAgentDispatch(items[i])) {
+      const start = i;
+      while (isAgentDispatch(items[i])) i += 1;
+      const tools = items.slice(start, i);
+      result.push(tools.length === 1 ? tools[0] : {
+        kind: 'tool_group', id: `agents-${tools[0].id}`, tools,
+        summary: `Sub-agents · ${tools.length}`, status: aggregateGroupStatus(tools),
+      });
+      continue;
+    }
     if (!isGroupable(items[i])) {
       result.push(items[i]);
       i += 1;
@@ -284,6 +306,58 @@ export function groupConsecutiveTools(items) {
         summary: summary.short,
         tools: run,
         status: groupStatus,
+      });
+      groupIdx += 1;
+    } else {
+      result.push(run[0]);
+    }
+    i = j;
+  }
+  return result;
+}
+
+function aggregateThinkingGroupStatus(thoughts) {
+  let anyRunning = false;
+  let anyFailed = false;
+  for (const thought of thoughts) {
+    const status = String(thought?.status || '').toLowerCase();
+    if (status === 'running') anyRunning = true;
+    else if (status === 'failed' || status === 'error' || status === 'interrupted') anyFailed = true;
+  }
+  if (anyRunning) return 'running';
+  if (anyFailed) return 'failed';
+  return 'done';
+}
+
+function summarizeThinkingGroup(thoughts, status) {
+  const count = thoughts.length;
+  return status === 'running' ? `Thinking ${count} times` : `Thought ${count} times`;
+}
+
+// Collapse consecutive thinking blocks into their own group. Tool groups are
+// deliberately handled by groupConsecutiveTools so thinking never becomes a
+// child of a tool group (and vice versa).
+export function groupConsecutiveThinking(items) {
+  const result = [];
+  let groupIdx = 0;
+  let i = 0;
+  while (i < items.length) {
+    if (items[i]?.kind !== 'thinking') {
+      result.push(items[i]);
+      i += 1;
+      continue;
+    }
+    let j = i + 1;
+    while (j < items.length && items[j]?.kind === 'thinking') j += 1;
+    const run = items.slice(i, j);
+    if (run.length >= 2) {
+      const status = aggregateThinkingGroupStatus(run);
+      result.push({
+        kind: 'thinking_group',
+        id: `thinking-group-${run[0]?.id || groupIdx}`,
+        summary: summarizeThinkingGroup(run, status),
+        thoughts: run,
+        status,
       });
       groupIdx += 1;
     } else {
@@ -329,7 +403,7 @@ function toolProgressSummary(event) {
 }
 
 export const SUB_AGENT_PROGRESS_TYPES = new Set([
-  'sub_agent_started', 'sub_agent_finished', 'sub_agent_progress_delta',
+  'sub_agent_started', 'sub_agent_finished', 'sub_agent_progress_delta', 'sub_agent_user_input',
   'sub_agent_answer_delta', 'sub_agent_tool_call_started', 'sub_agent_tool_call_completed',
 ]);
 
@@ -341,6 +415,7 @@ export function progressEventFor(toolItem, event, index, state = '') {
     type: event.type,
     state,
     callId: event.callId || event.toolCallId || event.tool_call_id || '',
+    ...(event.type === 'sub_agent_finished' ? { childStatus: event.status } : {}),
     parentCallId: event.parentCallId || event.parent_call_id || '',
     role: event.role || event.subAgentRole || event.sub_agent_role || '',
     toolName: event.toolName || event.tool_name || '',
@@ -381,6 +456,7 @@ export function replaceAtPath(value, path, next) {
   const [key, ...rest] = path;
   const copy = Array.isArray(value) ? value.slice() : { ...value };
   copy[key] = replaceAtPath(value[key], rest, next);
+  if (key === 'tools' && copy.id?.startsWith('agents-')) copy.status = aggregateGroupStatus(copy.tools);
   return copy;
 }
 

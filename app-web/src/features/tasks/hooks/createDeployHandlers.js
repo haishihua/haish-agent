@@ -316,6 +316,9 @@ export function createDeployHandlers(ctx) {
     const pendingTask = {
       id: crypto.randomUUID(),
       localSubmission: true,
+      // A locally accepted send is already live for the conversation lamp,
+      // even before the server task id / run_started event arrives.
+      status: 'queued',
       createdAt: Date.now(),
       title: request.displayText || request.text,
       attachment: request.attachment || null,

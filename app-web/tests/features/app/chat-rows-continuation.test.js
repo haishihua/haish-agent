@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import { buildChatRows } from '../../../src/features/app/model/chat-rows.js';
 import { latestChatTaskId } from '../../../src/features/app/model/chat-rows.js';
 
+test('子代理结果展示名称和正文，普通用户原文不变', () => {
+  const displayText = '[SubAgent #123456789abc completed] 睡眠结束\n第二行\n[SubAgent #abcdef123456 cancelled]';
+  const parent = task({ taskId: 'p', displayText, eventLog: ['123456789abc', 'abcdef123456'].map((agent_id, i) => ({
+    type: 'tool_call_completed', callId: agent_id, toolName: 'dispatch_sub_agent',
+    toolResponse: { operation: 'sub_agent_dispatch', data: { agent_id, title: `睡眠测试-${i + 1}` } },
+  })) });
+  const result = task({ taskId: 'r', displayText, description: 'Scheduled run child-abc: ' + displayText });
+  const state = { taskOrder: ['p', 'r'], tasksById: { p: parent, r: result } };
+  const cache = new WeakMap();
+  const users = build(state, cache, 'zh').filter(row => row.role === 'user');
+  const english = build(state, cache, 'en').find(row => row.childResults);
+  assert.equal(english.text, '睡眠测试-1 睡眠结束\n第二行\n睡眠测试-2 Cancelled');
+  assert.equal(users[0].text, displayText);
+  assert.equal(users[1].text, '睡眠测试-1 睡眠结束\n第二行\n睡眠测试-2 已取消');
+});
+
 function writeEvent(callId, path, added) {
   return {
     type: 'tool_call_completed', callId, toolName: 'write_file',
@@ -18,8 +34,9 @@ function task(overrides) {
   };
 }
 
-function build(state, cache = new WeakMap()) {
+function build(state, cache = new WeakMap(), locale) {
   return buildChatRows({
+    locale,
     agentOptions: [], chatMessageRowsCache: cache, conversationId: 'conv',
     currentConversation: null, settledRuntimeTaskIds: new Set(), taskRuntimeState: state,
   });

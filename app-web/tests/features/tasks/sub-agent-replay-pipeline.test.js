@@ -4,10 +4,10 @@ import { performance } from 'node:perf_hooks';
 import { createRuntimeEventIngest } from '../../../src/core/event-identity.js';
 import { compactStreamEvents, mergeAdjacentStreamEvent } from '../../../src/core/stream-events.js';
 import { eventDeltaText } from '../../../src/core/message-text.js';
-import { buildToolView } from '../../../src/features/chat/model/tool-view.js';
+import { buildSubAgentTimelineItems, buildToolView } from '../../../src/features/chat/model/tool-view.js';
 import * as runtimeEvents from '../../../src/core/runtime-events.js';
 
-globalThis.window = {};
+globalThis.window = new EventTarget();
 const { createConversationRuntime } = await import('../../../src/features/conversations/hooks/createConversationRuntime.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');
 const { createDraftConversationHandlers } = await import('../../../src/features/conversations/hooks/createDraftConversationHandlers.js');
@@ -67,6 +67,27 @@ test('production stream rejects seen a:foo before batching replay a:foo with fre
     events: [start, delta('a', 'foo'), delta('a', 'foo'), delta('b', 'bar'), delta('b', 'bar'),
       delta('c', 'bar'), delta('d', ' '), delta('e', ' ')] });
   assert.equal(answer(historical), answer(h.task()), 'history and realtime preserve the same literal output');
+});
+
+test('child steering appears immediately between deltas, once, for live and settled parents', () => {
+  const input = { type: 'sub_agent_user_input', event_id: 'input', background_child: true,
+    task_id: 'task', conversation_id: 'conversation', payload: { parent_call_id: 'delegate', message: '继续检查' } };
+  const items = task => buildSubAgentTimelineItems(buildToolView(buildChatTimeline(task).items.find(item => item.callId === 'delegate')))
+    .map(({ kind, text }) => [kind, text]);
+  for (const status of ['running', 'done']) {
+    const raw = { task_id: 'task', conversation_id: 'conversation', status, events: [start, delta('a', 'before')] };
+    const h = harness(null, tasks.taskDetailToRuntimeTask(raw));
+    items(h.task());
+    const push = event => h.handlers().applyScheduledEvent({ type: 'task.event', schedule_id: 'background:task', conversation_id: 'conversation', event });
+    push(input); push(input);
+    assert.deepEqual(items(h.task()), [['text', 'before'], ['user_input', '继续检查']]);
+    assert.equal(h.task().status, status);
+    const after = { ...delta('b', 'after'), background_child: true };
+    push(after);
+    const history = tasks.taskDetailToRuntimeTask({ ...raw, events: [...raw.events, input, after] });
+    assert.deepEqual(items(h.task()), items(history));
+    assert.deepEqual(items(history).at(-1), ['text', 'after']);
+  }
 });
 
 test('scheduled ingest rejects replay seeded from compacted history across factory recreation and stream consumers', async () => {

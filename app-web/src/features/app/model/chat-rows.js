@@ -1,3 +1,4 @@
+import { translate } from '../../../shared/lib/locale.js';
 import { collapseFullTaskAttempts } from '../../../core/task-attempts.js';
 import { assistantAgentIdForTask, assistantNameForTask } from '../../../core/assistant-name.js';
 import { changedFilesForTask, mergeChangedFiles } from '../../../core/changed-files.js';
@@ -135,6 +136,7 @@ function mergeContinuationAgentRow(base, next) {
  * 决定这条投影是否还成立的那几个输入（live / agent 名字 / conversationId）。
  */
 export function buildChatRows({
+  locale,
   agentOptions,
   chatMessageRowsCache,
   conversationId,
@@ -172,6 +174,31 @@ export function buildChatRows({
     tasksById.set(key, task);
     const taskId = task.taskId || task.id || task.title;
     if (taskId) tasksById.set(taskId, task);
+  }
+  let childNames;
+  function childResultRow(row, task) {
+    if (!row.text?.startsWith('[SubAgent #') || !task.description?.startsWith('Scheduled run child-')) return row;
+    if (!childNames) {
+      childNames = new Map();
+      for (const parent of orderedTasks) {
+        for (const entries of [parent.toolCalls, parent.eventLog]) {
+          for (const entry of entries || []) {
+            const response = entry.toolResponse;
+            if (response?.operation === 'sub_agent_dispatch' && response.data?.title) {
+              childNames.set(response.data.agent_id, response.data.title);
+            }
+          }
+        }
+      }
+    }
+    const headers = [...row.text.matchAll(/^\[SubAgent #([a-f0-9]{12}) (completed|failed|cancelled)\][ \t]*/gm)];
+    if (!headers.length || headers[0].index !== 0) return row;
+    const childResults = headers.map(([header, id, status], index) => {
+      const output = row.text.slice(headers[index].index + header.length, headers[index + 1]?.index).trimEnd();
+      const fallback = { cancelled: 'Cancelled', failed: 'Failed', completed: 'Completed' };
+      return { id, name: childNames.get(id) || 'SubAgent', text: output || translate(fallback[status], locale) };
+    });
+    return { ...row, childResults, text: childResults.map(item => `${item.name} ${item.text}`).join('\n') };
   }
   const taskRowsFor = (task) => {
     const taskId = task.taskId || task.id || task.title;
@@ -221,8 +248,9 @@ export function buildChatRows({
       const timeline = hasTraceSource ? buildChatTimeline(task, status) : null;
       const streaming = live;
       const timelineItems = Array.isArray(timeline?.items) ? timeline.items : [];
-      // Keep the saved text as a fallback while the cancelled trace auto-loads.
       const traceHydrated = task.runtimeHydrated !== false;
+      const restoringTrace = !traceHydrated && Boolean(task.restoringTrace);
+      const traceRestoreFailed = !traceHydrated && task.traceRestoreFailed && status === 'cancelled';
       // Keep streamed answer segments in the trace so text and tool calls
       // stay in their original chronological order. The final answer moves
       // into the Markdown bubble only after the run completes.
@@ -230,7 +258,7 @@ export function buildChatRows({
       // synthetic "Task was cancelled." message. Keep the chronological trace
       // intact, though: it is the running process (LLM stream + tool calls)
       // the user saw before pressing Stop.
-      const bubbleText = streaming
+      const bubbleText = streaming || restoringTrace || traceRestoreFailed
         ? ''
         : (status === 'cancelled' && traceHydrated ? '' : (error || answer));
       // Steering stays inline; consumed follow-ups split into ordinary chat rows.
@@ -247,6 +275,8 @@ export function buildChatRows({
         progressLines,
         traceTimeline: timelineItems,
         traceHydrated,
+        restoringTrace,
+        traceRestoreFailed,
         // Only unhydrated summaries can require a fetch. Legacy summaries omit the flag.
         hasStoredSteps: !traceHydrated && storedTurn && task.hasSteps !== false,
         traceLatestTodos: timeline?.latestTodos || null,
@@ -262,13 +292,17 @@ export function buildChatRows({
       // A follow-up is a new conversational turn, not part of an assistant bubble.
       let segment = [];
       let segmentId = agentRow.id;
+      let answerIndex = 0;
       for (const item of timelineItems) {
         if (item.kind !== 'user_input' || item.mode !== 'follow_up') {
           segment.push(item);
           continue;
         }
         const previousAnswer = segment.filter((entry) => entry.kind === 'text' && ['answer', 'final'].includes(entry.source));
+        // Earlier answers share the completed task's source, but are not fork targets.
+        answerIndex += 1;
         taskRows.push({ ...agentRow, id: segmentId, messageId: null,
+          annotationSource: status === 'done' && agentRow.messageId ? `${agentRow.messageId}:${answerIndex}` : undefined,
           text: previousAnswer.map((entry) => entry.text).join('\n\n'),
           traceTimeline: segment.filter((entry) => !previousAnswer.includes(entry)),
           streaming: false, status: 'done',
@@ -331,7 +365,7 @@ export function buildChatRows({
         continue;
       }
       const index = rows.length;
-      rows.push(row);
+      rows.push(childResultRow(row, task));
       if (row.role === 'user') userIndexByTaskId.set(row.taskId, index);
     }
   }

@@ -86,7 +86,9 @@ export function llmRetrySummary(event) {
   const state = String(event?.retryState || '');
   const reason = String(event?.reason || 'transient_error');
   const attempt = Math.max(Number(event?.attempt || 1), 1);
-  const maxAttempts = Math.max(Number(event?.maxAttempts || 1), 1);
+  const configuredMax = Number(event?.maxAttempts || 0);
+  const maxAttempts = Number.isFinite(configuredMax) && configuredMax > 0 ? configuredMax : 0;
+  const attemptText = maxAttempts > 0 ? `${attempt}/${maxAttempts}` : `${attempt}`;
   if (reason === 'output_truncated') {
     if (state === 'recovered') return 'Response continuation completed';
     if (state === 'exhausted') return 'Response incomplete · partial output preserved';
@@ -101,7 +103,7 @@ export function llmRetrySummary(event) {
     incomplete_stream: ['Model response interrupted', 'Model response resumed', 'Model response failed'],
     transient_error: ['Model request interrupted', 'Model request restored', 'Model request failed'],
   }[reason] || ['Model request interrupted', 'Model request restored', 'Model request failed'];
-  if (state === 'recovered') return `${copy[1]} on attempt ${attempt}/${maxAttempts}`;
+  if (state === 'recovered') return `${copy[1]} on attempt ${attemptText}`;
   if (state === 'exhausted') return `${copy[2]} after ${attempt} attempts`;
-  return `${copy[0]} · retrying ${attempt}/${maxAttempts}`;
+  return `${copy[0]} · retrying ${attemptText}`;
 }

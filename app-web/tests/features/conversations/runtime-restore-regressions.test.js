@@ -180,6 +180,29 @@ test('opening settled chat reads only summaries, then one timer loads all its pa
   assert.equal(h.requests.length, 3);
 });
 
+test('failed cancelled trace exits loading without exposing progress and can be retried', async () => {
+  const record = { ...task('stopped', 'cancelled'), has_steps: true, answer_text: 'partial progress' };
+  const h = harness([record]);
+  const selected = h.ctx.handleSelectConversation('p', 'c');
+  await tick();
+  h.respond(0, detail([record]));
+  await tick();
+  h.respond(1, {}, 500);
+  await selected;
+  const agent = () => buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(),
+    conversationId: 'c', currentConversation: {}, settledRuntimeTaskIds: new Set(),
+    taskRuntimeState: h.ctx.getRuntime('c').taskRuntimeState }).find(row => row.role === 'agent');
+  assert.equal(agent().restoringTrace, false);
+  assert.equal(agent().traceRestoreFailed, true);
+  assert.equal(agent().text, '');
+  const retry = h.loadTaskSteps('c', 'stopped');
+  await tick();
+  h.respond(2, record);
+  assert.equal(await retry, true);
+  assert.equal(agent().traceHydrated, true);
+  assert.equal(agent().traceRestoreFailed, false);
+});
+
 for (const status of ['cancelled', 'aborted']) {
   test(`opening ${status} chat automatically loads all trace pages and projects tools in order`, async () => {
     const record = { ...task('stopped', status), has_steps: true, answer_text: 'First step Second step', events: [
@@ -196,6 +219,13 @@ for (const status of ['cancelled', 'aborted']) {
     h.respond(1, [{ ...record, truncated: true, earlier_cursor: 'second' }]);
     await tick();
     assert.equal(h.requests[2].url, '/api/tasks/stopped/events/page?before_event_id=second');
+    const pendingRows = buildChatRows({ agentOptions: [], chatMessageRowsCache: new WeakMap(),
+      conversationId: 'c', currentConversation: {}, settledRuntimeTaskIds: new Set(),
+      taskRuntimeState: h.ctx.getRuntime('c').taskRuntimeState });
+    const pending = pendingRows.find(row => row.taskId === 'stopped' && row.role === 'agent');
+    assert.equal(pending.restoringTrace, true);
+    assert.equal(pending.text, '', 'never show concatenated progress while fetching earlier pages');
+    assert.equal(pendingRows.find(row => row.taskId === 'history' && row.role === 'agent').restoringTrace, false);
     h.respond(2, { task_id: 'stopped', conversation_id: 'c', events: [
       { event_id: 'first', type: 'agent_progress_delta', payload: { message: 'First step' } },
       { event_id: 'tool-start', type: 'tool_call_started', payload: { call_id: 'read', tool_name: 'read_file' } },
@@ -209,6 +239,7 @@ for (const status of ['cancelled', 'aborted']) {
     const stopped = rows.find(row => row.taskId === 'stopped' && row.role === 'agent');
     assert.equal(stopped.status, 'cancelled');
     assert.equal(stopped.traceHydrated, true);
+    assert.equal(stopped.restoringTrace, false);
     assert.equal(stopped.text, '', 'do not duplicate the saved answer outside the chronological trace');
     assert.deepEqual(stopped.traceTimeline.map(item => item.kind), ['text', 'tool', 'text', 'tool']);
     assert.equal(runtime.taskRuntimeState.tasksById.history.runtimeHydrated, false);
@@ -556,6 +587,24 @@ for (const run of ['scheduled', 'manual']) {
     assert.equal(runtime.taskRecoveryRequest, null);
   });
 }
+
+test('a running retry loads settled failed source traces without waiting for the retry to finish', async () => {
+  const source = { ...task('source', 'failed'), user_message_id: 'original-user', has_steps: true };
+  const retry = { ...task('retry', 'running', 2), source_task_id: 'source', user_message_id: 'original-user' };
+  const h = harness([source, retry]);
+  const runtime = h.seed();
+  h.ctx.conversationIdRef.current = 'c';
+  const open = h.loadTaskSteps('c', 'retry', undefined, ['source']);
+  await tick();
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].url, '/api/tasks/source?event_view=runtime&display=true');
+  h.respond(0, {
+    ...source,
+    events: [{ event_id: 'source-tool', type: 'tool_call_started', payload: { call_id: 'old', tool_name: 'read_file' } }],
+  });
+  assert.equal(await open, true);
+  assert.equal(runtime.taskRuntimeState.tasksById.source.runtimeHydrated, true);
+});
 
 test('loading a retry trace hydrates every missing source and retry attempt in one batch', async () => {
   const source = { ...task('source', 'failed'), user_message_id: 'original-user', has_steps: true };

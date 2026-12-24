@@ -34,6 +34,11 @@ const { createConversationRuntime } = await import(
 const { conversationContentLoading } = await import(
   '../../../src/core/conversation-loading.js'
 );
+const { pendingTaskToQuest } = await import('../../../src/core/pending-task.js');
+const { resolveConversationRunState } = await import(
+  '../../../src/features/conversations/model/conversation-run-state.js'
+);
+const { RUN_STATE_RUNNING } = await import('../../../src/core/run-status.js');
 
 const { workspaceStateWithConversationDetail, workspaceStateWithTouchedConversation } = await import(
   '../../../src/features/conversations/model/workspace-state.js'
@@ -288,6 +293,13 @@ test('a text-only first send is body-ready before task execution begins', async 
   harness.handlers.openDraftConversation(PROJECT_ID);
   assert.ok(harness.deployHandlers.handleDeploy('first text', null, 'model', null, [], 'agent-1', 'fixture') instanceof Promise);
   assert.equal(displayedContentLoading(harness), false);
+  const pending = harness.runtimeStore.displayed.taskRuntimeState.submission.payload;
+  assert.equal(pending.status, 'queued');
+  assert.deepEqual(
+    resolveConversationRunState({ conversationId: pending.conversationId, tasks: [pendingTaskToQuest(pending)] }),
+    { state: RUN_STATE_RUNNING, taskId: pending.id },
+    'the first send lights the draft conversation immediately, before materialization finishes',
+  );
   await settle();
   assert.deepEqual(loadingAtExecution, [false]);
   assert.equal(harness.draftConversationRef.current, null);

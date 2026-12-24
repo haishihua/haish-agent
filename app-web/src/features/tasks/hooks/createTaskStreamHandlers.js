@@ -321,6 +321,10 @@ export function createTaskStreamHandlers(ctx) {
       const event = normalizeRuntimeEvent(message.event);
       if (!event || (event.conversation_id && event.conversation_id !== cid)) return;
       if (!acceptRuntimeEvent(event, cid)) return;
+      if (message.event.background_child) {
+        appendTaskEvent(event.task_id, event, cid);
+        return;
+      }
       batchRuntimeMutations(cid, () => {
         if (event.type === 'run_started') {
           mutateRuntime(cid, (runtime) => {
