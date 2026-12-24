@@ -20,6 +20,9 @@ import { MarkdownBlockCode } from './deferred-code-block.jsx';
 import { AppIcon } from './AppIcon.jsx';
 import '../../../styles/markdown.css';
 
+// Streamdown segments only the incoming text; pacing is handled by usePacedAnswer.
+const ANSWER_SETTLE = { animation: 'answerSettle', duration: 700, easing: 'ease-out', sep: 'char', stagger: 0 };
+
 let codePluginPromise;
 let mermaidPluginPromise;
 
@@ -343,7 +346,7 @@ function safeMarkdownUrl(url, key) {
   return null;
 }
 
-export function Markdown({ source, streaming = false, hardBreaks = false, imagePathResolver = null, pathImages = true, onPreviewImage = null }) {
+export function Markdown({ source, streaming = false, blockMode = false, hardBreaks = false, imagePathResolver = null, pathImages = true, onPreviewImage = null }) {
   const text = String(source || '');
   const [code, setCode] = React.useState(null);
   const [mermaid, setMermaid] = React.useState(null);
@@ -409,8 +412,9 @@ export function Markdown({ source, streaming = false, hardBreaks = false, imageP
       <ImagePathResolverContext.Provider value={imagePathResolver}>
         <ImagePreviewContext.Provider value={onPreviewImage}>
         <Streamdown
-          mode={streaming ? 'streaming' : 'static'}
+          mode={blockMode || streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
+          animated={blockMode && streaming && !prefersReducedMotion() ? ANSWER_SETTLE : false}
           parseIncompleteMarkdown={streaming}
           remarkPlugins={remarkPlugins}
           rehypePlugins={MARKDOWN_REHYPE_PLUGINS}

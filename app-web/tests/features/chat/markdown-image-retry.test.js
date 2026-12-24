@@ -144,7 +144,7 @@ test('structured answer images render after the answer and before the file tree'
   assert.match(rowSource, /message\.status === 'done' && !message\.streaming && answerImages\.length > 0/);
   assert.match(rowSource, /answerImages\.map\(\(img, idx\)/);
   assert.match(rowSource, /chatImagePreviewUrl\(img, message\.conversationId\)/);
-  assert.match(rowSource, /<Markdown source=\{text\} pathImages=\{false\} \/>/);
+  assert.match(rowSource, /<Markdown source=\{text\} pathImages=\{false\} blockMode streaming=\{streaming\} \/>/);
   assert.doesNotMatch(rowSource, /answerImagePathBySuffix|resolveAnswerImagePath/);
 });
 

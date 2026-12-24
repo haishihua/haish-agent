@@ -235,6 +235,13 @@ test('assistant messages keep the original penguin icon', () => {
   assert.match(baseStyles, /\.ico-assistant-avatar\s*\{[^}]*penguin(-\d+)?\.png/s);
 });
 
+test('silent retry history loading does not keep completed traces expanded', () => {
+  const start = chatMessageSource.indexOf('const traceTaskKey');
+  const end = chatMessageSource.indexOf('async function toggleTrace');
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(chatMessageSource.slice(start, end), /setTraceExpanded/);
+});
+
 test('live traces stay visible while their tool cards remain collapsed', () => {
   assert.match(chatMessageSource, /const traceForcedOpen = message\.streaming \|\| message\.traceOpen/);
   assert.match(chatMessageSource, /const showTimelineExpanded = hasTraceDisclosure && \(traceForcedOpen \|\| traceExpanded\)/);

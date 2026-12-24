@@ -2,7 +2,7 @@ import React from 'react';
 import { translate as uiText, useLocale } from '../../../shared/lib/locale.js';
 import { autoUpdate, flip, FloatingFocusManager, FloatingPortal, inline, offset, shift, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
 import { QuoteBlock, SelectionToolbar } from '../../../shared/ui/agent-elements/Quote.jsx';
-import { annotationError, annotationRange, annotationRectFitsRow, annotationText, captureAnnotationSelection, findAnnotationRange } from '../model/message-annotations.js';
+import { annotationError, annotationRange, annotationRectFitsRow, annotationSourceKey, annotationText, captureAnnotationSelection, findAnnotationRange } from '../model/message-annotations.js';
 import { scrollToConversationMatch } from '../model/conversation-search.js';
 import {
   HIGHLIGHT_NAMES,
@@ -91,7 +91,7 @@ export const MessageAnnotations = React.forwardRef(function MessageAnnotations({
     let frame = null;
     const sources = new Map();
     for (const entry of items) {
-      const id = entry.item.source_message_id;
+      const id = annotationSourceKey(entry.item);
       if (!sources.has(id)) sources.set(id, { source: null, items: [], located: [], dirty: true });
       sources.get(id).items.push(entry);
     }

@@ -147,11 +147,12 @@ export function captureAnnotationSelection(container, selection = window.getSele
   const { text } = annotationText(source);
   const quote = text.slice(start, end);
   if (!quote.trim()) return null;
+  const identity = annotationIdentity(source.dataset.annotationSource);
   return {
     range: range.cloneRange(),
     source,
     annotation: {
-      id: crypto.randomUUID(), source_message_id: source.dataset.annotationSource,
+      ...identity,
       text: quote, comment: '', start, end,
       // Context snippets must not split an emoji's UTF-16 surrogate pair.
       prefix: text.slice(Math.max(0, start - 64), start).replace(/^[\uDC00-\uDFFF]/, ''),
@@ -160,9 +161,23 @@ export function captureAnnotationSelection(container, selection = window.getSele
   };
 }
 
+// Keep the server's real message ID. The opaque comment ID persists the
+// segment across drafts and history without changing the API payload.
+export function annotationIdentity(source) {
+  const segment = /^([^:]+):(\d+)$/.exec(source);
+  const uuid = crypto.randomUUID();
+  return segment ? { id: `seg:${segment[2]}:${uuid}`, source_message_id: segment[1] }
+    : { id: uuid, source_message_id: source };
+}
+
+export function annotationSourceKey(item) {
+  const segment = /^seg:(\d+):/.exec(item.id);
+  return segment ? `${item.source_message_id}:${segment[1]}` : item.source_message_id;
+}
+
 export function findAnnotationRange(container, item) {
   const source = [...(container?.querySelectorAll('[data-annotation-source]') || [])]
-    .find((node) => node.dataset.annotationSource === item.source_message_id);
+    .find((node) => node.dataset.annotationSource === annotationSourceKey(item));
   if (!source) return null;
   return annotationRange(annotationText(source), item);
 }

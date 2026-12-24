@@ -25,7 +25,7 @@ test('assistant answers keep the default soft-break rendering', () => {
     chatMessageRow.indexOf('function ChatMessageRowComponent'),
   );
   // The final answer keeps plain CommonMark and does not turn prose paths into images.
-  assert.match(finalAnswer, /<Markdown source=\{text\} pathImages=\{false\} \/>/,
+  assert.match(finalAnswer, /<Markdown source=\{text\} pathImages=\{false\} blockMode streaming=\{streaming\} \/>/,
     'the answer body must render without hardBreaks');
   assert.doesNotMatch(finalAnswer, /hardBreaks/);
 });

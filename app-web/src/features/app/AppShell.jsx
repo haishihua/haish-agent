@@ -29,6 +29,7 @@ import {
 } from './hooks/useShellRuntimeWiring.js';
 import { AppSplash } from './components/AppSplash.jsx';
 import { panelWorkspaceStateFor, visiblePanelWorkspaceStateFor } from './model/panel-workspace-state.js';
+import { useLocale } from '../../shared/lib/locale.js';
 import { buildChatRows } from './model/chat-rows.js';
 import {
   activeTaskTextFor,
@@ -789,19 +790,23 @@ export function AppShell() {
       directorySync: { isCurrent: isCurrentActivation },
     }).catch(error => console.warn('stale conversation refresh failed', error));
   }, [conversationId, settledRuntimeTaskIds, taskRuntimeState]);
+  const { locale } = useLocale();
   const chatMessages = useMemo(() => buildChatRows({
+    locale,
     agentOptions,
     chatMessageRowsCache: chatMessageRowsCacheRef.current,
     conversationId,
     currentConversation,
     settledRuntimeTaskIds,
     taskRuntimeState,
-  }), [agentOptions, conversationId, currentConversation, settledRuntimeTaskIds, taskRuntimeState]);
+  }), [agentOptions, conversationId, currentConversation, locale, settledRuntimeTaskIds, taskRuntimeState]);
   // 会话正文还在路上：这份时间线是工作区快照搭的（只有标题和状态），会话详情和任务运行
   // 记录都还没回来。这属于「整段会话在加载」，所以由会话面板在正中间整块占位（见
   // chat/components/ChatPanel.jsx 的 loading），而不是在每一轮助手气泡里各转一个圈。
   const conversationLoading = conversationContentLoading({
     shellSeeded,
+    tasksById: taskRuntimeState.tasksById,
+    activationSeq: conversationActivationSeqRef.current,
     rowCount: chatMessages.length,
     draft: Boolean(draftConversationRef.current),
     error: conversationError,

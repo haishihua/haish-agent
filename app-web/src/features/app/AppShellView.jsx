@@ -140,7 +140,7 @@ function AppShellEnvironmentView({ schedules, chrome, settings, sidebar, chat, w
       onAddProject={onAddDraftProject} disabled={!draftProjectSelectable || submitPending || uploadState.active} /> : null;
 
   return (
-    <SchedulesProvider configSync={configSync} currentConversationId={conversationId} ensureConversation={createScheduleBinding(materializeDraftConversationForSend, conversationIdRef)} onRuntimeEvent={scheduleRuntime.event} onRecover={scheduleRuntime.recover}>
+    <SchedulesProvider onToast={stableActions.showToast} configSync={configSync} currentConversationId={conversationId} ensureConversation={createScheduleBinding(materializeDraftConversationForSend, conversationIdRef)} onRuntimeEvent={scheduleRuntime.event} onRecover={scheduleRuntime.recover}>
     <div className="app-shell">
       <MetalFxRuntimeKeeper />
       <TopBar

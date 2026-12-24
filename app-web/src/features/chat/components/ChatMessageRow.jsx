@@ -1,6 +1,8 @@
 import React from 'react';
+import { ChildToken } from './ChildToken.jsx';
 import { translate as uiText, uiFormat, useLocale } from '../../../shared/lib/locale.js';
 import { UserRound, Split, Pencil, LoaderCircle } from 'lucide-react';
+import { UserMessageBody } from './UserMessageBody.jsx';
 import { ProviderIcon } from '../../../shared/ui/ProviderIcon.jsx';
 import { ChatHookButton, HookRunList } from '../../hooks/HookActivity.jsx';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
@@ -24,22 +26,76 @@ import { copyTextToClipboard } from '../../../shared/lib/clipboard.js';
 import { chatImagePreviewUrl } from '../../../shared/api/chat-image.js';
 import {
   ChatAgentTimeline,
+  ChatTimelineActivity,
+  ChatTodoPanel,
+  MainAgentIdContext,
   ChatTimelineCollapsed,
   ChatTimelineElapsedPill,
 } from './ChatTimelineNodes.jsx';
 import { ChatImageThumb } from './ChatImageThumb.jsx';
 import { AgentAvatar } from '../../../shared/ui/AgentAvatar.jsx';
 
-function FinalAnswerMarkdown({ source, streaming, sourceMessageId }) {
-  const text = String(source || '');
+// Pace only appended deltas. Snapshots, replacements and completion are authoritative.
+function usePacedAnswer(source, streaming) {
+  const [visible, setVisible] = React.useState(source);
+  const cursor = React.useRef(source);
+  const lastArrival = React.useRef(0);
+  const frame = React.useRef(null);
+  const target = React.useRef(null);
+  const interval = React.useRef(64);
+  React.useLayoutEffect(() => () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }, []);
+  React.useLayoutEffect(() => {
+    const previous = cursor.current;
+    const now = performance.now();
+    const gap = now - lastArrival.current;
+    if (streaming && lastArrival.current && gap < 500) {
+      interval.current = Math.min(160, Math.max(32, gap * .65 + interval.current * .35));
+    }
+    lastArrival.current = streaming ? now : 0;
+    const publish = value => {
+      cursor.current = value;
+      setVisible(value);
+    };
+    if (!streaming || !previous || !source.startsWith(previous) || document.hidden
+      || source.length - previous.length <= 1 || source.length - previous.length > 512) {
+      cancelAnimationFrame(frame.current);
+      frame.current = null;
+      target.current = null;
+      publish(source);
+      return;
+    }
+    // New packets update the target without postponing the scheduled frame.
+    const pending = source.length - previous.length;
+    const duration = gap < 24 ? 16 : Math.min(interval.current, pending * 22);
+    target.current = { source, start: previous.length, now, duration };
+    if (frame.current !== null) return;
+    const advance = time => {
+      const { source: full, start, now: received, duration: span } = target.current;
+      const progress = Math.min(1, Math.max(8, time - received) / span);
+      let end = Math.max(cursor.current.length + 1, start + Math.ceil((full.length - start) * progress));
+      if (/[\uD800-\uDBFF]/.test(full.charAt(end - 1))) end++;
+      publish(full.slice(0, end));
+      frame.current = end < full.length ? requestAnimationFrame(advance) : null;
+    };
+    frame.current = requestAnimationFrame(advance);
+  }, [source, streaming]);
+  return streaming && visible && source.startsWith(visible) ? visible : source;
+}
 
-  if (!text || streaming) return null;
+const FinalAnswerMarkdown = React.memo(function FinalAnswerMarkdown({ source, streaming, sourceMessageId }) {
+  const text = usePacedAnswer(String(source || ''), streaming);
+
+  if (!text) return null;
   return (
     <div className="chat-bubble-text" data-annotation-source={sourceMessageId}>
-      <Markdown source={text} pathImages={false} />
+      {/* Keep Streamdown's block tree mounted when animation ends. */}
+      <Markdown source={text} pathImages={false} blockMode streaming={streaming} />
     </div>
   );
-}
+});
 
 function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotationNumbers, editingAnnotations, onBeginEditAnnotations, onEditAnnotation, onRemoveEditAnnotation, onEndEditAnnotations, onPreviewImage, onRetry, onFork, onEdit, onAnnotationJump, onToast, skills = [], actionsDisabled = false, forceTraceOpen = false, retryPending = false, mcpUserInput = true }) {
   useLocale();
@@ -66,7 +122,12 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
     catch (error) { setActionError(String(error?.message || error)); }
     finally { actionLock.current = false; setActionBusy(false); }
   }
-  const timeline = Array.isArray(message.traceTimeline) ? message.traceTimeline : [];
+  const items = Array.isArray(message.traceTimeline) ? message.traceTimeline : [];
+  // The open text block occupies the same slot as the completed answer.
+  // A following tool settles it back into the chronological trace.
+  const tail = items.at(-1);
+  const liveAnswer = message.streaming && tail?.kind === 'text' && tail.streaming ? tail : null;
+  const timeline = liveAnswer ? items.slice(0, -1) : items;
   const hasTimeline = timeline.length > 0 || Boolean(message.traceLatestTodos?.length);
   const isAgent = message.role === 'agent';
   const [hooksExpanded, setHooksExpanded] = React.useState(false);
@@ -86,9 +147,11 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
   const hasTraceDisclosure = isAgent && (hasTimeline || message.streaming || (tracePending && onLoadTaskSteps));
   const traceRequest = React.useRef(null);
   const tracePromise = React.useRef(null);
+  const autoTraceRequestedRef = React.useRef('');
   const [traceLoad, setTraceLoad] = React.useState('idle');
   React.useEffect(() => {
     setTraceLoad('idle');
+    autoTraceRequestedRef.current = '';
     return () => {
       traceRequest.current?.abort();
       traceRequest.current = null;
@@ -118,6 +181,46 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
     tracePromise.current = promise;
     return promise;
   }
+  // Retry rows fold the earlier attempt's trace into this row. Missing source
+  // attempts are loaded in the background as soon as that merged row appears,
+  // including while the retry is still streaming (loadTaskSteps accepts
+  // settled source attempts even when the primary retry is not settled yet).
+  const traceTaskKey = Array.isArray(message.traceTaskIds) ? message.traceTaskIds.join('|') : '';
+  const autoTraceKey = traceTaskKey
+    ? `${message.conversationId || ''}:${message.id || ''}:${traceTaskKey}`
+    : '';
+  const loadStoredStepsRef = React.useRef(null);
+  loadStoredStepsRef.current = loadStoredSteps;
+  React.useEffect(() => {
+    if (!isAgent || message.restoringTrace || !autoTraceKey || message.traceHydrated !== false
+      || message.hasStoredSteps === false || !onLoadTaskSteps) return undefined;
+    if (autoTraceRequestedRef.current === autoTraceKey) return undefined;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || autoTraceRequestedRef.current === autoTraceKey) return;
+      autoTraceRequestedRef.current = autoTraceKey;
+      void Promise.resolve(loadStoredStepsRef.current?.({ silent: true })).then((loaded) => {
+        if (autoTraceRequestedRef.current !== autoTraceKey) return;
+        // A silent load may finish after the retry settles. Leave expansion to the user.
+        if (!loaded) autoTraceRequestedRef.current = '';
+      });
+    });
+    return () => { cancelled = true; };
+  }, [autoTraceKey, isAgent, message.restoringTrace, message.traceHydrated, message.hasStoredSteps, message.status, message.streaming, onLoadTaskSteps]);
+  // Summaries omit consumed follow-ups. Restore visible turns without opening tool details.
+  const rowRef = React.useRef(null);
+  React.useEffect(() => {
+    if (!tracePending || autoTraceKey || !onLoadTaskSteps || !rowRef.current
+      || typeof IntersectionObserver === 'undefined') return undefined;
+    let active = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (!active || !entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadStoredStepsRef.current({ silent: true });
+    });
+    observer.observe(rowRef.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [tracePending, autoTraceKey, message.conversationId, message.id, onLoadTaskSteps]);
   async function toggleTrace() {
     if (!tracePending) {
       setTraceExpanded(!traceExpanded);
@@ -152,7 +255,7 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
   // 名字来自每轮任务的实际 Agent，而非会话当前默认选择。
   // AppShell 从任务/会话记录里解析；拿不到历史 agent 记录的旧任务才退回 Assistant。
   const agentName = String(message.agentName || '').trim();
-  const answerText = message.text;
+  const answerText = liveAnswer ? liveAnswer.text : (message.streaming ? '' : message.text);
   const visibleText = isUser ? stripInjectedSkillInstruction(message.text) : answerText;
   const userContent = React.useMemo(() => isUser ? splitPathReferenceDraft(visibleText) : null, [isUser, visibleText]);
   const bodyText = userContent ? userContent.text : visibleText;
@@ -300,14 +403,14 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
       ) : null;
 
   return (
-    <div data-message-id={message.id} className={`chat-message-row ${message.role}${message.streaming ? ' is-streaming' : ''}`}>
+    <div ref={rowRef} data-message-id={message.id} className={`chat-message-row ${message.role}${message.streaming ? ' is-streaming' : ''}`}>
         <div
           className={`chat-bubble message-shell ${isAgent ? 'agent-response' : ''} ${message.status || ''}`}>
           {!isUser ? (
             <div className="chat-bubble-meta">
               <span className="chat-bubble-meta-main">
                 <span className="chat-speaker-avatar agent-speaker-avatar" aria-hidden="true">
-                  {message.modelId ? <ProviderIcon provider={message.modelProvider} modelId={message.modelId} /> : <AgentAvatar agentId={message.agentId || ''} size="meta" />}
+                  {message.modelId ? <ProviderIcon provider={message.modelProvider} modelId={message.modelId} /> : <AgentAvatar agentId={message.agentId || ''} size="meta" working={message.streaming} />}
                 </span>
                 <span>{agentName || 'Assistant'}</span>
               </span>
@@ -332,7 +435,6 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
             </div>}
             {!editing && imageAttachments}
             <span className="chat-bubble-meta-main">
-              <span>{uiText('You')}</span>
               <span className="chat-speaker-avatar" aria-hidden="true"><UserRound size={18} strokeWidth={1.75} /></span>
             </span>
           </div>}
@@ -344,20 +446,35 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
           </div>}
           {!isUser ? imageAttachments : null}
           {hooksExpanded && hookRuns?.length > 0 && <HookRunList runs={hookRuns} />}
-          {tracePending && traceLoad === 'failed' && (
+          {tracePending && (message.traceRestoreFailed || traceLoad === 'failed') && traceLoad !== 'loading' && (
             <ErrorState variant="inline" title={uiText('Could not load steps. Click the timer to retry.')} />
           )}
-          {showTimelineExpanded ? (
-            <ChatAgentTimeline
-              items={timeline}
-              streaming={message.streaming}
-              latestTodos={message.traceLatestTodos || null}
-              conversationId={message.conversationId || ''}
-              taskId={message.taskId || ''}
-              mcpUserInput={mcpUserInput}
-              onPreviewImage={onPreviewImage}
-            />
-          ) : null}
+          {isAgent && (
+            <div className={message.streaming ? 'chat-timeline streaming' : undefined}>
+              {showTimelineExpanded && (
+                <MainAgentIdContext.Provider value={message.agentId || ''}>
+                  <ChatAgentTimeline
+                    items={timeline}
+                    inline={message.streaming}
+                    streaming={message.streaming}
+                    latestTodos={message.streaming ? null : message.traceLatestTodos || null}
+                    conversationId={message.conversationId || ''}
+                    taskId={message.taskId || ''}
+                    mcpUserInput={mcpUserInput}
+                    onPreviewImage={onPreviewImage}
+                  />
+                </MainAgentIdContext.Provider>
+              )}
+              {!editing && message.status !== 'failed' && (
+                <FinalAnswerMarkdown source={answerText} streaming={message.streaming}
+                  sourceMessageId={message.status === 'done' ? (message.annotationSource || message.messageId) : undefined} />
+              )}
+              {message.streaming && message.traceLatestTodos?.length > 0 && <ChatTodoPanel todos={message.traceLatestTodos} streaming />}
+              {message.streaming && <ChatTimelineActivity items={items} conversationId={message.conversationId || ''}
+                taskId={mcpUserInput ? message.taskId || '' : ''}
+                answering={liveAnswer?.source === 'final' || liveAnswer?.source === 'final_answer'} />}
+            </div>
+          )}
           {editing ? (
             <EditMessage value={draft} onValueChange={setDraft} busy={actionBusy} disabled={actionsDisabled}
               images={draftImages} onRemoveImage={removeDraftImage} onPreviewImage={onPreviewImage}
@@ -378,14 +495,14 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
           ) : isAgent && message.status === 'failed' ? (
             <ErrorState title={uiText('Task failed')} detail={[message.text, actionError].filter(Boolean).join('\n')} retrying={actionBusy || retryPending}
               disabled={actionsDisabled} onRetry={onRetry ? () => perform(() => onRetry(message)) : undefined} />
-          ) : isAgent ? (
-            <FinalAnswerMarkdown source={answerText} streaming={message.streaming} sourceMessageId={message.status === 'done' ? message.messageId : undefined} />
-          ) : bodyText ? (
-            <div className="chat-bubble-text">
-              {(isUser || message.markdown) && Markdown
+          ) : isAgent ? null : message.childResults || bodyText ? (
+            <UserMessageBody key={message.id}>
+              {message.childResults ? message.childResults.map(({ id, name, text }) => <div key={id} className="child-result">
+                <ChildToken id={id} name={name} />{text}
+              </div>) : (isUser || message.markdown) && Markdown
                 ? <Markdown source={String(bodyText)} hardBreaks={isUser} />
                 : <span className="chat-stream-text">{bodyText}</span>}
-            </div>
+            </UserMessageBody>
           ) : null}
           {isAgent && message.status === 'done' && !message.streaming && answerImages.length > 0 ? (
             <div className="chat-message-images chat-answer-images" aria-label={uiText('Generated images')}>
@@ -413,7 +530,7 @@ function ChatMessageRowComponent({ message, onLoadTaskSteps, hookRuns, annotatio
           {isUser && messageClock ? <span className="chat-bubble-clock">{messageClock}</span> : null}
           {copyText ? <CopyMessageButton copied={copied} onCopy={handleCopy} /> : null}
           {onFork ? <PortalTooltip text={uiText('Branch into new chat')} position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label={uiText('Branch into new chat')} disabled={actionBusy} onClick={() => perform(() => onFork(message))}>{actionBusy ? <LoaderCircle size={14} /> : <Split size={16} strokeWidth={1.75} style={{ transform: 'rotate(90deg)' }} />}</button></PortalTooltip> : null}
-          {onEdit ? <PortalTooltip text={uiText('Edit message')} position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label={uiText('Edit message')} disabled={actionsDisabled || actionBusy} onClick={startEditing}><Pencil size={15} /></button></PortalTooltip> : null}
+          {onEdit && !message.childResults ? <PortalTooltip text={uiText('Edit message')} position="above"><button type="button" className="chat-bubble-copy message-turn-action" aria-label={uiText('Edit message')} disabled={actionsDisabled || actionBusy} onClick={startEditing}><Pencil size={15} /></button></PortalTooltip> : null}
           {onRetry && message.status !== 'failed' ? (
             <PortalTooltip text={uiText('ReRun')} position="above">
               <button

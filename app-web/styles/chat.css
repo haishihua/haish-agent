@@ -755,38 +755,9 @@
     color: var(--gold);
 }
 
-/* 助手气泡的头像用 agent 头像库里选中的那一只（Settings / AgentPicker 同一套素材）。
-   Settings 的头像几何只作用在设置页，这里必须自带尺寸与底色。 */
 .chat-speaker-avatar.agent-speaker-avatar {
     background: transparent;
     color: inherit;
-}
-
-.chat-speaker-avatar .agent-avatar {
-    display: inline-flex;
-    width: 28px;
-    height: 28px;
-}
-
-.chat-speaker-avatar .agent-avatar-frame {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    overflow: hidden;
-    border-radius: 8px;
-    background: #f4ecdd;
-    box-shadow: inset 0 0 0 1px #ffffff1f;
-}
-
-.chat-speaker-avatar .agent-avatar-frame > img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    padding: 8%;
-    object-fit: contain;
-    image-rendering: auto;
 }
 
 .agent-response .chat-bubble-meta > .chat-timeline-collapsed {
@@ -1182,6 +1153,12 @@
     font-size: 12.5px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+}
+
+/* Grouped thinking rows sit one indentation level deeper inside the shared
+   tool timeline; keep the preview rule aligned with the nested row's label. */
+.aui-timeline-step .chat-thinking-preview {
+    margin-left: 31px;
 }
 
 .chat-thinking-preview-window {
@@ -1734,6 +1711,34 @@
     stroke: #101725;
 }
 
+.bg-terminals { min-width: 0; width: 100%; color: #aab8cb; font-size: 13px; }
+.bg-terminal-bar, .bg-terminal-list header, .bg-terminals button[aria-expanded] {
+    display: flex; align-items: center; gap: 9px;
+}
+.bg-terminal-bar { flex-wrap: wrap; padding-top: 4px; }
+.bg-terminal-bar > .chat-timeline-activity { margin-top: 0; align-self: center; }
+.bg-terminal-bar > button, .bg-terminal-list > div > button {
+    border: none; border-radius: 8px; background: transparent; color: inherit;
+    padding: 9px; cursor: pointer; font: inherit; min-width: 0; max-width: 100%;
+}
+.bg-terminal-bar > button[aria-expanded] {
+    border-radius: 12px;
+    background: #91abce14;
+    padding: 4px 7px;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 14px;
+}
+.bg-terminal-bar > button > svg { width: 12px; height: 12px; }
+.bg-terminal-list { margin: 10px 0; padding: 10px; border: 1px solid #91abce33; border-radius: 13px; background: #0002; }
+.bg-terminal-list header { justify-content: space-between; padding: 6px 9px; font-size: 11px; letter-spacing: .04em; }
+.bg-terminal-list > div > button { width: 100%; }
+.bg-terminal-list > div > button span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-terminal-list :is(header, time, small) { color: #91a5be; font-variant-numeric: tabular-nums; }
+.bg-terminal-list .aui-tool-panel > small { display: block; padding: 8px; }
+.bg-terminal-bar > button:hover, .bg-terminal-list > div > button:is(:hover,[aria-expanded=true]) { background: #91abce22; color: #e0e8f4; }
+.bg-terminals button[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+
 .chat-timeline-activity {
     display: inline-flex;
     align-items: center;
@@ -1804,6 +1809,11 @@
     min-height: 24px;
 }
 
+.chat-timeline-text .haish-markdown [data-sd-animate],
+.chat-bubble-text .haish-markdown [data-sd-animate] {
+    animation-name: chat-incremental-settle;
+}
+
 .chat-incremental-text {
     animation: chat-incremental-settle 700ms ease-out both;
 }
@@ -1814,6 +1824,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .chat-timeline-text .haish-markdown [data-sd-animate],
+    .chat-bubble-text .haish-markdown [data-sd-animate],
     .chat-incremental-text { animation: none; }
 }
 
@@ -1843,6 +1855,27 @@ button.chat-timeline-collapsed:hover {
 .chat-timeline-elapsed-pill {
     cursor: default;
 }
+
+.user-message-preview.is-folded {
+    max-height: var(--preview-height);
+    overflow: clip;
+    mask-image: linear-gradient(black 80%, transparent);
+}
+
+.user-message-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 6px auto 0;
+    padding: 3px 8px;
+    border: 0;
+    background: transparent;
+    color: #9fc7ff;
+    font: 500 12px/18px var(--conversation-font);
+    cursor: pointer;
+}
+.user-message-toggle:hover { color: #d6e7ff; }
+.user-message-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .chat-bubble-text {
     max-width: 100%;

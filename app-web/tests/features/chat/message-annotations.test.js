@@ -253,7 +253,7 @@ test('the comment box commits on Enter and keeps Shift+Enter as a newline', () =
   assert.equal(press('Enter', { metaKey: true }).defaultPrevented, true);
   assert.equal(press('Enter', { ctrlKey: true }).defaultPrevented, true);
   assert.equal(commits.length, 3);
-  assert.match(source, />\{drafts\.some\(\(item\) => item\.id === editor\.id\) \? 'Save comment' : 'Add to chat'\}/, 'Enter must mirror the labelled button');
+  assert.match(source, /onClick=\{save\}>\{uiText\(drafts\.some\(\(item\) => item\.id === editor\.id\) \? 'Save comment' : 'Add to chat'\)\}/, 'Enter must mirror the labelled button');
 });
 
 test('saving a comment hands focus back to the composer', () => {

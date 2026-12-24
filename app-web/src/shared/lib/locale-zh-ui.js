@@ -1,4 +1,5 @@
 export const zhUi = {
+  'Stop subagent': '停止子智能体',
   'Checking WSL environment…': '正在检查 WSL 运行环境…', 'WSL environment ready': 'WSL 运行环境已就绪',
   'Prepare WSL environment': '准备 WSL 运行环境', 'Preparing WSL': '正在准备 WSL 环境',
   'Installing WSL dependencies': '正在安装 WSL 运行依赖',

@@ -9,7 +9,7 @@ import { chatImagePreviewUrl } from '../../../shared/api/chat-image.js';
 import { MessageAnnotations } from './MessageAnnotations.jsx';
 import { QuoteBlock } from '../../../shared/ui/agent-elements/Quote.jsx';
 import { useAnnotationDraft } from '../hooks/useAnnotationDraft.js';
-import { annotationError, createAnnotationMessageSelector, isSubmittedAnnotationMessage, numberAnnotations, visibleAnnotationDrafts, writeAnnotationDraft } from '../model/message-annotations.js';
+import { annotationError, annotationSourceKey, createAnnotationMessageSelector, isSubmittedAnnotationMessage, numberAnnotations, visibleAnnotationDrafts, writeAnnotationDraft } from '../model/message-annotations.js';
 import { ApprovalInline } from '../../approvals/components/ApprovalOverlay.jsx';
 import { ChatMessageRow } from './ChatMessageRow.jsx';
 import { useChatHookRuns } from '../../hooks/useHookRuns.js';
@@ -21,6 +21,7 @@ import { ScrollToBottomButton } from '../../../shared/ui/ScrollToBottomButton.js
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
 import { MessageQueue } from '../../../shared/ui/agent-elements/MessageQueue.jsx';
 import { useFollowUpQueue } from '../hooks/useFollowUpQueue.js';
+import { ChildPanelHost } from './ChildPanel.jsx';
 import { ChatComposer } from './ChatComposer.jsx';
 import { petActivityFromMessages } from '../../../core/pet-state.js';
 
@@ -117,6 +118,7 @@ export function ChatPanel({
   onLoadTaskSteps,
 }) {
   useUiLocale();
+  const queueEditorRef = React.useRef(null);
   const followUpTaskId = running ? (petTask?.taskId || petTask?.task_id || petTask?.id || latestTaskId) : null;
   const followUps = useFollowUpQueue(followUpTaskId, onToast, petTask?.eventLog,
     (taskId, input) => onSteerInput(taskId, input, conversationId));
@@ -206,7 +208,7 @@ export function ChatPanel({
   React.useLayoutEffect(() => { viewRef.current = { listRows, range, conversationId }; });
   const revealMapTurn = React.useCallback((id, action) => {
     const view = viewRef.current;
-    const index = view.listRows.findIndex((row) => row.id === id || row.messageId === id);
+    const index = view.listRows.findIndex((row) => row.id === id || row.messageId === id || row.annotationSource === id);
     if (index < 0) return;
     stopFollowingLatest();
     rowAnchorRef.current = null;
@@ -219,7 +221,7 @@ export function ChatPanel({
     setRowWindow(windowAround(view.listRows, index));
   }, [stopFollowingLatest]);
   const runAnnotationAction = React.useCallback((item, action) => {
-    revealMapTurn(item.source_message_id, () => action(item));
+    revealMapTurn(annotationSourceKey(item), () => action(item));
   }, [revealMapTurn]);
   const jumpToAnnotation = React.useCallback((item) => runAnnotationAction(item, (target) => annotationUiRef.current?.jump(target)), [runAnnotationAction]);
   const editAnnotation = React.useCallback((item) => runAnnotationAction(item, (target) => annotationUiRef.current?.edit(target)), [runAnnotationAction]);
@@ -536,6 +538,7 @@ export function ChatPanel({
 
   return (
     <section className={`chat-workspace${!loading && messages.length === 0 ? ' is-empty' : ''}`} aria-label={uiText("Chat")}>
+      <ChildPanelHost conversationId={conversationId} messages={messages}>
       <div className="chat-message-region">
         <HistoryLoadIndicator key={`history:${conversationId || 'draft'}`} scrollRef={listRef}
           resetKey={conversationId} enabled={!loading && messages.length > 0}
@@ -581,7 +584,20 @@ export function ChatPanel({
       </div>
       {draftProjectSelector}
       {running && followUps.queued.length > 0 && <MessageQueue
-        queued={followUps.queued} onCancel={followUps.remove} onSteer={followUps.steer} />}
+        queued={followUps.queued} onCancel={followUps.remove} onSteer={followUps.steer}
+        onEdit={(id) => {
+          const restore = queueEditorRef.current;
+          if (!restore) return;
+          followUps.edit(id, ({ text, images, annotations }) => {
+            restore({ text, images: images.map(image => ({
+              ...image, id: crypto.randomUUID(), imageId: image.image_id || image.imageId,
+              previewUrl: image.file ? URL.createObjectURL(image.file) : chatImagePreviewUrl({ ...image, previewUrl: null }, conversationId),
+              uploading: false,
+            })) });
+            if (annotations.length) updateAnnotations(previous => [...previous,
+              ...annotations.filter(item => !previous.some(existing => existing.id === item.id))]);
+          });
+        }} />}
       <ChatComposer
         queuedMessageCount={running ? followUps.queued.length : 0}
         conversationId={conversationId}
@@ -592,6 +608,7 @@ export function ChatPanel({
         draft={draftProp}
         onDraftChange={onDraftChangeProp}
         onSend={onSend}
+        queueEditorRef={queueEditorRef}
         onFollowUp={followUps.begin}
         onGoalCommand={onGoalCommand}
         onToast={onToast}
@@ -641,6 +658,7 @@ export function ChatPanel({
         onRunConfigChange={handleComposerRunConfig}
         contextUsage={contextUsage}
       />
+      </ChildPanelHost>
       <MessageAnnotations key={conversationId || 'draft'} ref={annotationUiRef} onNavigate={stopFollowingLatest} listRef={listRef}
         items={highlightedAnnotations} drafts={activeEditAnnotationTarget ? activeEditAnnotationTarget.items : annotationDrafts} onSave={saveAnnotation} onSaved={focusComposerInput} onError={(message) => { if (message) onToast?.('warn', message); }} />
       <ImagePreviewOverlay image={previewImage} onClose={closeImagePreview} />

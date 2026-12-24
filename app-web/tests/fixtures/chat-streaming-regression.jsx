@@ -354,6 +354,123 @@ async function checkPagingRecovery() {
   await tick();
 }
 
+async function checkMessageFolding() {
+  const text = Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n');
+  const { AgentRunDetail, ChatTimelineUserInputNode } = await import('../../src/features/chat/components/ChatTimelineNodes.jsx');
+  const { NodeConversation } = await import('../../src/features/workflow/components/runtime/WorkflowNodeConversation.jsx');
+  render(<><ChatPanel conversationId="fold" messages={[
+    { id: 'short', role: 'user', text: 'Hello' },
+    { id: 'long', role: 'user', text },
+    { id: 'child', role: 'user', text, childResults: [{ id: 'one', name: 'Agent', text }] },
+  ]} />
+    <div data-message-id="steer"><ChatTimelineUserInputNode item={{ id: 'steer', text }} /></div>
+    <div data-message-id="dispatch"><AgentRunDetail item={{ toolName: 'dispatch_sub_agent', status: 'done',
+      toolInput: { role: 'worker', task: text.replaceAll('\n', '\n\n') } }} taskId="sub" /></div>
+    <div data-message-id="workflow"><NodeConversation node={{ id: 'node', type: 'agent' }}
+      task={{ taskId: 'wf', displayText: text }} status="done" /></div>
+  </>);
+  await tick();
+  check(!document.querySelector('[data-message-id="short"] button.user-message-toggle'), 'Short prompt has no toggle');
+  for (const id of ['long', 'child', 'steer', 'dispatch', 'workflow']) {
+    const row = document.querySelector(`[data-message-id="${id}"]`);
+    const button = row.querySelector('.user-message-toggle');
+    const preview = row.querySelector('.user-message-preview');
+    const height = preview.clientHeight;
+    check(height > 0 && height < preview.scrollHeight && button.ariaExpanded === 'false', `${id} starts folded`);
+    button.click();
+    await tick();
+    check(preview.clientHeight > height && button.ariaExpanded === 'true', `${id} expands`);
+    button.click();
+    await tick();
+    check(preview.clientHeight === height && button.ariaExpanded === 'false', `${id} folds again`);
+  }
+}
+
+async function checkAnswerCadence() {
+  const prefix = '## 结果\n\n| 改动 | 建议 |\n|---|---|\n' + '| 独立校验与回归测试 | 🟢 保留 |\n'.repeat(12) + '\n';
+  const draw = (text, streaming) => render(<ChatPanel conversationId="cadence" running={streaming}
+    messages={[{ id: 'cadence', taskId: 'cadence', role: 'agent', status: streaming ? 'running' : 'done', streaming,
+      text: streaming ? '' : text, traceTimeline: streaming ? [{ kind: 'text', id: 'live', text, streaming, source: 'unknown' }] : [] }]} />);
+  draw(prefix, true);
+  await tick();
+  const body = () => document.querySelector('[data-message-id="cadence"] .chat-bubble-text');
+  const gaps = [];
+  let text = prefix, last = body().textContent, changed = performance.now(), batch = 0;
+  const start = changed;
+  while (performance.now() - start < 1650) {
+    if (batch < 10 && performance.now() - start >= batch * 150) {
+      text += '验证流式回复连续输出效果';
+      batch++;
+      draw(text, true);
+    }
+    await new Promise(requestAnimationFrame);
+    if (last !== body().textContent) {
+      const now = performance.now();
+      gaps.push(Math.round(now - changed));
+      changed = now;
+      last = body().textContent;
+    }
+  }
+  draw(text + '完成', false);
+  await tick();
+  check(body().textContent.endsWith(text.slice(prefix.length) + '完成'), 'Finish immediately flushes all text');
+  gaps.sort((a, b) => a - b);
+  check(gaps.length > batch, `${batch} batches, ${gaps.length} visible updates, median ${gaps[Math.floor(gaps.length / 2)]}ms, p95 ${gaps[Math.floor(gaps.length * .95)]}ms`);
+}
+
+async function checkLiveMarkdown() {
+  const tool = { kind: 'tool', id: 'tool', toolName: 'read_file', status: 'completed', toolInput: { path: 'sample' } };
+  const draw = (text, streaming, source = 'unknown') => render(<ChatPanel conversationId="md" running={streaming}
+    messages={[{ id: 'md-answer', taskId: 'md', role: 'agent', status: streaming ? 'running' : 'done', streaming,
+      traceLatestTodos: [{ content: 'Verify', status: 'in_progress' }],
+      text: streaming ? '' : text, traceTimeline: streaming && text ? [tool, { kind: 'text', id: 'a', text, streaming, source }] : [tool] }]} />);
+  const row = () => document.querySelector('[data-message-id="md-answer"]');
+  const text = '## Result\n\n**ready**';
+  draw('', true);
+  await tick();
+  const todo = row().querySelector('.chat-todo-panel');
+  const activity = () => row().querySelector('.chat-timeline-activity');
+  check(todo && todo.getBoundingClientRect().bottom <= activity().getBoundingClientRect().top,
+    'Activity follows the checklist');
+  const reportText = '**审查完成**\n\n| 验证项 | 规则审查 |\n|---|---|\n| 文件 | ✅ |\n\n正在检查文件';
+  draw(reportText, true);
+  await tick();
+  check(row().querySelector('.chat-bubble-text table td')?.textContent === '文件'
+    && row().querySelector('.chat-bubble-text [data-streamdown="strong"]')?.textContent === '审查完成',
+    'Unresolved streaming text renders a table and bold before final answer');
+  const narration = row().querySelector('.chat-bubble-text');
+  check(narration?.textContent.includes('正在检查文件') && narration.parentElement === todo.parentElement
+    && todo.matches('.chat-timeline.streaming > .chat-todo-panel'), 'Intermediate text and checklist share the original timeline');
+  const nextTool = { ...tool, id: 'next', toolInput: { path: 'followup.txt' } };
+  render(<ChatPanel conversationId="md" running messages={[{ id: 'md-answer', taskId: 'md', role: 'agent',
+    status: 'running', streaming: true, text: '', traceLatestTodos: [{ content: 'Verify', status: 'in_progress' }],
+    traceTimeline: [tool, { kind: 'text', id: 'a', text: reportText + '和目录', source: 'commentary' }, nextTool] }]} />);
+  const settled = row().querySelector('.chat-timeline-text');
+  check(settled?.textContent.includes('正在检查文件和目录') && !row().querySelector('.chat-bubble-text')
+    && settled.nextElementSibling?.textContent.includes('followup.txt') && todo.isConnected,
+    'Complete commentary and the following tool are visible in the same commit');
+  check(activity() && todo.getBoundingClientRect().bottom <= activity().getBoundingClientRect().top,
+    'Intermediate text keeps activity below the checklist');
+  draw('## Result', true);
+  await tick();
+  const heading = row().querySelector('.chat-bubble-text h2');
+  check(heading && row().querySelector('.chat-timeline'), 'Live Markdown and tool history appear together');
+  draw(text, true, 'answer');
+  const deadline = performance.now() + 350;
+  while (performance.now() < deadline && row().querySelector('[data-streamdown="strong"]')?.textContent !== 'ready') await tick();
+  check(row().querySelector('.chat-bubble-text [data-streamdown="strong"]')?.textContent === 'ready'
+    && !row().querySelector('.chat-timeline-text'), 'Live answer is formatted once');
+  check(row().querySelectorAll('.chat-todo-panel').length === 1 && todo.isConnected,
+    'The same checklist remains mounted');
+  draw(text, true, 'final');
+  check(!activity() && row().querySelector('h2') === heading, 'Phase update only hides activity');
+  draw(text + '\n\n补充内容', false);
+  await tick();
+  check(row().querySelectorAll('h2').length === 1 && row().textContent.includes('补充内容'), 'Final snapshot adds its suffix without repeating the answer');
+  check(!row().querySelector('.chat-todo-panel'), 'Completion collapses the checklist');
+  check(row().querySelector('h2') === heading && !row().querySelector('.chat-timeline'), 'Completion keeps the heading node and collapses tools');
+}
+
 async function checkCancelledTrace() {
   let task = taskDetailToRuntimeTask({
     task_id: 'cancelled-tools', conversation_id: 'cancelled-trace', title: 'Inspect files',
@@ -396,13 +513,20 @@ async function checkCancelledTrace() {
 (async () => {
   try {
     await document.fonts.ready;
-    if (new URLSearchParams(location.search).has('cancelled-trace')) {
+    if (new URLSearchParams(location.search).has('fold')) {
+      await checkMessageFolding();
+    } else if (new URLSearchParams(location.search).has('cadence')) {
+      await checkAnswerCadence();
+    } else if (new URLSearchParams(location.search).has('live-markdown')) {
+      await checkLiveMarkdown();
+    } else if (new URLSearchParams(location.search).has('cancelled-trace')) {
       await checkCancelledTrace();
     } else {
       for (const mode of ['top', 'visible', 'search']) await checkEarlierSteps(mode);
       await checkRows();
       await checkAnnotationWork();
       await checkPagingRecovery();
+      await checkLiveMarkdown();
       await checkCancelledTrace();
     }
     report.dataset.result = 'PASS';
