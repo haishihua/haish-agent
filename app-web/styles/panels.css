@@ -120,11 +120,30 @@
     padding-right: 8px;
 }
 
-.conversation-head-primary,
+.conversation-head-primary {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.conversation-head-primary .conversation-brand {
+    min-width: 0;
+}
+
+.conversation-head-primary .conversation-brand > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .conversation-head-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    flex: 0 0 auto;
+    min-width: max-content;
+}
+
+.conversation-head-actions .conversation-head-action {
+    flex: 0 0 30px;
+    width: 30px;
+    min-width: 30px;
 }
 
 .conversation-head-actions button[aria-label="Add project"] {
@@ -265,8 +284,8 @@
     color: var(--gold);
 }
 
-.activity-toggle { position: relative; border-radius: 7px; transform: translateX(8px); }
-.activity-toggle.is-active { background: rgba(63, 138, 255, .18); color: #79adff; }
+.activity-toggle { position: relative; border-radius: 7px; transform: none; }
+.activity-toggle.is-active { background: transparent; color: #79adff; }
 .activity-toggle-unread {
     position: absolute;
     top: 5px;
