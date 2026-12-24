@@ -8,7 +8,6 @@ import tailwindcss from '@tailwindcss/vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appWebRoot = path.resolve(__dirname, 'app-web');
 const runtimeAssetPaths = [
-  'ui/agent-avatars',
   'ui/empty-state/penguin-hug-card.webp',
   'ui/empty-state/penguin-relax-card.webp',
   'ui/empty-state/penguin-sleepy-card.webp',
@@ -131,7 +130,19 @@ export default defineConfig(({ mode }) => {
   root: appWebRoot,
   base: './',
   publicDir: false,
-  plugins: [react(), tailwindcss(), serveStaticAssetsPlugin(), markWindowsBuild, runtimeAssets],
+  // Scope the shared frame budget to these two ESM entry points only. Neither
+  // library exposes a scheduler prop; leave the browser's global rAF untouched.
+  optimizeDeps: { exclude: ['bot-avatars', 'thinking-orbs'] },
+  plugins: [react(), tailwindcss(), serveStaticAssetsPlugin(), markWindowsBuild, runtimeAssets, {
+    name: 'chat-animation-frames',
+    enforce: 'pre',
+    transform(code, id) {
+      const lib = id.split('?')[0].match(/\/node_modules\/(bot-avatars|thinking-orbs)\/dist\/index\.es\.js$/)?.[1];
+      if (!lib) return;
+      const frame = lib === 'bot-avatars' ? 'avatarFrame' : 'orbFrame';
+      return `import { ${frame} as requestAnimationFrame, cancelFrame as cancelAnimationFrame } from '@/shared/lib/chat-animation-frames.js';\n${code}`;
+    },
+  }],
   resolve: {
     alias: {
       '@': path.join(appWebRoot, 'src'),

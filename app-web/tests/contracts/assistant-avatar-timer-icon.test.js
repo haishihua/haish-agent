@@ -10,12 +10,9 @@ const chatCss = readFileSync(new URL('../../styles/chat.css', import.meta.url), 
 
 test('the assistant bubble wears the executing agent avatar', () => {
   assert.match(row, /import \{ AgentAvatar \} from '\.\.\/\.\.\/\.\.\/shared\/ui\/AgentAvatar\.jsx';/);
-  assert.match(row, /<AgentAvatar agentId=\{message\.agentId \|\| ''\} size="meta" \/>/);
+  assert.match(row, /<AgentAvatar agentId=\{message\.agentId \|\| ''\} size="meta" working=\{message\.streaming\} \/>/);
   // 旧的企鹅 mask 图标不能留在助手气泡里。
   assert.doesNotMatch(row, /ico-assistant-avatar/);
-  // Settings 的头像几何只作用在设置页，聊天必须自带尺寸与底色。
-  assert.match(chatCss, /\.chat-speaker-avatar \.agent-avatar-frame \{[^}]*width: 28px;[^}]*background: #f4ecdd;/s);
-  assert.match(chatCss, /\.chat-speaker-avatar \.agent-avatar-frame > img \{[^}]*object-fit: contain;[^}]*image-rendering: auto;/s);
 });
 
 test('the avatar follows the same agent record as the bubble name', () => {
@@ -32,7 +29,7 @@ test('the avatar follows the same agent record as the bubble name', () => {
 });
 
 test('the elapsed pill uses a timer icon instead of the disclosure chevron', () => {
-  assert.match(timeline, /import \{ Bot, LoaderCircle, Sparkles, Timer \} from 'lucide-react';/);
+  assert.match(timeline, /import \{[^}]*\bTimer\b[^}]*\} from 'lucide-react';/);
   assert.doesNotMatch(timeline, /<ChatTimelineChevron open=\{expanded\} \/>/);
   assert.match(timeline, /<Timer className="chat-timeline-time-icon" size=\{13\} strokeWidth=\{2\.2\} aria-hidden="true" \/>/);
   // 定时任务用的是 Clock3，这里不能复用同一只图标。

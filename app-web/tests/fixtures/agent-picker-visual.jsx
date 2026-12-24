@@ -10,8 +10,8 @@ const options = [
   { id: 'b', label: 'Simple Agent', description: 'Simple assistant' },
   { id: 'c', label: 'Code Agent' },
 ];
-saveAgentAvatar('a', 'penguin-01');
-saveAgentAvatar('b', 'penguin-10');
+saveAgentAvatar('a', 'mech');
+saveAgentAvatar('b', 'circle');
 function Fixture() {
   const [value, setValue] = React.useState('b');
   return <AppTooltipProvider><div className="chat-composer" style={{ position: 'absolute', bottom: 30, left: 50, width: 600, padding: 20 }}>

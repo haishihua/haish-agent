@@ -1,73 +1,60 @@
-import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
-import React from 'react';
+import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
+import { useLocale } from '../../../shared/lib/locale.js';
 import { Dialog, DialogContent, DialogTitle } from '../../../shared/ui/settings-elements/ui/dialog.tsx';
-import {
-  AGENT_AVATARS,
-  AGENT_AVATAR_CATEGORIES,
-  agentAvatarsInCategory,
-  agentAvatarImageSrc,
-} from '../../../shared/lib/agent-avatars.js';
+import { AGENT_AVATARS } from '../../../shared/lib/agent-avatars.js';
+import { AgentAvatar } from '../../../shared/ui/AgentAvatar.jsx';
 
-/**
- * 头像选择弹窗：只允许从素材库里挑，不接受自定义上传。
- * 分类页签只是过滤 54 张素材，All 永远是完整清单。
- */
+function sampleExcept(excluded) {
+  const choices = AGENT_AVATARS.filter(type => type !== excluded);
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
 export function AgentAvatarPicker({ open, value, onSelect, onClose }) {
-  useUiLocale();
-  const [category, setCategory] = React.useState('all');
-  const options = agentAvatarsInCategory(category);
+  const { t } = useLocale();
+  const [hovered, setHovered] = useState(null);
+  const [preview, setPreview] = useState({});
+  useEffect(() => {
+    if (!open) return;
+    let timer;
+    let active = sampleExcept();
+    let sleepy = sampleExcept(active);
+    let changeSleep = false;
+    function rotate() {
+      setPreview({ active, sleepy });
+      timer = setTimeout(() => {
+        if (changeSleep) sleepy = sampleExcept(active);
+        else active = sampleExcept(sleepy);
+        changeSleep = !changeSleep;
+        rotate();
+      }, 1800 + Math.random() * 1400);
+    }
+    rotate();
+    return () => clearTimeout(timer);
+  }, [open]);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent className="agent-avatar-picker" showCloseButton={false} aria-describedby={undefined}>
-        <DialogTitle className="agent-avatar-picker-title">{uiText("Change Avatar")}</DialogTitle>
-        <div className="agent-avatar-tabs" role="tablist" aria-label={uiText("Avatar categories")}>
-          {AGENT_AVATAR_CATEGORIES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={category === item.id}
-              className={`agent-avatar-tab${category === item.id ? ' is-active' : ''}`}
-              onClick={() => setCategory(item.id)}
-            >
-              {uiText(item.label)}
-            </button>
-          ))}
-        </div>
-        <div className="agent-avatar-grid" role="listbox" aria-label={uiText("Avatars")}>
-          {options.map((item) => {
-            const selected = item.id === value;
-            const label = uiText(item.label);
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="agent-avatar-picker" aria-describedby={undefined}>
+        <DialogTitle className="agent-avatar-picker-title">{t('Change Avatar')}</DialogTitle>
+        <div className="agent-avatar-grid" role="group" aria-label={t('Avatars')}>
+          {AGENT_AVATARS.map((type) => {
+            const selected = type === value;
+            const label = type[0].toUpperCase() + type.slice(1);
             return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                aria-label={label}
-                title={label}
+              <button key={type} type="button" aria-pressed={selected} aria-label={label} title={label}
                 className={`agent-avatar-option${selected ? ' is-selected' : ''}`}
-                onClick={() => onSelect(item.id)}
-              >
-                <img src={agentAvatarImageSrc(item.id)} alt="" draggable={false} />
-                {selected ? (
-                  <span className="agent-avatar-option-check" aria-hidden="true">
-                    <Check size={12} strokeWidth={3.2} />
-                  </span>
-                ) : null}
+                onPointerEnter={() => setHovered(type)} onPointerLeave={() => setHovered(null)}
+                onClick={() => { setHovered(null); onSelect(type); }}>
+                <AgentAvatar avatarId={type} size="preview"
+                  working={hovered === type || preview.active === type}
+                  sleeping={preview.sleepy === type} />
+                {selected && <span className="agent-avatar-option-check" aria-hidden="true">
+                  <Check size={12} strokeWidth={3.2} />
+                </span>}
               </button>
             );
           })}
         </div>
-        <p className="agent-avatar-picker-hint">
-          {uiFormat('{count} of {total} avatars', { count: options.length, total: AGENT_AVATARS.length })}
-        </p>
       </DialogContent>
     </Dialog>
   );

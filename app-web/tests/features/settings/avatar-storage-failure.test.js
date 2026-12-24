@@ -12,13 +12,13 @@ for (const mode of ['getter', 'quota']) {
     const avatars = await import(`../../../src/shared/lib/agent-avatars.js?failure=${mode}`);
     let calls = 0;
     const unsubscribe = avatars.subscribeAgentAvatars(() => { calls += 1; });
-    const saved = avatars.saveAgentAvatar('agent-a', 'penguin-03');
+    const saved = avatars.saveAgentAvatar('agent-a', 'cat');
     assert.equal(avatars.getAgentAvatarMap(), saved);
     assert.equal(avatars.getAgentAvatarMap(), saved);
-    assert.equal(avatars.agentAvatarIdFor('agent-a'), 'penguin-03');
-    avatars.saveAgentAvatar('agent-b', 'penguin-04');
-    assert.equal(avatars.agentAvatarIdFor('agent-a'), 'penguin-03');
-    assert.equal(avatars.agentAvatarIdFor('agent-b'), 'penguin-04');
+    assert.equal(avatars.agentAvatarIdFor('agent-a'), 'cat');
+    avatars.saveAgentAvatar('agent-b', 'cloud');
+    assert.equal(avatars.agentAvatarIdFor('agent-a'), 'cat');
+    assert.equal(avatars.agentAvatarIdFor('agent-b'), 'cloud');
     assert.equal(calls, 2);
     unsubscribe();
   });

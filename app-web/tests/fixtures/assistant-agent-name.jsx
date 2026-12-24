@@ -67,8 +67,8 @@ const CASES = [
 ];
 
 // 头像库：两个 agent 各选一只企鹅，气泡上的头像与选择器一致。
-saveAgentAvatar('custom.agent-code', 'penguin-06');
-saveAgentAvatar('custom.agent-simple', 'penguin-10');
+saveAgentAvatar('custom.agent-code', 'mech');
+saveAgentAvatar('custom.agent-simple', 'circle');
 
 const rows = CASES.map((entry) => {
   const completedAt = entry.elapsedMs ? Date.now() : null;

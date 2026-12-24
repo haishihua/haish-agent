@@ -18,8 +18,8 @@ const agents = [
   ['j', 'Researcher', 'Search and cite external sources.'],
 ];
 const options = agents.map(([id, label, description]) => ({ id, label, description }));
-saveAgentAvatar('a', 'penguin-01');
-saveAgentAvatar('b', 'penguin-10');
+saveAgentAvatar('a', 'mech');
+saveAgentAvatar('b', 'circle');
 const providers = [
   { id: 'p1', provider: 'openai', label: 'OpenAI', authMode: 'oauth', defaultModelId: 'gpt-6.1-sol' },
   { id: 'p2', provider: 'deepseek', label: 'DeepSeek', authMode: 'api_key', defaultModelId: 'deepseek-v4-flash' },
