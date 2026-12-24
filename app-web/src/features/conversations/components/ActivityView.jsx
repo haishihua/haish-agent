@@ -55,7 +55,7 @@ export function ActivityView({ projects, workspaceProjects, activeConversationId
   const currentConversations = React.useMemo(() => new Map((workspaceProjects || []).flatMap((project) => (
     (project.conversations || []).map((conversation) => [conversation.id, conversation])
   ))), [workspaceProjects]);
-  const searchLabel = uiText(mode === 'bot' ? 'Search tasks' : 'Search conversations');
+  const searchLabel = uiText(mode === 'bot' ? 'Search tasks' : 'Search sessions');
   // 两种模式都要有「新建」入口：会话是 New Conversation，任务是 New Task——
   // 任务面板少了它就只能跑到项目树里点，跟会话模式的习惯不一致。
   return (

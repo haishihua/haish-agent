@@ -1,10 +1,10 @@
 /**
- * 侧栏那两个「新建」入口共用一份文案与选中判据：会话面板是 New Conversation，
+ * 侧栏那两个「新建」入口共用一份文案与选中判据：会话面板是 New Session，
  * 任务面板是 New Task——同一只按钮、同一套高亮规则，只是词跟着模式走。
  * 组件里只留 JSX；判据放 model 是为了能在 node 测试里直接跑（测试没有 JSX 转译）。
  */
 export function newEntryLabel(mode) {
-  return mode === 'bot' ? 'New Task' : 'New Conversation';
+  return mode === 'bot' ? 'New Task' : 'New Session';
 }
 
 /**

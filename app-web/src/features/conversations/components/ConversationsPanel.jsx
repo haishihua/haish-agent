@@ -271,7 +271,7 @@ export const ConversationsPanel = React.memo(function ConversationsPanel({
         type="button"
         className="conversations-edge-toggle"
         onClick={onToggleCollapsed}
-        aria-label={`${t(collapsed ? 'Expand' : 'Collapse')} ${t(workflowTaskMode ? 'Task' : 'Conversation')}`}
+        aria-label={`${t(collapsed ? 'Expand' : 'Collapse')} ${t(workflowTaskMode ? 'Task' : 'Sessions')}`}
         aria-expanded={!collapsed}
         aria-controls={panelBodyId}
         data-collapsed={collapsed ? '1' : '0'}
@@ -304,7 +304,7 @@ export const ConversationsPanel = React.memo(function ConversationsPanel({
               <span className="conversation-brand-icon" aria-hidden="true">
                 {workflowTaskMode ? <ListTodo size={24} strokeWidth={1.75} /> : <MessagesSquare size={24} strokeWidth={1.75} />}
               </span>
-              <span>{t(workflowTaskMode ? 'Task' : 'Conversation')}</span>
+              <span>{t(workflowTaskMode ? 'Task' : 'Sessions')}</span>
             </div>
           </div>
           <div className="conversation-head-actions">

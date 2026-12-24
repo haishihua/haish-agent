@@ -33,7 +33,7 @@ export function ThreadSearch({ projects, mode = 'conversations', onSelect, onSel
     : result.conversation.name || 'New conversation');
   const copy = taskMode
     ? { field: uiText("Search tasks"), clear: uiText("Clear task search"), empty: uiText("No matching tasks") }
-    : { field: uiText("Search conversations"), clear: uiText("Clear conversation search"), empty: uiText("No matching conversations") };
+    : { field: uiText("Search sessions"), clear: uiText("Clear conversation search"), empty: uiText("No matching sessions") };
   const choose = (result) => {
     if (!result) return;
     if (taskMode) onSelectTask?.(result.project.id, result.conversationId, result.task);
