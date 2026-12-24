@@ -1,12 +1,17 @@
 import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { contextCompactionText } from '../../../core/progress-text.js';
 import React from 'react';
-import { Bot, Brain, LoaderCircle, Sparkles, Timer } from 'lucide-react';
+import { formatElapsedDuration } from '../../../shared/lib/message-format.js';
+import { AgentAvatar, roleAvatars } from '../../../shared/ui/AgentAvatar.jsx';
+import { Brain, LoaderCircle, Sparkles, Timer } from 'lucide-react';
 import { TerminalDetail, DiffDetail } from '../../../shared/ui/agent-elements/ToolDetails.jsx';
 import { ToolCall, ToolStatus, isActiveToolStatus } from '../../../shared/ui/agent-elements/ToolCall.jsx';
+import { AgentRuns, AgentRunRow } from '../../../shared/ui/agent-elements/AgentRuns';
+import { toAgentRun } from '../model/agent-runs.js';
 import { ToolTimeline } from '../../../shared/ui/agent-elements/ToolTimeline.jsx';
 import { WebSearch } from '../../../shared/ui/agent-elements/WebSearch.jsx';
 import { CheckpointHistory } from '../../../shared/ui/agent-elements/CheckpointHistory.jsx';
+import { BackgroundSessions } from './BackgroundSessions.jsx';
 import { ActivityOrb } from './ActivityOrb.jsx';
 import { AppIcon } from '../../../shared/ui/AppIcon.jsx';
 import { Markdown } from '../../../shared/ui/Markdown.jsx';
@@ -34,10 +39,11 @@ import { selectRuntimeRequest } from '../../approvals/model/approval-presentatio
 import { placeToolApprovals } from '../model/approval-placement.js';
 import { approvalStore } from '../../../core/approval-store.js';
 import { buildSubAgentTimelineItems, buildToolView } from '../model/tool-view.js';
-import { resolveAgentActivity } from '../../../core/tool-grouping.js';
+import { isAgentDispatch, resolveAgentActivity } from '../../../core/tool-grouping.js';
 import { useConversationWaitState } from '../../conversations/hooks/useConversationRunState.js';
-import { resolveToolIconClass, ToolApprovalsContext } from './nodes/shared.js';
+import { OpenChildPanel, resolveToolIconClass, ToolApprovalsContext } from './nodes/shared.js';
 import { ChatJsonBlock, ChatJsonPair } from './nodes/JsonTraceNode.jsx';
+import { UserMessageBody } from './UserMessageBody.jsx';
 import { ChatTodoPanel } from './nodes/TodoNode.jsx';
 import { ChatTimelineUserInputNode } from './nodes/UserInputNode.jsx';
 
@@ -151,7 +157,7 @@ const metaActivityIcon = (status) => (isActiveToolStatus(status) ? LoaderCircle 
 const TimelineText = React.memo(function TimelineText({ text, streaming }) {
   return (
     <div className={`chat-timeline-text ${streaming ? 'streaming' : ''}`}>
-      {streaming ? <IncrementalText text={text} streaming /> : <Markdown source={text} />}
+      <Markdown source={text} blockMode streaming={streaming} pathImages={false} />
       {streaming ? <span className="chat-timeline-text-cursor" aria-hidden="true" /> : null}
     </div>
   );
@@ -258,6 +264,7 @@ export const ChatTimelineThinkingNode = React.memo(function ChatTimelineThinking
 
 export function ChatAgentTimeline({
   items = [],
+  inline = false,
   streaming = false,
   latestTodos = null,
   conversationId = '',
@@ -271,7 +278,6 @@ export function ChatAgentTimeline({
   const approvalRequests = useToolApprovalRequests(conversationId);
   const toolApprovals = React.useMemo(() => placeToolApprovals(safeItems, approvalRequests, taskId, conversationId), [safeItems, approvalRequests, taskId, conversationId]);
   const todos = Array.isArray(latestTodos) && latestTodos.length > 0 ? latestTodos : null;
-  const retrying = safeItems.some((item) => item.metaType === 'llm_retry' && item.status === 'running');
   const activeAskUserItemId = selectActiveAskUserItemId(safeItems, streaming);
   // MCP 服务端提问与 ask_user 同卡片，但请求自己带 task_id / tool_call_id，
   // 所以每张卡片直接用请求自身的编号定位，不依赖时间轴节点能否对上。
@@ -281,19 +287,21 @@ export function ChatAgentTimeline({
     Boolean(activeAskUserItemId),
   );
   const awaitingItemId = mcpUserInputs.length ? lastActiveToolItemId(safeItems) : '';
-  // 「在等人」只有一份来源：会话状态判据（后端实时快照）。
-  const waitState = useConversationWaitState(conversationId);
-  const activity = resolveAgentActivity(safeItems, streaming, waitState.state);
   // Empty timeline + done + no todos = nothing to show.
   // Empty timeline + streaming = activity indicator carries the "alive" hint.
   // Has todos = always show the panel even if there are no other items.
   if (!safeItems.length && !streaming && !todos && !mcpUserInputs.length) return null;
+  const Container = inline ? React.Fragment : 'div';
   return (
     <ToolApprovalsContext.Provider value={toolApprovals}>
-    <div className={`chat-timeline ${streaming ? 'streaming' : 'done'}`}>
+    <Container {...(inline ? {} : { className: `chat-timeline ${streaming ? 'streaming' : 'done'}` })}>
       {safeItems.map((item) => {
         if (item.kind === 'text') {
           return <TimelineText key={item.id} text={item.text} streaming={item.streaming} />;
+        }
+        const first = item.kind === 'tool_group' ? item.tools[0] : item;
+        if (isAgentDispatch(first)) {
+          return <ChatAgentRuns key={first.id} tools={item.tools || [item]} conversationId={conversationId} taskId={taskId} />;
         }
         if (item.kind === 'tool') {
           return (
@@ -324,6 +332,9 @@ export function ChatAgentTimeline({
         if (item.kind === 'thinking') {
           return <ChatTimelineThinkingNode key={item.id} item={item} conversationId={conversationId} taskId={taskId} />;
         }
+        if (item.kind === 'thinking_group') {
+          return <ChatTimelineThinkingGroup key={item.id} item={item} conversationId={conversationId} taskId={taskId} />;
+        }
         if (item.kind === 'user_input') {
           return <ChatTimelineUserInputNode key={item.id} item={item} onPreviewImage={onPreviewImage} />;
         }
@@ -341,6 +352,20 @@ export function ChatAgentTimeline({
           active
         />
       ))}
+      {todos ? <ChatTodoPanel todos={todos} streaming={streaming} /> : null}
+      {streaming && !inline && <ChatTimelineActivity items={safeItems} conversationId={conversationId}
+        taskId={mcpUserInput ? taskId : ''} />}
+    </Container>
+    </ToolApprovalsContext.Provider>
+  );
+}
+
+export function ChatTimelineActivity({ items, conversationId, taskId, answering = false }) {
+  const waitState = useConversationWaitState(conversationId);
+  const activity = resolveAgentActivity(items, !answering, waitState.state);
+  const retrying = items.some(item => item.metaType === 'llm_retry' && item.status === 'running');
+  return (
+      <BackgroundSessions key={taskId} taskId={taskId}>
       {activity && !retrying ? (
         <div className={`chat-timeline-activity state-${activity.state}`} role="status" aria-live="polite">
           <ActivityOrb
@@ -364,11 +389,37 @@ export function ChatAgentTimeline({
           </span>
         </div>
       ) : null}
-      {todos ? <ChatTodoPanel todos={todos} streaming={streaming} /> : null}
-    </div>
-    </ToolApprovalsContext.Provider>
+      </BackgroundSessions>
   );
 }
+
+function ChatAgentRuns({ tools, conversationId, taskId }) {
+  const openPanel = React.useContext(OpenChildPanel);
+  const [live, setLive] = React.useState({});
+  React.useEffect(() => {
+    function update({ detail }) {
+      if (detail?.conversation_id !== conversationId || detail?.task_id !== taskId) return;
+      setLive(Object.fromEntries(detail.agents.map(row => [row.agent_id, row.status])));
+    }
+    window.addEventListener('haish:child-agents', update);
+    return () => window.removeEventListener('haish:child-agents', update);
+  }, [conversationId, taskId]);
+  const approvals = React.useContext(ToolApprovalsContext);
+  const runs = tools.map(tool => toAgentRun(tool, live[tool.toolResponse?.data?.agent_id]));
+  return <div className="chat-agent-runs dark" data-child-group={runs.map(run => run.agentId).filter(Boolean).join(' ')}>
+    <AgentRuns runs={runs} renderRow={(run, now, index) => (
+      <AgentRunRow key={run.id} run={run} now={now} index={index} as={openPanel ? 'button' : 'div'}
+        buttonProps={{ 'data-child-id': run.agentId, 'data-tool-call-id': run.id,
+          onClick: () => openPanel?.({ taskId, callId: run.id, agentId: run.agentId, name: run.name }) }} />
+    )} />
+    {tools.map(tool => approvals.has(tool.id) && <ToolApprovalCard key={tool.id} request={approvals.get(tool.id)} embedded />)}
+  </div>;
+}
+
+export const AgentRunDetail = React.memo(function AgentRunDetail({ item, conversationId, taskId }) {
+  const view = React.useMemo(() => buildToolView(item), [item]);
+  return <ChatProcessConversation view={view} conversationId={conversationId} taskId={taskId} />;
+});
 
 function ChatTimelineToolGroup({
   item,
@@ -408,6 +459,32 @@ function ChatTimelineToolGroup({
               onPreviewImage={onPreviewImage}
             />
       )} />
+  );
+}
+
+function ChatTimelineThinkingGroup({ item, conversationId = '', taskId = '' }) {
+  const [open, setOpen] = React.useState(false);
+  React.useEffect(() => setOpen(false), [conversationId, taskId, item.id]);
+  const status = item.status || 'done';
+  const thoughts = Array.isArray(item.thoughts) ? item.thoughts : [];
+  const summary = item.summary || `Thought ${thoughts.length} times`;
+  return (
+    <ToolTimeline
+      summary={summary}
+      steps={thoughts}
+      status={status}
+      open={open}
+      onOpenChange={setOpen}
+      icon={<Brain size={14} aria-hidden="true" />}
+      renderStep={(thought) => (
+        <ChatTimelineThinkingNode
+          key={thought.id}
+          item={thought}
+          conversationId={conversationId}
+          taskId={taskId}
+        />
+      )}
+    />
   );
 }
 
@@ -488,14 +565,17 @@ function ChatSubAgentCollapsible({ children, maxHeight = 360 }) {
       {showToggle ? (
         <button type="button" className="chat-subagent-show-toggle" aria-expanded={expanded}
           aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
-          {expanded ? remainingUiText("Collapse") : remainingUiText("View All")}
+          {expanded ? 'Collapse' : 'View All'}
         </button>
       ) : null}
     </div>
   );
 }
 
+export const MainAgentIdContext = React.createContext('');
+
 function ChatProcessConversation({ view, conversationId, taskId }) {
+  const mainAgentId = React.useContext(MainAgentIdContext);
   useRemainingUiLocale();
   // 子代理的最终回答同样是模型写的：里面的生图路径必须变成图，而不是把一整行
   // `/Users/...` 摆给用户（主回答早就在走这条，子代理漏了）。
@@ -506,8 +586,19 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
   }, [conversationId]);
   const hasPrompt = Boolean(view.task || view.role || view.systemPrompt);
   const hasFinal = Boolean(view.finalText);
-  const subTimelineItems = hasFinal ? [] : buildSubAgentTimelineItems(view);
+  const events = view.progressEvents || [];
+  const elapsed = formatElapsedDuration(Date.parse(events[0]?.timestamp), Date.parse(events.at(-1)?.timestamp));
+  const [traceOverride, setTraceOverride] = React.useState(null);
+  const traceExpanded = traceOverride ?? view.isRunning;
+  let subTimelineItems = buildSubAgentTimelineItems(view);
+  const last = subTimelineItems.at(-1);
+  if (hasFinal && last?.kind === 'text' && last.text.trim() === view.finalText.trim()) {
+    subTimelineItems = subTimelineItems.slice(0, -1);
+  }
   const hasSubTimeline = subTimelineItems.length > 0;
+  const liveAnswer = !hasFinal && last?.kind === 'text' ? last : null;
+  const traceItems = liveAnswer ? subTimelineItems.slice(0, -1) : subTimelineItems;
+  const hasTrace = traceItems.length > 0;
   // Rich timeline/final answer owns the display; only legacy activity needs
   // the flattened strings, which are lazily derived by the process view.
   const streamAnswerText = !hasFinal && !hasSubTimeline ? String(view.streamAnswerText || '') : '';
@@ -523,21 +614,12 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
     fields.push({ label: 'System Prompt', value: view.systemPrompt, multiline: true, markdown: true });
   if (view.task) fields.push({ label: 'Task', value: view.task, multiline: true, markdown: true });
   const renderSubContent = () => {
-    if (hasFinal) {
-      return (
-        <ChatSubAgentCollapsible>
-          <Markdown source={view.finalText} imagePathResolver={resolveImagePath} />
-        </ChatSubAgentCollapsible>
-      );
-    }
-    if (hasSubTimeline) {
-      return (
-        <ChatSubAgentCollapsible maxHeight={420}>
-          <ChatAgentTimeline items={subTimelineItems} streaming={view.isRunning}
-            conversationId={conversationId} taskId={taskId} mcpUserInput={false} />
-        </ChatSubAgentCollapsible>
-      );
-    }
+    if (hasFinal || hasSubTimeline) return <>
+      {traceExpanded && hasTrace && <ChatAgentTimeline items={traceItems} streaming={view.isRunning}
+        conversationId={conversationId} taskId={taskId} mcpUserInput={false} />}
+      {liveAnswer && <TimelineText text={liveAnswer.text} streaming={liveAnswer.streaming} />}
+      {hasFinal && <Markdown source={view.finalText} imagePathResolver={resolveImagePath} />}
+    </>;
     if (hasStreamAnswer || hasStream) {
       return (
         <ChatSubAgentCollapsible>
@@ -570,35 +652,43 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
       {hasPrompt ? (
         <div className="chat-subagent-message chat-subagent-dispatch message-shell">
           <div className="chat-subagent-speaker">
-            <span>{remainingUiText("Main agent")}</span>
-            <span className="chat-subagent-avatar" aria-hidden="true"><span className="ico-assistant-avatar" /></span>
+            <span>Main agent</span>
+            <span className="chat-speaker-avatar agent-speaker-avatar" aria-hidden="true">
+              <AgentAvatar agentId={mainAgentId} size="meta" />
+            </span>
           </div>
           <div className="message-speech-body">
             {fields.length > 0 ? (
+              <UserMessageBody key={taskId}>
               <div className="chat-subagent-fields">
                 {fields.map((field) => (
                   <div key={field.label} className="chat-subagent-field">
                     {field.label !== 'Task' || fields.length > 1 ? <div className="chat-subagent-field-label">{field.label}</div> : null}
-                    <div className={`chat-subagent-field-value ${field.markdown ? 'is-md' : ''}`} tabIndex={field.multiline ? 0 : undefined}>
+                    <div className={`chat-subagent-field-value ${field.markdown ? 'is-md' : ''}`}>
                       {field.markdown ? <Markdown source={String(field.value || '')} /> : field.value}
                     </div>
                   </div>
                 ))}
               </div>
+              </UserMessageBody>
             ) : null}
           </div>
         </div>
       ) : null}
 
       {showSub ? (
-        <div className="chat-subagent-message chat-subagent-reply message-shell">
-          <div className="chat-subagent-speaker">
-            <span className="chat-subagent-avatar" aria-hidden="true"><Bot size={18} /></span>
-            <span>{view.role || 'Sub-agent'}</span>
+        <div className="chat-subagent-message message-shell agent-response">
+          <div className="chat-bubble-meta">
+            <span className="chat-bubble-meta-main">
+              <span className="chat-speaker-avatar agent-speaker-avatar" aria-hidden="true">
+                <AgentAvatar avatarId={roleAvatars[view.role] || 'ghost'} size="meta" working={view.isRunning} />
+              </span>
+              <span className="chat-child-name">{view.agentName || view.role || 'Sub-agent'}</span>
+            </span>
+            {hasTrace ? <ChatTimelineCollapsed label={elapsed} expanded={traceExpanded}
+              onExpand={() => setTraceOverride(!traceExpanded)} /> : <ChatTimelineElapsedPill label={elapsed} />}
           </div>
-          <div className="message-speech-body">
-            {renderSubContent()}
-          </div>
+          <div className="chat-child-content">{renderSubContent()}</div>
         </div>
       ) : null}
 
@@ -611,6 +701,7 @@ function ChatProcessConversation({ view, conversationId, taskId }) {
 // approval placement must not defeat memoization of an unchanged sub-agent.
 export function ChatTimelineToolNode({ item, ...props }) {
   const approvalRequest = React.useContext(ToolApprovalsContext).get(item.id);
+  if (isAgentDispatch(item)) return <ChatAgentRuns tools={[item]} conversationId={props.conversationId} taskId={props.taskId} />;
   return <MemoizedTimelineToolNode item={item} {...props} approvalRequest={approvalRequest} />;
 }
 

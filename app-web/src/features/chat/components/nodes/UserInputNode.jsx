@@ -1,5 +1,6 @@
 import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../../shared/lib/locale.js';
 import React from 'react';
+import { UserMessageBody } from '../UserMessageBody.jsx';
 import { ChatImageThumb } from '../ChatImageThumb.jsx';
 import { QuoteBlock } from '../../../../shared/ui/agent-elements/Quote.jsx';
 import { Markdown } from '../../../../shared/ui/Markdown.jsx';
@@ -28,9 +29,9 @@ export function ChatTimelineUserInputNode({ item, onPreviewImage }) {
         ) : null}
         {annotations.map((annotation, index) => <QuoteBlock key={annotation.id} item={annotation} index={index + 1} />)}
         {text ? (
-          <div className="chat-bubble-text">
+          <UserMessageBody key={item.id}>
             <Markdown source={text} hardBreaks />
-          </div>
+          </UserMessageBody>
         ) : null}
       </div>
     </div>

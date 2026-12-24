@@ -27,8 +27,8 @@ const browserOutput = tool('browser-output', 'browser_use', { code: 'print(get_p
 const browserFailure = tool('browser-failure', 'browser_use', { code: 'click("Continue")' }, { status: 'error', error: { message: 'Element not found' }, data: { stderr: 'No matching element: Continue' } }, 'failed');
 const skill = { ...tool('skill', 'read_file', { path: '/workspace/.haish/skills/browser-use/SKILL.md' }), category: 'skill', children: [tool('child', 'read_file', { path: '/workspace/settings.json' })] };
 const retryRows = [
-  { kind: 'meta', metaType: 'llm_retry', id: 'retry-running', status: 'running', summary: 'Model response interrupted · retrying 2/4' },
-  { kind: 'meta', metaType: 'llm_retry', id: 'retry-recovered', status: 'done', summary: 'Model response resumed on attempt 2/4' },
+  { kind: 'meta', metaType: 'llm_retry', id: 'retry-running', status: 'running', summary: 'Model response interrupted · retrying 2' },
+  { kind: 'meta', metaType: 'llm_retry', id: 'retry-recovered', status: 'done', summary: 'Model response resumed on attempt 2' },
   { kind: 'meta', metaType: 'llm_retry', id: 'retry-failed', status: 'failed', summary: 'Model response failed after 4 attempts' },
 ];
 const compactionRows = [
@@ -67,7 +67,7 @@ let items = [{ kind: 'tool_group', id: 'group', summary: 'read 1 file · searche
 let taskId = 'fixture-task';
 const metaLifecycleTask = { eventLog: [
   runtimeEventToLog({ type: 'context_compaction_started' }),
-  runtimeEventToLog({ type: 'llm_retry', operation_id: 'lifecycle-retry', state: 'retrying', reason: 'timeout', attempt: 2, max_attempts: 4 }),
+  runtimeEventToLog({ type: 'llm_retry', operation_id: 'lifecycle-retry', state: 'retrying', reason: 'timeout', attempt: 2, max_attempts: null }),
 ] };
 let metaLifecycleStatus = 'running';
 const root = createRoot(document.getElementById('root'));

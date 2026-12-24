@@ -66,8 +66,8 @@ const select = async (id) => { document.querySelector(`.react-flow__node[data-id
   check(getComputedStyle(userMeta).justifyContent === 'flex-end' && getComputedStyle(userMeta.querySelector('.chat-bubble-meta-main')).flexDirection === 'row', 'You and user avatar retain shared right alignment');
   const userShell = panel().querySelector('.chat-message-row.user .message-shell');
   check(getComputedStyle(userShell).paddingRight === '38px' && getComputedStyle(userShell).paddingLeft === '0px', 'User bubble leaves avatar space on the right');
-  const agentAvatar = panel().querySelector('.chat-message-row.agent .chat-speaker-avatar .agent-avatar-frame > img');
-  check(Boolean(agentAvatar) && agentAvatar.complete && agentAvatar.naturalWidth > 0,
+  const agentAvatar = panel().querySelector('.chat-message-row.agent .chat-speaker-avatar .agent-avatar canvas');
+  check(Boolean(agentAvatar) && agentAvatar.width > 0,
     'Assistant bubble shows the agent avatar image');
   check(getComputedStyle(panel().querySelector('.chat-message-row.agent .chat-speaker-avatar')).backgroundColor === 'rgba(0, 0, 0, 0)',
     'Agent avatar keeps no legacy gold tile behind it');

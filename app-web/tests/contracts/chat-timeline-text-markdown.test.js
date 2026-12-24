@@ -15,7 +15,7 @@ const toolElementsCss = fs.readFileSync(new URL('../../styles/tool-elements.css'
 const markdownCss = fs.readFileSync(new URL('../../styles/markdown.css', import.meta.url), 'utf8');
 
 // 中间叙述（tool 调用之间模型说的话）以前一直走 IncrementalText，`##` / `**` / `-`
-// 全裸着显示。定稿后必须交给 Markdown，流式期间才保留纯文本打字机效果。
+// 全裸着显示。流式期间和定稿后都必须交给 Markdown。
 
 test('mid-turn commentary is settled as soon as the next tool call starts', () => {
   const timeline = buildChatTimeline({
@@ -33,9 +33,9 @@ test('mid-turn commentary is settled as soon as the next tool call starts', () =
   assert.match(text.text, /^## Step 01/);
 });
 
-test('settled timeline text renders as Markdown, live text stays incremental', () => {
+test('timeline text uses Markdown before and after phase resolution', () => {
   assert.match(editor, /<TimelineText key=\{item\.id\} text=\{item\.text\} streaming=\{item\.streaming\}/);
-  assert.match(editor, /streaming \? <IncrementalText text=\{text\} streaming \/> : <Markdown source=\{text\} \/>/);
+  assert.match(editor, /<Markdown source=\{text\} blockMode streaming=\{streaming\} pathImages=\{false\} \/>/);
   // 定稿分支不能再把纯文本塞进时间轴。
   assert.doesNotMatch(editor, /<IncrementalText text=\{item\.text\} streaming=\{item\.streaming\} \/>/);
 });

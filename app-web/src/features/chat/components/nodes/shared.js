@@ -2,6 +2,8 @@ import React from 'react';
 import { TOOL_ICON_CLASSES } from '../../../../core/tool-names.js';
 
 // 工具卡之间的审批上下文：时间线（AgentTimeline）提供，工具节点消费。
+export const ChildPanelTarget = React.createContext(null);
+export const OpenChildPanel = React.createContext(null);
 export const ToolApprovalsContext = React.createContext(new Map());
 
 // 登记过的工具名去 core/tool-names.js 取图标，这里只留「名字里带关键词」的兜底：

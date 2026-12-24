@@ -70,6 +70,7 @@ function buildToolStreamAnswerText(item) {
 }
 
 function buildToolStreamLines(item) {
+  if (item.toolResponse?.operation === 'sub_agent_dispatch') return [];
   const lines = [];
   const events = Array.isArray(item.progressEvents) ? item.progressEvents : [];
   events.forEach((event, index) => {
@@ -202,6 +203,11 @@ export function buildSubAgentTimelineItems(view) {
       if (value) textBuffer += value;
       return;
     }
+    if (type === 'sub_agent_user_input') {
+      flushText();
+      items.push({ kind: 'user_input', id: event.id, text: event.message });
+      return;
+    }
     if (type === 'sub_agent_tool_call_started') {
       const key = subAgentToolEventKey(event) || `pending-${index}`;
       // 「写回已有终端」的工具（登记表 terminalInput）不新建卡片，只续写父终端；
@@ -299,6 +305,9 @@ export function buildSubAgentTimelineItems(view) {
 }
 
 function extractProcessResultText(item) {
+  if (item.toolResponse?.operation === 'sub_agent_dispatch') {
+    return item.progressEvents?.findLast(event => event.type === 'sub_agent_finished')?.outputSummary || '';
+  }
   const response = toolPlainObject(item.toolResponse);
   const data = toolPlainObject(response.data);
   const verdict = toolPlainObject(data.verdict);
@@ -396,6 +405,8 @@ export function buildProcessToolView(item, name) {
     finalText,
     defaultOpen: false,
     task: chatMeta.task,
+    agentName: response.data?.title?.trim() || item.toolInput?.title?.trim()
+      || (response.data?.agent_id ? `#${response.data.agent_id}` : ''),
     role: chatMeta.role,
     systemPrompt: chatMeta.systemPrompt,
     mediaPath: chatMeta.mediaPath,
