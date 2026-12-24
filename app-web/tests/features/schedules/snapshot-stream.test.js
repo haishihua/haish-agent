@@ -13,13 +13,61 @@ function fixture() {
     subscribe: (callback) => { emit = callback; return () => { stopped = true; }; },
     onRuntimeEvent: (event) => runtime.push(event),
     onRecover: async (job) => recovered.push(job),
-  }, { applyScheduleEvent, window: {
+  }, { applyScheduleEvent, CustomEvent, window: {
+    dispatchEvent: event => listeners.get(event.type)?.(event),
     addEventListener: (name, handler) => listeners.set(name, handler),
     removeEventListener: (name) => listeners.delete(name),
   } });
-  return { hook, requests, runtime, recovered, emit: (message) => emit(message), focus: () => listeners.get('focus')(), get stopped() { return stopped; } };
+  return { hook, requests, runtime, recovered, listeners, emit: (message) => emit(message), focus: () => listeners.get('focus')(), get stopped() { return stopped; } };
 }
+test('child status uses the existing subscription without schedule or task updates', () => {
+  const f = fixture();
+  const updates = [];
+  f.listeners.set('haish:child-agents', e => updates.push(e.detail));
+  const event = { action: 'child_agents', conversation_id: 'owner', task_id: 't', agents: [] };
+  f.emit({ type: 'schedule.event', event });
+  assert.deepEqual(updates, [event]);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.runtime.length, 0);
+  f.emit({ type: 'schedule.resync' });
+  assert.deepEqual(updates, [event, null]);
+});
 const job = { id: 's', conversation_id: 'owner', last_run: { id: 'r', task_id: 't', status: 'running' } };
+test('only startup and resync recover live runs, never completed history or focus/task.end', async () => {
+  const f = fixture();
+  const snapshot = Array.from({ length: 20 }, (_, i) => ({ ...job, id: String(i), last_run: {
+    task_id: String(i), status: ['running', 'queued'][i] || 'completed',
+  } }));
+  for (const type of ['startup', 'focus', 'task.end', 'schedule.resync']) {
+    if (type === 'focus') f.focus();
+    else if (type !== 'startup') f.emit({ type });
+    f.requests.at(-1).resolve(snapshot);
+    await f.hook.settle();
+  }
+  assert.deepEqual(f.recovered.map((item) => item.id), ['0', '1', '0', '1']);
+  f.hook.unmount();
+});
+
+test('missing run does not poison the list; genuine list failures are retryable', async () => {
+  const f = fixture();
+  f.hook.update({ onRecover: async () => { throw new Error('Task not found.'); } });
+  f.requests[0].resolve([job]);
+  await f.hook.settle();
+  assert.equal(f.hook.result.error, '');
+  f.emit({ type: 'schedule.event', event: { conversation_id: 'owner', run: { ...job.last_run, status: 'failed', schedule_id: 's' } } });
+  await f.hook.settle();
+  assert.equal(f.hook.result.error, '');
+  f.focus();
+  f.requests[1].reject(new Error('offline'));
+  await f.hook.settle();
+  assert.equal(f.hook.result.error, 'offline');
+  f.hook.result.retry();
+  f.requests[2].resolve([job]);
+  await f.hook.settle();
+  assert.equal(f.hook.result.error, '');
+  f.hook.unmount();
+});
+
 const delta = { type: 'task.event', schedule_id: 's', conversation_id: 'owner', event: { type: 'llm_answer_delta', delta: 'text' } };
 
 for (const operation of ['create', 'update', 'remove']) test(`REST ${operation} invalidates a pending schedule snapshot`, async () => {

@@ -8,7 +8,7 @@ const refreshed = [inserted, ...records];
 function fixture() {
   const requests = [];
   const api = { runs: (id, offset = 0) => { const request = { ...deferred(), id, offset }; requests.push(request); return request.promise; } };
-  const hook = scheduleHookHarness('../../../src/features/schedules/components/ScheduleDialog.jsx', 'RunHistory', { id: 's', api, revision: 'r0:running' }, { ErrorState: 'error-state' });
+  const hook = scheduleHookHarness('../../../src/features/schedules/components/ScheduleDialog.jsx', 'RunHistory', { id: 's', api, revision: 'r0:running' }, { ErrorState: 'error-state', useRemainingUiLocale() {}, remainingUiText: (text) => text });
   return { hook, requests };
 }
 const ids = (f) => childrenOf(f.hook.result, 'div').map((row) => row.props.key);

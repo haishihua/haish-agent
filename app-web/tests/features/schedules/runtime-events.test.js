@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-globalThis.window = { HAISH_API_BASE: '' };
+globalThis.window = { HAISH_API_BASE: '', addEventListener() {} };
 const { createTaskStreamHandlers } = await import('../../../src/features/tasks/hooks/createTaskStreamHandlers.js');
 const { createConversationActivationHandlers } = await import('../../../src/features/conversations/hooks/createConversationActivationHandlers.js');
 const { buildTaskRuntimeRecord, applyTerminalTaskState } = await import('../../../src/core/task-runtime.js');

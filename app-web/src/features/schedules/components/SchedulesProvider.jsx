@@ -5,7 +5,7 @@ import { ScheduleDialog } from './ScheduleDialog.jsx';
 import { runConfigApi } from '../../../core/run-config.js';
 import { createRunConfigSync } from '../../../core/run-config-sync.js';
 
-export function SchedulesProvider({ children, ensureConversation, currentConversationId, onRuntimeEvent, onRecover, api = schedulesApi, configApi = runConfigApi, configSync: suppliedConfigSync, subscribe }) {
+export function SchedulesProvider({ children, onToast, ensureConversation, currentConversationId, onRuntimeEvent, onRecover, api = schedulesApi, configApi = runConfigApi, configSync: suppliedConfigSync, subscribe }) {
   const state = useSchedulesState({ api, subscribe, onRuntimeEvent, onRecover });
   const localConfigSync = React.useMemo(() => createRunConfigSync(configApi), [configApi]);
   const configSync = suppliedConfigSync || localConfigSync;
@@ -15,6 +15,6 @@ export function SchedulesProvider({ children, ensureConversation, currentConvers
     [state, currentConversationId, configSync]);
   return <SchedulesContext.Provider value={value}>
     {children}
-    {state.dialog && <ScheduleDialog key={`${state.dialog.mode}:${state.dialog.conversationId}`} state={value} api={api} ensureConversation={ensureConversation} />}
+    {state.dialog && <ScheduleDialog onToast={onToast} key={`${state.dialog.mode}:${state.dialog.conversationId}`} state={value} api={api} ensureConversation={ensureConversation} />}
   </SchedulesContext.Provider>;
 }

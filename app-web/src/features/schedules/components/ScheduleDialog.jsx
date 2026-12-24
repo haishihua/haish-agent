@@ -83,28 +83,26 @@ function RunHistory({ id, api, revision }) {
   </div>;
 }
 
-export function ScheduleDialog({ state, api, ensureConversation }) {
+export function ScheduleDialog({ state, api, ensureConversation, onToast }) {
   useRemainingUiLocale();
   const request = state.dialog;
   const [editing, setEditing] = React.useState(null);
   const [historyId, setHistoryId] = React.useState('');
   const [deleteId, setDeleteId] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState('');
-  const [savedAt, setSavedAt] = React.useState(0);
   // Stable binding survives the draft's real-id handoff, even when POST fails.
   const boundId = React.useRef(null);
   const close = () => state.setDialog(null);
   const jobs = state.items.filter((job) => job.conversation_id === request.conversationId);
-  React.useEffect(() => {
-    if (!savedAt) return;
-    const timer = window.setTimeout(() => setSavedAt(0), 2500);
-    return () => window.clearTimeout(timer);
-  }, [savedAt]);
-  async function action(work) {
+  async function action(work, success = 'Task saved.') {
     if (busy) return;
-    setBusy(true); setError('');
-    try { await work(); } catch (failure) { setError(failure.message); }
+    setBusy(true);
+    try {
+      await work();
+      onToast('success', remainingUiText(success));
+    } catch (failure) {
+      onToast('error', remainingUiText(failure?.message || 'Scheduled task operation failed. Please retry.'));
+    }
     finally { setBusy(false); }
   }
   async function save(payload) {
@@ -112,8 +110,6 @@ export function ScheduleDialog({ state, api, ensureConversation }) {
       if (editing) {
         state.upsert(await api.update(editing.id, payload));
         setEditing(null);
-        // Closing the form is invisible feedback on its own; confirm the edit landed.
-        setSavedAt(Date.now());
       } else {
         if (!boundId.current) boundId.current = await ensureConversation(payload.message, request.conversationId);
         await state.configSync.flush(boundId.current, request.scopeId);
@@ -126,22 +122,21 @@ export function ScheduleDialog({ state, api, ensureConversation }) {
   return <AnimateDialog open className={`schedule-dialog${request.mode === 'manage' && !editing ? ' schedule-manage-dialog' : ''}`} title={request.mode === 'create' ? remainingUiText("Schedule task") : remainingUiText("Scheduled tasks")} busy={busy} onClose={close}
     description={remainingUiText("Runs in this conversation. Keep Haish open.")}>
     <div className="schedule-dialog-body">
-      {(error || state.error) && <ErrorState variant="inline" detail={remainingUiText(error || state.error)} />}
-      {savedAt > 0 && !error && !state.error && <p className="schedule-saved" role="status">{remainingUiText("Task saved.")}</p>}
       {request.mode === 'create' || editing ? <ScheduleForm key={editing?.id || 'new'} job={editing} initialMessage={request.message} busy={busy} onSave={save} onCancel={editing ? () => setEditing(null) : close} /> : <>
         {state.loading && <p role="status">{remainingUiText("Loading…")}</p>}
-        {!state.loading && !jobs.length && <p>{remainingUiText("No scheduled tasks in this conversation.")}</p>}
+        {state.error && <div role="alert">{remainingUiText('Could not refresh scheduled tasks.')} <button type="button" onClick={state.retry}>{remainingUiText('Retry')}</button></div>}
+        {!state.loading && !state.error && !jobs.length && <p>{remainingUiText("No scheduled tasks in this conversation.")}</p>}
         {jobs.map((job) => <ScheduleCard job={job} key={job.id}>
           <div className="schedule-actions schedule-card-actions">
             <button type="button" className="schedule-edit" disabled={busy} onClick={() => setEditing(job)}><Pencil size={18} aria-hidden="true" />{remainingUiText("Edit")}</button>
-            <button type="button" disabled={busy || job.state === 'completed'} onClick={() => action(async () => state.upsert(await (job.state === 'paused' ? api.resume(job.id) : api.pause(job.id))))}>{job.state === 'paused' ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}{job.state === 'paused' ? remainingUiText("Resume") : remainingUiText("Pause")}</button>
+            <button type="button" disabled={busy || job.state === 'completed'} onClick={() => action(async () => state.upsert(await (job.state === 'paused' ? api.resume(job.id) : api.pause(job.id))), job.state === 'paused' ? 'Scheduled task resumed.' : 'Scheduled task paused.')} >{job.state === 'paused' ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}{job.state === 'paused' ? remainingUiText("Resume") : remainingUiText("Pause")}</button>
             <button type="button" disabled={busy} aria-expanded={historyId === job.id} onClick={() => setHistoryId(historyId === job.id ? '' : job.id)}><History size={18} aria-hidden="true" />{remainingUiText("History")}</button>
             <button type="button" className="schedule-danger" disabled={busy} aria-expanded={deleteId === job.id} onClick={() => setDeleteId(job.id)}><Trash2 size={18} aria-hidden="true" />{remainingUiText("Delete")}</button>
           </div>
           {deleteId === job.id && <div className="schedule-delete" role="status">
             <p>{remainingUiText("Delete this task and its run history? An already running task will not be stopped.")}</p>
             <button type="button" disabled={busy} onClick={() => setDeleteId('')}>{remainingUiText("Cancel")}</button>
-            <button type="button" className="schedule-danger" disabled={busy} onClick={() => action(async () => { await api.remove(job.id); state.remove(job.id); setDeleteId(''); })}>{remainingUiText("Confirm delete")}</button>
+            <button type="button" className="schedule-danger" disabled={busy} onClick={() => action(async () => { await api.remove(job.id); state.remove(job.id); setDeleteId(''); }, 'Scheduled task deleted.')}>{remainingUiText("Confirm delete")}</button>
           </div>}
           {historyId === job.id && <RunHistory id={job.id} api={api} revision={`${job.last_run?.id}:${job.last_run?.status}`} />}
         </ScheduleCard>)}
