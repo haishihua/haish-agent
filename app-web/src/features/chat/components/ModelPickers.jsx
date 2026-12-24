@@ -1,7 +1,8 @@
 import { translate as remainingUiText, useLocale as useRemainingUiLocale } from '../../../shared/lib/locale.js';
 import { translate as uiText, uiFormat, useLocale as useUiLocale } from '../../../shared/lib/locale.js';
 import React from 'react';
-import { createSegmentedControl } from '../../../shared/ui/vendor/dissolve/segmented-control.core.ts';
+import { GlassTabBar } from '../../../shared/ui/liquid-glass/tab-bar/glass-tab-bar';
+import './approval-glass.css';
 import requestApprovalIcon from '../assets/permission-icons/request-approval.svg?raw';
 import autoApprovalIcon from '../assets/permission-icons/auto-approval.svg?raw';
 import fullAccessLockedIcon from '../assets/permission-icons/full-access-locked.svg?raw';
@@ -62,7 +63,13 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
     conversationId ? approvalStore.subscribeMode(conversationId, notify) : () => {}
   ), [conversationId]);
   const confirmedMode = React.useSyncExternalStore(subscribe, () => cachedApprovalMode(conversationId), () => null);
-  const [pendingMode, setPendingMode] = React.useState(null);
+  const [pendingModes, setPendingModes] = React.useState(() => new Map());
+  const pendingMode = pendingModes.get(conversationId) ?? null;
+  const activeConversation = React.useRef(conversationId);
+  React.useLayoutEffect(() => {
+    activeConversation.current = conversationId;
+    setError('');
+  }, [conversationId]);
   const [error, setError] = React.useState('');
   const [attempt, setAttempt] = React.useState(0);
   const loaded = confirmedMode !== null;
@@ -115,7 +122,7 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
       return;
     }
     setError('');
-    setPendingMode(next);
+    setPendingModes(previous => new Map(previous).set(conversationId, next));
     try {
       const resp = await fetch(`${API}/api/approvals/mode`, {
         method: 'POST',
@@ -127,9 +134,13 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
       // Remember the explicit pick for chats that do not exist yet.
       writeApprovalModePreference(preferenceStorage, ownerId, next);
     } catch (err) {
-      setError(err.message);
+      if (activeConversation.current === conversationId) setError(err.message);
     } finally {
-      setPendingMode(null);
+      setPendingModes(previous => {
+        const updated = new Map(previous);
+        updated.delete(conversationId);
+        return updated;
+      });
     }
   }
 
@@ -139,42 +150,27 @@ export function ApprovalModePicker({ conversationId, ownerId = '', draft = false
         <ErrorState variant="inline" detail={error} retryLabel={uiText('Retry')}
           onRetry={loaded ? undefined : () => setAttempt((value) => value + 1)} />
       </div> : null}
-      <ApprovalModeControl mode={mode} busy={busy || (!loaded && !error)}
+      <ApprovalModeControl conversationId={conversationId} mode={mode} busy={busy || (!loaded && !error)}
         disabled={!loaded || disabled || readOnly || busy} onChange={changeMode} />
     </div>
   );
 }
 
-function ApprovalModeControl({ mode, disabled, busy, onChange }) {
+function ApprovalModeControl({ conversationId, mode, disabled, busy, onChange }) {
   const { locale } = useUiLocale();
-  const host = React.useRef(null);
-  const instance = React.useRef(null);
-  const latest = React.useRef(null);
-  React.useLayoutEffect(() => {
-    latest.current = { mode, disabled, onChange };
-    instance.current?.update({ value: mode, disabled });
-  }, [mode, disabled, onChange]);
-  React.useLayoutEffect(() => {
-    const control = createSegmentedControl(host.current, {
-      segments: APPROVAL_MODE_OPTIONS.map(({ id, label }) => ({ value: id, label: '', ariaLabel: uiText(label) })),
-      size: 'sm', value: latest.current.mode, disabled: latest.current.disabled,
-      clickOnly: true, haptics: false, onChange: (next) => latest.current.onChange(next),
-      trackColor: 'rgba(228, 222, 211, .12)', indicatorColor: '#eee3d5',
-    });
-    APPROVAL_MODE_OPTIONS.forEach(({ id }, index) => {
-      for (const selected of [false, true]) {
-        const icon = id === 'full' ? (selected ? 'unlocked' : 'locked') : id;
-        const slot = control.icon(index, selected);
-        slot.dataset.approvalIcon = icon;
-        // Only bundled, reviewed SVG assets are rendered here.
-        slot.innerHTML = APPROVAL_ICONS[icon];
-      }
-    });
-    instance.current = control;
-    return () => { instance.current = null; control.destroy(); };
-  }, [locale]);
-  return <div className="approval-mode-segments" ref={host} aria-busy={busy}
-    aria-label={mode === null && busy ? uiText('Loading approval mode') : uiText('Approval mode')} />;
+  const items = React.useMemo(() => APPROVAL_MODE_OPTIONS.map(({ id, label }) => {
+    const selected = mode === id;
+    const icon = id === 'full' ? (selected ? 'unlocked' : 'locked') : id;
+    return {
+      value: id, label: uiText(label), disabled,
+      // Only bundled SVG assets, never server-supplied markup.
+      icon: <span data-approval-icon={icon} dangerouslySetInnerHTML={{ __html: APPROVAL_ICONS[icon] }} />,
+    };
+  }), [locale, mode, disabled]);
+  return <div className="approval-mode-segments dark" aria-busy={busy}>
+    <GlassTabBar items={items} value={mode} onValueChange={onChange} selectionScope={conversationId} style={{ width: '100%' }}
+      aria-label={mode === null && busy ? uiText('Loading approval mode') : uiText('Approval mode')} />
+  </div>;
 }
 
 const APPROVAL_ICONS = {
@@ -433,10 +429,34 @@ export function ModelPicker({
   );
 }
 
-/**
- * 输入框左侧的 Agent 选择器，跟在审批权限图标右边。
- * 按钮和每一行都用 Settings 里配好的头像（本地偏好，没配过就是默认企鹅）。
- */
+function AgentPickerList({ children, loading, count }) {
+  const list = React.useRef(null);
+  const [ready, setReady] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (!count) return;
+    // BotAvatar exposes readiness via its canvas opacity, not an image load event.
+    const canvases = [...list.current.querySelectorAll('canvas[data-bot-avatar]')];
+    const observer = new MutationObserver(check);
+    function check() {
+      if (canvases.some(canvas => canvas.style.opacity === '0')) return;
+      observer.disconnect();
+      setReady(true);
+    }
+    canvases.forEach(canvas => observer.observe(canvas, { attributeFilter: ['style'] }));
+    check();
+    return () => observer.disconnect();
+  }, [count]);
+  const busy = loading || (count > 0 && !ready);
+  return (
+    <div className="agent-picker-body">
+      <div ref={list} className="agent-picker-list" aria-hidden={busy}>
+        {children}
+      </div>
+      {busy && <LoadingState className="agent-picker-loading" label={uiText('Loading agents')} role="status" />}
+    </div>
+  );
+}
+
 export function AgentPicker({
   value,
   options = [],
@@ -500,14 +520,15 @@ export function AgentPicker({
           aria-expanded={open}
           aria-label={`Agent, ${label}`}
         >
-          {current ? <AgentAvatar agentId={current.id} size="list" /> : <span className="agent-picker-fallback" aria-hidden="true" />}
+          {current ? <AgentAvatar agentId={current.id} size="menu" /> : <span className="agent-picker-fallback" aria-hidden="true" />}
         </button>
       </PortalTooltip>
       {open ? (
         <div className="agent-picker-menu" role="listbox" aria-label={uiText("Agent")}>
           <div className="agent-picker-header">{uiText("Agent")}</div>
-          <div className="agent-picker-list">
-            {loading ? <LoadingState label={uiText("Loading agents")} role="status" /> : error ? (
+          <AgentPickerList key={loading || error ? 'pending' : JSON.stringify(resolvedOptions.map(option => option.id))}
+            loading={loading} count={loading || error ? 0 : resolvedOptions.length}>
+            {loading ? null : error ? (
               <ErrorState variant="inline" detail={error} onRetry={onRetry} />
             ) : resolvedOptions.length === 0 ? (
               <div className="agent-picker-empty">{uiText("No agents")}</div>
@@ -525,7 +546,7 @@ export function AgentPicker({
                     className={`agent-picker-option ${active ? 'is-active' : ''} ${blocked ? 'is-disabled' : ''}`}
                     onClick={() => choose(option)}
                   >
-                    <AgentAvatar agentId={option.id} size="list" />
+                    <AgentAvatar agentId={option.id} size="menu" />
                     <span className="agent-picker-option-copy">
                       <span className="agent-picker-option-label">{option.label || option.id}</span>
                       {option.description ? <span className="agent-picker-option-desc">{option.description}</span> : null}
@@ -542,7 +563,7 @@ export function AgentPicker({
                 </PortalTooltip>
               );
             })}
-          </div>
+          </AgentPickerList>
         </div>
       ) : null}
     </div>

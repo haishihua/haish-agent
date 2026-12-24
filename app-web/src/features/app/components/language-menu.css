@@ -1,5 +1,13 @@
 .language-select-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.topbar-language.language-glass-trigger { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 9px; height: 40px; min-width: 114px; padding: 0 16px; border: 0; border-radius: 999px; background: #20252e; color: #dce3ee; font: 400 14px/1.5 var(--conversation-font, 'LXGW WenKai Screen', sans-serif); cursor: pointer; -webkit-app-region: no-drag; white-space: nowrap; outline: none; }
+.topbar-language.language-glass-trigger { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; box-sizing: border-box; gap: 0; height: 40px; width: 40px; padding: 0 11px; transition: width 320ms cubic-bezier(.4,0,.6,1); border: 0; border-radius: 999px; background: #20252e; color: #dce3ee; font: 400 14px/1.5 var(--conversation-font, 'LXGW WenKai Screen', sans-serif); cursor: pointer; -webkit-app-region: no-drag; white-space: nowrap; outline: none; }
+.language-glass-trigger > svg { flex: none; }
+.language-glass-trigger > .language-reveal { min-width: 0; overflow: hidden; opacity: 0; transition: opacity 320ms cubic-bezier(.4,0,.6,1); }
+.language-glass-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) { width: 114px; }
+.language-glass-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) > .language-reveal { opacity: 1; }
+.language-reveal > span { padding-inline-start: 9px; }
+@media (prefers-reduced-motion: reduce) {
+  .topbar-language.language-glass-trigger, .language-glass-trigger > .language-reveal { transition: none; }
+}
 .language-glass-trigger:focus-visible { outline: 2px solid #91baff; outline-offset: 3px; }
 .language-menu.language-glass-menu { --spacing: .25rem; box-sizing: border-box; z-index: 10000; min-width: 176px; padding: 7px; border: 1px solid #ffffff18; border-radius: 22px; background: #20252eeb; color: #e3eaf5; box-shadow: 0 12px 32px #0005; backdrop-filter: blur(20px); font: 400 14px/1.5 var(--conversation-font, 'LXGW WenKai Screen', sans-serif); letter-spacing: normal; outline: none; }
 .language-glass-list { display: flex; flex-direction: column; gap: 4px; overflow: hidden; border-radius: 16px; outline: none; }

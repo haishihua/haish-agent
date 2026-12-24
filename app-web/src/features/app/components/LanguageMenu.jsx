@@ -12,7 +12,8 @@ export function LanguageMenu() {
     <SelectLabel className="language-select-label">{t('Language')}</SelectLabel>
     <SelectTrigger data-glass-host="" className="topbar-language language-glass-trigger" aria-label={t('Language')}>
       <GlassPopupAnchor popup={popup} />
-      <Globe size={18} aria-hidden="true" /><span>中 / EN</span>
+      <Globe size={18} aria-hidden="true" />
+      <span className="language-reveal" aria-hidden="true"><span>中 / EN</span></span>
     </SelectTrigger>
     <SelectContent data-glass-popup="" data-glass-skip="" sideOffset={10} className="language-menu language-glass-menu">
       <GlassPopupSurface popup={popup} />

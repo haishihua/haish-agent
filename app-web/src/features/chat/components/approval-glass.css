@@ -1,0 +1,26 @@
+@scope (.approval-mode-segments) {
+  @import "tailwindcss/utilities.css" source(none);
+}
+@source "../../../shared/ui/liquid-glass/tab-bar/glass-tab-bar.tsx";
+@source "../../../shared/ui/liquid-glass/tab-bar/glass-layer.tsx";
+.approval-mode-segments { --spacing: .25rem; }
+.approval-mode-segments [role="tablist"] {
+  box-sizing: border-box;
+  height: 32px;
+  background: rgba(220, 231, 255, .09);
+  color: #dbe3ee;
+}
+.approval-mode-segments [role="tab"] {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+.approval-mode-segments [role="tab"] > span { width: 21px; height: 21px; }
+.approval-mode-segments [role="tablist"]:not([data-glass-moving]) [aria-selected="true"] { color: var(--tab-bar-accent); }
+.approval-mode-segments [data-glass-highlight] {
+  inset-block: 2px;
+  background: rgba(160, 201, 255, .16);
+  box-shadow: inset 0 1px 1px #ffffff38, 0 1px 3px #0002;
+}
+.approval-mode-segments [role="tab"]:focus-visible { outline: 2px solid var(--tab-bar-accent); outline-offset: -2px; }
