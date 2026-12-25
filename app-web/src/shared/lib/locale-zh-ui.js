@@ -11,6 +11,7 @@ export const zhUi = {
   'Checking WSL environment...': '正在检查 WSL 运行环境…',
   'WSL environment failed. Click the project icon to retry.': 'WSL 环境准备失败，请点击项目旁的图标重试。',
   'Prepare the WSL environment before sending.': '请先准备 WSL 运行环境，再发送消息。', 'Verify': '验证',
+  'Resize input': '调整输入框', 'Resize input (double-click to reset)': '调整输入框（双击重置）',
   'New Session': '新建会话', 'New Task': '新建任务',
   'Could not refresh activity. Showing available history.': '无法刷新动态，当前显示已有历史记录。',
   'Select': '选择', 'Loading…': '加载中…', 'Unspecified': '未指定', 'XHigh': '极高', 'Med': '中',

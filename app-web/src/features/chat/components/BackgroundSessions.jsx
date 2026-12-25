@@ -38,7 +38,7 @@ export function BackgroundSessions({ taskId, children }) {
   }, [taskId, target, selected]);
   if (!taskId || !rows.length) return children;
   const waiting = rows.some(row => row.waiting);
-  const count = zh ? `${rows.length} 个终端` : `${rows.length} session${rows.length === 1 ? '' : 's'}`;
+  const count = zh ? `${rows.length} 个终端` : `${rows.length} terminal${rows.length === 1 ? '' : 's'}`;
   return <div className="bg-terminals">
     <div className="bg-terminal-bar">{children}
       <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
@@ -48,7 +48,7 @@ export function BackgroundSessions({ taskId, children }) {
     </div>
     <ToolPanel open={open} id={id}>
       <div className="bg-terminal-list">
-        <header>{zh ? '后台终端' : 'BACKGROUND SESSIONS'}<span>{zh ? `${rows.length} 个运行中` : `${rows.length} active`}</span></header>
+        <header>{zh ? '后台终端' : 'BACKGROUND TERMINALS'}<span>{zh ? `${rows.length} 个运行中` : `${rows.length} active`}</span></header>
         {rows.map(row => {
           const expanded = selected === row.session_id;
           return <div key={row.session_id}>

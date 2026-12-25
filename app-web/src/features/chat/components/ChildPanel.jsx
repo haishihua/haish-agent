@@ -1,7 +1,9 @@
 import React from 'react';
 import { GlassButton } from '../../../shared/ui/liquid-glass/glass-button';
-import './chat-provider-glass.css';
 import { useLocale } from '../../../shared/lib/locale.js';
+import './chat-provider-glass.css';
+import { apiFetch } from '../../../shared/api/client.js';
+import { API_BASE } from '../../../shared/api/base.js';
 import { LoadingState } from '../../../shared/ui/agent-elements/LoadingState.jsx';
 import { AgentRunDetail, MainAgentIdContext } from './ChatTimelineNodes.jsx';
 import { ChildPanelTarget, OpenChildPanel } from './nodes/shared.js';
@@ -51,6 +53,27 @@ function ChildPanel({ target, messages, onClose }) {
   const { item, row } = findChild(messages, target);
   const scroll = React.useRef(null);
   const following = React.useRef(true);
+  const [fallbackItem, setFallbackItem] = React.useState(null);
+  const [fallbackRow, setFallbackRow] = React.useState(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    if (item || !target.taskId) return undefined;
+    const query = `agent_id=${encodeURIComponent(target.agentId || '')}`;
+    (async () => {
+      try {
+        const response = await apiFetch(`${API_BASE}/api/tasks/${encodeURIComponent(target.taskId)}/sub-agent-events?${query}`);
+        if (!response.ok) return;
+        const result = await response.json();
+        const events = (result.events || []).map(event => ({ ...event, ...event.payload, type: event.type }));
+        const found = { type: 'sub_agent', callId: target.callId, toolResponse: { data: { agent_id: target.agentId }, events } };
+        if (!cancelled && events.length) { setFallbackItem(found); setFallbackRow({ agentId: '' }); }
+      } catch { /* Keep the panel usable while historical runtime data loads. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [item, target.taskId, target.agentId]);
+  const detailItem = item || fallbackItem;
+  const detailRow = row || fallbackRow;
+
   React.useLayoutEffect(() => {
     const el = scroll.current;
     const observer = new ResizeObserver(() => {
@@ -70,8 +93,8 @@ function ChildPanel({ target, messages, onClose }) {
     <div className="child-panel-scroll" ref={scroll} onScroll={({ currentTarget: el }) => {
       following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
     }}>
-      <div>{item ? <MainAgentIdContext.Provider value={row.agentId || ''}>
-        <AgentRunDetail item={item} conversationId={target.conversationId} taskId={target.taskId || row.taskId} />
+      <div>{detailItem ? <MainAgentIdContext.Provider value={detailRow?.agentId || ''}>
+        <AgentRunDetail item={detailItem} conversationId={target.conversationId} taskId={target.taskId || detailRow?.taskId} />
       </MainAgentIdContext.Provider> : <LoadingState label={t('Loading…')} />}</div>
     </div>
   </aside>;

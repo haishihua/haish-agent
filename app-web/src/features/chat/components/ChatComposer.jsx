@@ -757,8 +757,8 @@ export function ChatComposer({
         <div
           className="chat-composer-resize-handle"
           role="separator"
-          aria-label="调整输入框高度"
-          title="拖动调整最小高度，双击恢复自动高度"
+          aria-label={uiText('Resize input')}
+          title={uiText('Resize input (double-click to reset)')}
           aria-orientation="horizontal"
           aria-valuemin={24}
           aria-valuemax={Math.max(24, Math.round(window.innerHeight * 0.6))}
