@@ -1,5 +1,3 @@
-import { clearLiveThinkingPending } from '../../../core/live-thinking.js';
-
 // 提示条队列：同屏最多 3 条，每条自己 3200ms 过期，同 kind+message 只刷新已有那条。
 const TOAST_STACK_LIMIT = 3;
 const TOAST_LIFETIME_MS = 3200;
@@ -142,7 +140,11 @@ export function createConversationRuntime(ctx) {
     // 状态，正文还没水合（整段会话的占位判据见 chat/model/conversation-loading.js）。必须
     // 跟着 taskRuntimeState 一起投影，否则渲染层只能去读 runtime 本体。
     setShellSeeded(Boolean(rt.shellSeeded));
-    if (rt.conversationId) clearLiveThinkingPending(rt.conversationId);
+    // Live thinking suffixes are cleared per block when the corresponding stream
+    // event is committed. Do not clear them on every runtime projection: a
+    // correction message can re-render the shell while the current thinking
+    // block is still streaming.
+    // clearLiveThinkingPending is reserved for explicit conversation teardown.
   }
 
   function activeRuntimeTargetConvId(explicit) {

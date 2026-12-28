@@ -1,8 +1,10 @@
 // Pending Thinking deltas that arrived after the last React-visible task snapshot.
 // The stream applies them to the runtime immediately; only the mounted Thinking
 // card subscribes here, so 32ms deltas no longer force the whole AppShell tree
-// to reconcile. Any root snapshot sync clears the pending suffix because that
-// snapshot already contains the corresponding events.
+// to reconcile. Each block clears its own pending suffix when that block's
+// events are committed (markLiveThinkingSynced); root snapshot syncs no longer
+// clear the suffix, because a correction message can re-project the shell while
+// the current Thinking block is still streaming.
 
 const pendingByTaskBlock = new Map();
 const syncedBlockByTask = new Map();
@@ -71,6 +73,8 @@ export function markLiveThinkingSynced(conversationId, taskId, blockId) {
   const explicit = String(blockId || '');
   const block = explicit || currentSyncedBlock(conversationId, taskId) || '';
   syncedBlockByTask.set(key, block);
+  const pendingKey = blockKey(conversationId, taskId, block);
+  if (pendingByTaskBlock.delete(pendingKey)) emit();
   if (syncedBlockByTask.size > 256) {
     syncedBlockByTask.delete(syncedBlockByTask.keys().next().value);
   }
